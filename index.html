@@ -150,7 +150,7 @@ $('addItem').onclick=async()=>{try{await post(`/menus/${$('menuSelect').value}/i
 $('createCampaign').onclick=async()=>{try{await post(`/businesses/${businessId}/campaigns`,{name:$('campName').value,message:$('campMessage').value});toast('Campaign created');await loadCampaigns()}catch(e){toast(e.message)}};
 $('aiGenerate').onclick=async()=>{try{const d=await post('/reviews/ai-reply',{text:$('aiText').value});$('aiOutput').style.display='block';$('aiOutput').textContent=d.reply||d.text||'No suggestion';}catch(e){$('aiOutput').style.display='block';$('aiOutput').textContent=e.message}};
 $('syncGoogle').onclick=async()=>{try{await post(`/businesses/${businessId}/reviews/sync`,{});toast('Google review sync started');await load()}catch(e){toast(e.message)}};$('refresh').onclick=()=>load();$('loadReviews').onclick=()=>loadReviews();
-function continueAfterTrial(){if(!businessId){toast('Your business could not be identified. Please refresh and try again.');return}showPage('pricing');if(window.ReputeSubscriptionWizard)window.ReputeSubscriptionWizard.open()}
+function continueAfterTrial(){if(!businessId){toast('Your business could not be identified. Please refresh and try again.');return}showPage('pricing')}
 function showPage(page){
   if(trialExpired&&!['trialEnded','pricing','subscriptionPayment','settings'].includes(page))page='trialEnded';
   const featureForPage={reviews:'REVIEWS',ai:'AI',qr:'QR',menu:'MENU',customers:'CUSTOMERS',campaigns:'WHATSAPP',analytics:'ADVANCEDANALYTICS',orders:'ORDERS',billing:'BILLING'};
