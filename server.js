@@ -74,4 +74,8 @@ express.application.get=function(path,...handlers){
   return analyticsNavOriginalGet.call(this,path,...handlers);
 };
 
+// Activate the existing owner notification API, notification center UI injection,
+// and in-app order/review notification events for business workspaces.
+await import('./notification-preload.js');
+
 await import('./server (1).js');
