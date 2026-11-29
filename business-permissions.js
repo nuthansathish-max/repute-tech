@@ -175,9 +175,20 @@ async function enforceAdminFeature(req, res, user) {
 export async function businessPermissionMiddleware(req, res, next) {
   try {
     const googleAuthPath = req.path === '/auth/google' || req.path === '/auth/google/callback';
-    // Let the Analytics HTML page render its normal upgrade message; the data API
-    // remains protected by the same plan entitlement and admin-feature checks.
-    if (req.method === 'GET' && req.path === '/analytics') return next();
+    // Preserve the Analytics upgrade page for active subscriptions, but send
+    // expired trial owners back to the main shell where the trial-ended page appears.
+    if (req.method === 'GET' && req.path === '/analytics') {
+      const analyticsUser = await currentUser(req);
+      if (!analyticsUser || ['ADMIN','SUPER_ADMIN'].includes(analyticsUser.role)) return next();
+      const selectedId = String(getCookie(req, 'rp_business_id') || '').trim();
+      const analyticsBusiness = selectedId
+        ? await prisma.business.findFirst({where:{id:selectedId,members:{some:{userId:analyticsUser.id}}},select:{id:true}})
+        : await prisma.business.findFirst({where:{members:{some:{userId:analyticsUser.id}}},orderBy:{createdAt:'asc'},select:{id:true}});
+      if (!analyticsBusiness) return next();
+      const analyticsSubscription = await prisma.subscription.findUnique({where:{businessId:analyticsBusiness.id},select:{status:true,trialEndsAt:true}});
+      if (String(analyticsSubscription?.status || '').toUpperCase()==='TRIAL' && analyticsSubscription?.trialEndsAt && analyticsSubscription.trialEndsAt <= new Date()) return res.redirect('/');
+      return next();
+    }
     const adminFeatures = adminFeaturesForPath(req.path);
     const apiPath = req.path.startsWith('/api/');
     if (!apiPath && !googleAuthPath && !adminFeatures.length) return next();
@@ -195,7 +206,13 @@ export async function businessPermissionMiddleware(req, res, next) {
     if (!(await enforceAdminFeature(req, res, user))) return;
 
     await permissionColumnReady;
-    const businessId = await businessIdForRequest(req);
+    const businessId = await businessIdForRequest(req) ||
+      String(getCookie(req, 'rp_business_id') || '').trim() ||
+      (await prisma.business.findFirst({
+        where: { members: { some: { userId: user.id } } },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true }
+      }))?.id;
     if (!businessId) return next();
 
     await permissionColumnReady;
@@ -205,6 +222,23 @@ export async function businessPermissionMiddleware(req, res, next) {
     );
     const member = rows[0];
     if (!member) return res.status(403).json({ error: 'Business access denied' });
+
+    // After a trial expires, preserve access to pricing and plan requests but
+    // block normal business operations until an administrator activates a plan.
+    const checkoutPath = req.path.startsWith('/api/plan-requests') || req.path === '/api/plans';
+    if (!checkoutPath) {
+      const subscription = await prisma.subscription.findUnique({where:{businessId},select:{status:true,trialEndsAt:true}});
+      if (String(subscription?.status || '').toUpperCase() === 'TRIAL' &&
+          subscription?.trialEndsAt && subscription.trialEndsAt <= new Date()) {
+        if (!apiPath) return res.redirect('/');
+        return res.status(402).json({
+          error: 'Your 7-day free trial has ended. Choose a subscription plan and submit your payment details. Access will resume after Repute Tech verifies your payment.',
+          trialExpired: true,
+          businessId,
+          trialEndsAt: subscription.trialEndsAt
+        });
+      }
+    }
     if (member.role === 'OWNER') return next();
 
     const permissions = normalizePermissions(member.permissions);

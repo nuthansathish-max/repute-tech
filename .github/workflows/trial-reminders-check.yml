@@ -1,0 +1,40 @@
+name: Business trial reminder checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'trial-reminder-scheduler.js'
+      - 'trial-reminders-ui.js'
+      - 'business-permissions.js'
+      - 'server (1).js'
+      - 'bootstrap.js'
+      - 'index.html'
+      - 'tests/trial-reminders.test.js'
+      - 'package.json'
+      - '.github/workflows/trial-reminders-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  trial-reminder-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-audit --no-fund
+      - name: Check JavaScript syntax
+        run: |
+          node --check trial-reminder-scheduler.js
+          node --check trial-reminders-ui.js
+          node --check "server (1).js"
+          node --check business-permissions.js
+          node --check bootstrap.js
+      - name: Generate Prisma client
+        run: npm run prisma:generate
+      - name: Test reminder schedule logic
+        run: npm run test:trial-reminders

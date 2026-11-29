@@ -11,6 +11,7 @@ import { hashPassword, verifyPassword, randomToken, tokenHash, setSessionCookie,
 import { googleAuthUrl, exchangeCode, googleUser, googleAccounts, googleLocations, oauthState } from './google.js';
 import { syncLocationReviews, mockSyncLocationReviews, analyzeAndDraft, publishGoogleReply } from './reviewPipeline.js';
 import { startReviewSyncScheduler } from './scheduler.js';
+import { startTrialReminderScheduler } from './trial-reminder-scheduler.js';
 import { aiReviewAnalysis } from './aiProvider.js';
 import { whatsappConfigured, verifyMetaWebhook, verifyMetaSignature, sendText, sendTemplate } from './whatsapp.js';
 import { businessPermissionMiddleware } from './business-permissions.js';
@@ -380,6 +381,7 @@ app.get('/{*splat}',(req,res,next)=>req.path.startsWith('/api/')?next():res.send
 app.use((err,_req,res,_next)=>{console.error(err);res.status(500).json({error:err.message||'Internal server error'})});
 
 const scheduler=startReviewSyncScheduler({prisma});
+const trialReminderScheduler=startTrialReminderScheduler({prisma,intervalMinutes:60});
 const announcementScheduler=startAnnouncementScheduler({prisma,intervalMinutes:1});
 const port=Number(process.env.PORT||4000);
 const server=app.listen(port,()=>console.log(`repute-tech.in running on port ${port}`));
