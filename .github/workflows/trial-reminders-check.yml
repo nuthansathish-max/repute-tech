@@ -8,6 +8,7 @@ on:
       - 'trial-reminders-ui.js'
       - 'business-permissions.js'
       - 'business-account-flow.js'
+      - 'subscription-kyc-wizard.js'
       - 'tests/business-setup.test.js'
       - 'server (1).js'
       - 'bootstrap.js'
@@ -38,6 +39,7 @@ jobs:
           node --check "server (1).js"
           node --check business-permissions.js
           node --check business-account-flow.js
+          node --check subscription-kyc-wizard.js
           node --check bootstrap.js
           node --check manual-subscription-upi.js
       - name: Generate Prisma client
@@ -46,3 +48,5 @@ jobs:
         run: npm run test:trial-reminders
       - name: Test checkout journey
         run: npm run test:trial-checkout
+      - name: Test business setup and subscription KYC
+        run: npm run test:business-setup
