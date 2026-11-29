@@ -143,3 +143,14 @@ test('push event hooks cover business, order, subscription, payment, review, web
     assert.ok(source.includes(marker), 'missing event hook ' + marker);
   }
 });
+
+
+test('push delivery recipients follow active separate AdminAccess grants', () => {
+  const push = read('../admin-push.js');
+  assert.match(push, /import \{ ensureAdminAccessTables \} from '\.\/admin-access\.js';/);
+  assert.match(push, /await ensureAdminAccessTables\(prisma\);/);
+  assert.match(push, /JOIN "AdminAccess" AS access ON access\."userId"=subscription\."userId"/);
+  assert.match(push, /access\."isActive"=TRUE/);
+  assert.match(push, /access\."role" IN \('ADMIN','SUPER_ADMIN'\)/);
+  assert.doesNotMatch(push, /account\."role"::text IN/);
+});
