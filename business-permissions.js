@@ -195,7 +195,13 @@ export async function businessPermissionMiddleware(req, res, next) {
     if (!(await enforceAdminFeature(req, res, user))) return;
 
     await permissionColumnReady;
-    const businessId = await businessIdForRequest(req);
+    const businessId = await businessIdForRequest(req) ||
+      String(getCookie(req, 'rp_business_id') || '').trim() ||
+      (await prisma.business.findFirst({
+        where: { members: { some: { userId: user.id } } },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true }
+      }))?.id;
     if (!businessId) return next();
 
     await permissionColumnReady;
