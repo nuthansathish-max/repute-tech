@@ -6,7 +6,7 @@
     const topRow=document.querySelector('.top .row');
     if(!topRow || document.getElementById('rtNotifBtn'))return;
     const btn=document.createElement('button');btn.id='rtNotifBtn';btn.className='btn secondary';btn.title='Notifications';btn.setAttribute('aria-label','Notifications');btn.innerHTML='🔔<span id="rtNotifBadge">0</span>';
-    topRow.insertBefore(btn,topRow.firstChild);
+    const availability=topRow.querySelector('#businessAvailability');if(availability)topRow.insertBefore(btn,availability);else topRow.insertBefore(btn,topRow.firstChild);
     const panel=document.createElement('div');panel.className='rtNotifPanel';panel.innerHTML='<div class="rtNotifHead"><div class="rtNotifTitle">Notifications</div><div class="rtNotifActions"><button id="rtNotifReadAll">Mark all read</button><button id="rtNotifClose">Close</button></div></div><div id="rtNotifList" class="rtNotifList"></div>';
     document.body.appendChild(panel);
     const badge=document.getElementById('rtNotifBadge'),list=document.getElementById('rtNotifList');
