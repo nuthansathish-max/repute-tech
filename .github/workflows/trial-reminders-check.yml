@@ -34,6 +34,7 @@ jobs:
           node --check "server (1).js"
           node --check business-permissions.js
           node --check bootstrap.js
+          node --check manual-subscription-upi.js
       - name: Generate Prisma client
         run: npm run prisma:generate
       - name: Test reminder schedule logic
