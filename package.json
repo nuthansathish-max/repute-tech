@@ -16,7 +16,8 @@
     "test:admin-access": "node --test tests/admin-access.test.js",
     "test:admin-invitation-email": "node --test tests/admin-invitation-email.test.js",
     "admin:bootstrap-super-admins": "node scripts/bootstrap-admin-access.js",
-    "test:trial-reminders": "node --test tests/trial-reminders.test.js"
+    "test:trial-reminders": "node --test tests/trial-reminders.test.js",
+    "test:trial-checkout": "node --test tests/trial-checkout.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
