@@ -205,6 +205,22 @@ export async function businessPermissionMiddleware(req, res, next) {
     );
     const member = rows[0];
     if (!member) return res.status(403).json({ error: 'Business access denied' });
+
+    // After a trial expires, preserve access to pricing and plan requests but
+    // block normal business operations until an administrator activates a plan.
+    const checkoutPath = req.path.startsWith('/api/plan-requests') || req.path === '/api/plans';
+    if (!checkoutPath) {
+      const subscription = await prisma.subscription.findUnique({where:{businessId},select:{status:true,trialEndsAt:true}});
+      if (String(subscription?.status || '').toUpperCase() === 'TRIAL' &&
+          subscription?.trialEndsAt && subscription.trialEndsAt <= new Date()) {
+        return res.status(402).json({
+          error: 'Your 7-day free trial has ended. Choose a subscription plan and submit your payment details. Access will resume after Repute Tech verifies your payment.',
+          trialExpired: true,
+          businessId,
+          trialEndsAt: subscription.trialEndsAt
+        });
+      }
+    }
     if (member.role === 'OWNER') return next();
 
     const permissions = normalizePermissions(member.permissions);
