@@ -302,9 +302,19 @@ app.post('/api/plan-requests',auth,async(req,res,next)=>{try{
   if(!p.success)return res.status(400).json({error:p.error.flatten()});
   const business=await businessAccess(req,p.data.businessId); if(!business)return res.status(403).json({error:'Business access denied'});
   const plan=await prisma.planCatalog.findUnique({where:{code:p.data.planCode}}); if(!plan||!plan.active)return res.status(400).json({error:'Plan unavailable'});
-  const existing=await prisma.planRequest.findFirst({where:{businessId:business.id,status:'PENDING'}});
-  if(existing)return res.status(409).json({error:'A plan request is already pending',request:existing});
-  const request=await prisma.planRequest.create({data:{businessId:business.id,userId:req.user.id,planCode:plan.code,planName:plan.name,price:plan.price,billingInterval:plan.billingInterval,ownerName:p.data.ownerName,contact:p.data.contact,status:'PENDING',paymentStatus:'MANUAL'}});
+  const existing=await prisma.planRequest.findFirst({where:{businessId:business.id,status:'PENDING'},orderBy:{createdAt:'desc'}});
+  let request;
+  if(existing){
+    if(existing.userId!==req.user.id)return res.status(409).json({error:'A pending subscription request already exists for this business. The business owner must continue it.'});
+    const table=await prisma.$queryRawUnsafe('SELECT to_regclass($1) AS name','public."SubscriptionPaymentSubmission"');
+    if(table?.[0]?.name){
+      const submitted=await prisma.$queryRawUnsafe('SELECT "id" FROM "SubscriptionPaymentSubmission" WHERE "planRequestId"=$1 AND "status" IN (\'PENDING\',\'APPROVED\') LIMIT 1',existing.id);
+      if(submitted.length)return res.status(409).json({error:'A payment for this request is already under review. Please wait for manual verification.',request:existing});
+    }
+    request=await prisma.planRequest.update({where:{id:existing.id},data:{planCode:plan.code,planName:plan.name,price:plan.price,billingInterval:plan.billingInterval,ownerName:p.data.ownerName,contact:p.data.contact,paymentStatus:'MANUAL'}});
+  }else{
+    request=await prisma.planRequest.create({data:{businessId:business.id,userId:req.user.id,planCode:plan.code,planName:plan.name,price:plan.price,billingInterval:plan.billingInterval,ownerName:p.data.ownerName,contact:p.data.contact,status:'PENDING',paymentStatus:'MANUAL'}});
+  }
   await prisma.notification.create({data:{userId:req.user.id,businessId:business.id,type:'PLAN_REQUEST_SUBMITTED',title:'Plan request submitted',message:`Your ${plan.name} request is waiting for platform approval.`}});
   await queueAdminPushEvent(prisma,{eventKey:'PLAN_REQUEST_SUBMITTED:'+request.id,title:'New subscription request',body:`${request.planName} subscription request received for ${business.name}.`,category:'SUBSCRIPTION',url:'/admin-panel'}).catch(e=>console.error('Plan request push queue failed:',e?.message||e));
   res.status(201).json({ok:true,request});
