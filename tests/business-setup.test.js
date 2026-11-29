@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 
 const flow=fs.readFileSync(new URL('../business-account-flow.js',import.meta.url),'utf8');
 const index=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
@@ -51,5 +52,5 @@ test('expired-trial Buy Now opens the dashboard wizard without creating another 
 });
 
 test('dashboard subscription wizard JavaScript parses',()=>{
-  assert.doesNotThrow(()=>new (require('node:vm').Script)(wizard,{filename:'subscription-kyc-wizard.js'}));
+  assert.doesNotThrow(()=>new vm.Script(wizard,{filename:'subscription-kyc-wizard.js'}));
 });
