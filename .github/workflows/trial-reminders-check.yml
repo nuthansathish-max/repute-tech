@@ -7,6 +7,8 @@ on:
       - 'trial-reminder-scheduler.js'
       - 'trial-reminders-ui.js'
       - 'business-permissions.js'
+      - 'business-account-flow.js'
+      - 'tests/business-setup.test.js'
       - 'server (1).js'
       - 'bootstrap.js'
       - 'index.html'
@@ -35,6 +37,7 @@ jobs:
           node --check trial-reminders-ui.js
           node --check "server (1).js"
           node --check business-permissions.js
+          node --check business-account-flow.js
           node --check bootstrap.js
           node --check manual-subscription-upi.js
       - name: Generate Prisma client
