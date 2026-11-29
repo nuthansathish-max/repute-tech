@@ -80,7 +80,7 @@ async function load(){
     trialExpired=!isPlatformAdmin&&String(trialSubscription?.status||'').toUpperCase()==='TRIAL'&&trialEnd&&!Number.isNaN(trialEnd.getTime())&&trialEnd.getTime()<=Date.now();
     window.reputeTrialState={businessId,subscription:trialSubscription,isOwner:owner&&!isPlatformAdmin};
     window.dispatchEvent(new CustomEvent('repute:trial-state',{detail:window.reputeTrialState}));
-    if(trialExpired){$('businessName').textContent=selectedBusiness.name+' · Free trial ended';showPage('trialEnded');await Promise.allSettled([loadPricing(),loadPlanRequests()]);return;}
+    if(trialExpired){$('businessName').textContent=selectedBusiness.name+' · Free trial ended';showPage('trialEnded');await Promise.allSettled([loadPricing(),loadPlanRequests()]);const requestedId=new URLSearchParams(window.location.search).get('subscriptionRequestId');if(requestedId){try{const requests=await get('/plan-requests?businessId='+encodeURIComponent(businessId));const request=requests.find(x=>String(x.id)===String(requestedId));if(request){activePaymentRequest=request;showPage('subscriptionPayment');$('heading').textContent='Complete your subscription payment';await loadSubscriptionPayment()}}catch(e){toast(e.message)}}return;}
     const can=k=>{
       const feature=featureForPermission[k];
       if(feature&&window.adminFeatureFlags?.[feature]===false)return false;
@@ -128,7 +128,7 @@ $('addItem').onclick=async()=>{try{await post(`/menus/${$('menuSelect').value}/i
 $('createCampaign').onclick=async()=>{try{await post(`/businesses/${businessId}/campaigns`,{name:$('campName').value,message:$('campMessage').value});toast('Campaign created');await loadCampaigns()}catch(e){toast(e.message)}};
 $('aiGenerate').onclick=async()=>{try{const d=await post('/reviews/ai-reply',{text:$('aiText').value});$('aiOutput').style.display='block';$('aiOutput').textContent=d.reply||d.text||'No suggestion';}catch(e){$('aiOutput').style.display='block';$('aiOutput').textContent=e.message}};
 $('syncGoogle').onclick=async()=>{try{await post(`/businesses/${businessId}/reviews/sync`,{});toast('Google review sync started');await load()}catch(e){toast(e.message)}};$('refresh').onclick=()=>load();$('loadReviews').onclick=()=>loadReviews();
-function continueAfterTrial(){showPage('pricing');$('heading').textContent='Choose your subscription';window.scrollTo({top:0,behavior:'smooth'});}
+function continueAfterTrial(){if(!businessId){toast('Your business could not be identified. Please refresh and try again.');return}location.href='/subscription-setup?businessId='+encodeURIComponent(businessId)}
 function showPage(page){
   if(trialExpired&&!['trialEnded','pricing','subscriptionPayment','settings'].includes(page))page='trialEnded';
   const featureForPage={reviews:'REVIEWS',ai:'AI',qr:'QR',menu:'MENU',customers:'CUSTOMERS',campaigns:'WHATSAPP',analytics:'ADVANCEDANALYTICS',orders:'ORDERS',billing:'BILLING'};
