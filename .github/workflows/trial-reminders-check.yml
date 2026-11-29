@@ -11,6 +11,8 @@ on:
       - 'bootstrap.js'
       - 'index.html'
       - 'tests/trial-reminders.test.js'
+      - 'tests/trial-checkout.test.js'
+      - 'manual-subscription-upi.js'
       - 'package.json'
       - '.github/workflows/trial-reminders-check.yml'
 
@@ -39,3 +41,5 @@ jobs:
         run: npm run prisma:generate
       - name: Test reminder schedule logic
         run: npm run test:trial-reminders
+      - name: Test checkout journey
+        run: npm run test:trial-checkout
