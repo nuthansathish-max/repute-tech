@@ -1,5 +1,6 @@
 import webpush from 'web-push';
 import crypto from 'node:crypto';
+import { ensureAdminAccessTables } from './admin-access.js';
 
 const tablePromises = new WeakMap();
 const activeDispatchers = new WeakSet();
@@ -154,15 +155,17 @@ export async function dispatchAdminPushQueue(prisma, limit = 12) {
 export async function queueAdminPushEvent(prisma, event, options = {}) {
   if (!adminPushConfigured()) return { queued: 0, skipped: 'Push server keys are not configured.' };
   await ensureAdminPushTables(prisma);
+  await ensureAdminAccessTables(prisma);
   const eventKey = String(event.eventKey || crypto.randomUUID()).slice(0, 240);
   const payload = normalizeAdminPushPayload({ ...event, eventKey });
   const userId = options.userId ? String(options.userId) : null;
   const subscriptions = await prisma.$queryRawUnsafe(
     `SELECT subscription."userId",subscription."endpoint",subscription."p256dh",subscription."auth"
        FROM "AdminPushSubscription" AS subscription
-       JOIN "User" AS account ON account."id"=subscription."userId"
+       JOIN "AdminAccess" AS access ON access."userId"=subscription."userId"
       WHERE subscription."enabled"=TRUE
-        AND account."role"::text IN ('ADMIN','SUPER_ADMIN')
+        AND access."isActive"=TRUE
+        AND access."role" IN ('ADMIN','SUPER_ADMIN')
         AND ($1::text IS NULL OR subscription."userId"=$1)`,
     userId
   );
