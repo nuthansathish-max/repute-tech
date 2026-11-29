@@ -42,7 +42,7 @@ test('existing owner profile is prefilled through an owner-only API and preserve
   assert.match(flow,/members:\{some:\{userId:user\.id,role:'OWNER'\}\}/);
   assert.match(wizard,/businesses\/subscription-profile\?businessId=/);
   assert.match(wizard,/businesses\/update-subscription-profile/);
-  assert.match(wizard,/Your existing reviews, customers, menus, QR codes, orders/);
+  assert.match(index,/Your existing reviews, customers, menus, QR codes, orders/);
   assert.doesNotMatch(wizard,/deleteMany|business\.delete\(/);
 });
 
