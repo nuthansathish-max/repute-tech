@@ -90,7 +90,7 @@ express.application.use=function(...args){
           try{
             if(String(file).endsWith('index.html')){
               const html=await fs.readFile(file,'utf8');
-              let enhanced=html;if(!enhanced.includes('/app-enhancements.js'))enhanced=enhanced.replace('</body>','<script src="/app-enhancements.js"></script><script src="/orders-ui.js"></script><script src="/auth-enhancements.js"></script></body>');if(!enhanced.includes('/notifications-ui.js'))enhanced=enhanced.replace('</body>','<script src="/notifications-ui.js"></script></body>');
+              let enhanced=html;if(!enhanced.includes('/app-enhancements.js'))enhanced=enhanced.replace('</body>','<script src="/app-enhancements.js"></script><script src="/orders-ui.js"></script><script src="/auth-enhancements.js"></script></body>');if(!enhanced.includes('/notifications-ui.js'))enhanced=enhanced.replace('</body>','<script src="/notifications-ui.js"></script></body>');if(!enhanced.includes('/trial-reminders-ui.js'))enhanced=enhanced.replace('</body>','<script src="/trial-reminders-ui.js"></script></body>');
               res.type('html').send(enhanced);
               return;
             }
