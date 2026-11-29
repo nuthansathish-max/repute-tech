@@ -19,8 +19,9 @@
  return '';}
  async function submit(){const err=validate(3);if(err){message(err,true);return}const button=$('kycNext');button.disabled=true;button.textContent='Saving securely…';try{
  const p=state.profile;const saved=await request('/businesses/update-subscription-profile',{method:'POST',body:JSON.stringify({businessId:state.businessId,name:$('kycBusinessName').value.trim(),category:p.category,customCategory:$('kycCustomCategory').value.trim(),phone:$('kycBusinessPhone').value.trim(),address:$('kycBusinessAddress').value.trim(),planCode:state.planCode,customPlanDetails:$('kycCustomPlanDetails').value.trim()})});
- if(typeof activePaymentRequest!=='undefined')activePaymentRequest=saved.request;
  if(typeof loadPlanRequests==='function')await loadPlanRequests();
+ if(state.planCode==='CUSTOM'){message('Your custom plan request has been submitted. The Repute Tech team will review your requirements and contact you with the quotation.',false);button.disabled=true;button.textContent='Request submitted';return;}
+ if(typeof activePaymentRequest!=='undefined')activePaymentRequest=saved.request;
  if(typeof showPage==='function')showPage('subscriptionPayment');
  if($('heading'))$('heading').textContent='Complete your subscription payment';
  if(typeof loadSubscriptionPayment==='function')await loadSubscriptionPayment();
