@@ -17,7 +17,7 @@
  if(n===1){if(!p.category)return 'Choose your business type to continue.';if(p.category==='other_businesses'&&!$('kycCustomCategory').value.trim())return 'Enter your business type.';}
  if(n===2){const name=$('kycBusinessName').value.trim(),phone=$('kycBusinessPhone').value.trim(),address=$('kycBusinessAddress').value.trim();if(name.length<2||name.length>100)return 'Business name must be between 2 and 100 characters.';if(phone.length<7||phone.length>20)return 'Enter a valid business phone number.';if(address.length<3||address.length>500)return 'Enter the full business address.';}
  return '';}
- async function submit(){const err=validate(3);if(err){message(err,true);return}const button=$('kycNext');button.disabled=true;button.textContent='Saving securely…';try{
+ async function submit(){const err=validate(0)||validate(1)||validate(2)||validate(3);if(err){message(err,true);return}const button=$('kycNext');button.disabled=true;button.textContent='Saving securely…';try{
  const p=state.profile;const saved=await request('/businesses/update-subscription-profile',{method:'POST',body:JSON.stringify({businessId:state.businessId,name:$('kycBusinessName').value.trim(),category:p.category,customCategory:$('kycCustomCategory').value.trim(),phone:$('kycBusinessPhone').value.trim(),address:$('kycBusinessAddress').value.trim(),planCode:state.planCode,customPlanDetails:$('kycCustomPlanDetails').value.trim()})});
  if(typeof loadPlanRequests==='function')await loadPlanRequests();
  if(state.planCode==='CUSTOM'){message('Your custom plan request has been submitted. The Repute Tech team will review your requirements and contact you with the quotation.',false);button.disabled=true;button.textContent='Request submitted';return;}
