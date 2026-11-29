@@ -95,7 +95,7 @@ function install(app) {
       if (planRequestId) {
         const owned = await prisma.planRequest.findFirst({ where:{ id:planRequestId, businessId, userId:user.id }, select:{ id:true, status:true, paymentStatus:true } });
         if (!owned) return res.status(404).json({ error:'Subscription request not found.' });
-        if (owned.status !== 'APPROVED' || owned.paymentStatus === 'PAID') return res.status(409).json({ error:'UPI payment instructions are available only for approved, unpaid subscription requests.' });
+        if (!['PENDING','APPROVED'].includes(String(owned.status||'').toUpperCase()) || owned.paymentStatus === 'PAID') return res.status(409).json({ error:'UPI payment instructions are available only for pending or approved, unpaid subscription requests.' });
         const existing = await prisma.$queryRawUnsafe('SELECT "status","reviewNote","createdAt" FROM "SubscriptionPaymentSubmission" WHERE "planRequestId"=$1 ORDER BY "createdAt" DESC LIMIT 1', planRequestId);
         submission = existing[0] || null;
       }
@@ -152,7 +152,7 @@ function install(app) {
       await ensureTables();
       const request = await prisma.planRequest.findFirst({ where:{ id:planRequestId, businessId, userId:user.id }, select:{ id:true, status:true, paymentStatus:true } });
       if (!request) return res.status(404).json({ error: 'Subscription request not found.' });
-      if (request.status !== 'APPROVED' || request.paymentStatus === 'PAID') return res.status(409).json({ error: 'Payment can be submitted only for an approved, unpaid subscription request.' });
+      if (!['PENDING','APPROVED'].includes(String(request.status||'').toUpperCase()) || request.paymentStatus === 'PAID') return res.status(409).json({ error: 'Payment can be submitted only for a pending or approved, unpaid subscription request.' });
       const duplicate = await prisma.$queryRawUnsafe('SELECT "id" FROM "SubscriptionPaymentSubmission" WHERE "planRequestId"=$1 AND "status" IN (\'PENDING\',\'APPROVED\') LIMIT 1', planRequestId);
       if (duplicate.length) return res.status(409).json({ error: 'A payment submission is already under review for this subscription.' });
       const id = ID();
