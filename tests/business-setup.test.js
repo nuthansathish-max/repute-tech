@@ -34,6 +34,7 @@ test('existing dashboard has a guided, clickable subscription KYC flow',()=>{
   assert.match(wizard,/state\.unlocked/);
   assert.match(wizard,/showPage\('subscriptionPayment'\)/);
   assert.match(wizard,/loadSubscriptionPayment\(\)/);
+  assert.match(wizard,/state\.planCode==='CUSTOM'/);
 });
 
 test('existing owner profile is prefilled through an owner-only API and preserved on renewal',()=>{
@@ -46,7 +47,7 @@ test('existing owner profile is prefilled through an owner-only API and preserve
 });
 
 test('expired-trial Buy Now opens the dashboard wizard without creating another account',()=>{
-  assert.match(index,/function continueAfterTrial\(\)\{[^}]*showPage\('pricing'\)/);
+  assert.ok(index.includes("function continueAfterTrial(){if(!businessId){toast('Your business could not be identified. Please refresh and try again.');return}showPage('pricing');"));
   assert.doesNotMatch(index,/function continueAfterTrial\(\)\{[^}]*location\.href='\/subscription-setup/);
   assert.match(index,/Complete your subscription payment/);
 });
