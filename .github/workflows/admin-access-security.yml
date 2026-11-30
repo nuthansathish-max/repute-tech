@@ -17,6 +17,7 @@ on:
       - 'scripts/bootstrap-admin-access.js'
       - 'tests/admin-access.test.js'
       - 'tests/admin-invitation-email.test.js'
+      - 'tests/admin-invitation-body-parser.test.js'
       - 'package.json'
       - '.github/workflows/admin-access-security.yml'
 
@@ -40,6 +41,7 @@ jobs:
           node --check admin-auth.js
           node --check admin-invitations.js
           node --check admin-invitation-email.js
+          node --check tests/admin-invitation-body-parser.test.js
           node --check admin-management.js
           node --check admin-two-factor.js
           node --check server.js
@@ -49,3 +51,4 @@ jobs:
         run: |
           npm run test:admin-access
           npm run test:admin-invitation-email
+          npm run test:admin-invitation-body
