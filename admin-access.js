@@ -1,18 +1,102 @@
 import crypto from 'node:crypto';
 
-export const ADMIN_PERMISSION_KEYS = Object.freeze([
-  'PAYMENTS_VIEW',
-  'PAYMENTS_CONFIGURE_UPI',
-  'PAYMENTS_VERIFY',
-  'PAYMENTS_APPROVE',
-  'PAYMENTS_REFUND',
-  'SUBSCRIPTIONS_ACTIVATE',
-  'PAYMENTS_EXPORT',
-  'PAYMENT_PERMISSIONS_MANAGE'
+export const ADMIN_PERMISSION_CATALOG = Object.freeze([
+  { key:'MASTER_OVERVIEW_VIEW', dashboard:'Master Overview', action:'View', group:'Platform Governance' },
+  { key:'TENANTS_VIEW', dashboard:'Tenant Workspaces', action:'View', group:'Platform Governance' },
+  { key:'TENANTS_MANAGE', dashboard:'Tenant Workspaces', action:'Manage', group:'Platform Governance' },
+  { key:'TENANTS_EXPORT', dashboard:'Tenant Workspaces', action:'Export', group:'Platform Governance' },
+  { key:'USERS_VIEW', dashboard:'Users & IAM', action:'View', group:'Platform Governance' },
+  { key:'USERS_MANAGE', dashboard:'Users & IAM', action:'Manage', group:'Platform Governance' },
+  { key:'PLATFORM_ANALYTICS_VIEW', dashboard:'Platform Analytics', action:'View', group:'Platform Governance' },
+  { key:'PLATFORM_ANALYTICS_EXPORT', dashboard:'Platform Analytics', action:'Export', group:'Platform Governance' },
+  { key:'BUSINESS_HEALTH_VIEW', dashboard:'Business Health', action:'View', group:'Platform Governance' },
+  { key:'BUSINESS_HEALTH_MANAGE', dashboard:'Business Health', action:'Manage', group:'Platform Governance' },
+  { key:'SUBSCRIPTIONS_VIEW', dashboard:'Subscriptions & Plans', action:'View', group:'Platform Governance' },
+  { key:'SUBSCRIPTIONS_MANAGE', dashboard:'Subscriptions & Plans', action:'Manage', group:'Platform Governance' },
+  { key:'REVENUE_VIEW', dashboard:'Platform Revenue & Billing', action:'View', group:'Financials & Ledger' },
+  { key:'BILLING_VIEW', dashboard:'Platform Revenue & Billing', action:'View billing', group:'Financials & Ledger' },
+  { key:'BILLING_MANAGE', dashboard:'Platform Revenue & Billing', action:'Manage billing', group:'Financials & Ledger' },
+  { key:'FEATURE_FLAGS_VIEW', dashboard:'Feature Flags & Entitlements', action:'View', group:'Platform Governance' },
+  { key:'FEATURE_FLAGS_MANAGE', dashboard:'Feature Flags & Entitlements', action:'Configure', group:'Platform Governance' },
+  { key:'ANNOUNCEMENTS_VIEW', dashboard:'Announcements', action:'View', group:'Platform Governance' },
+  { key:'ANNOUNCEMENTS_MANAGE', dashboard:'Announcements', action:'Create / publish / edit', group:'Platform Governance' },
+  { key:'REVIEWS_VIEW', dashboard:'Reviews & AI Pipeline', action:'View', group:'Infrastructure & Gateways' },
+  { key:'REVIEWS_MANAGE', dashboard:'Reviews & AI Pipeline', action:'Manage', group:'Infrastructure & Gateways' },
+  { key:'AI_USAGE_VIEW', dashboard:'AI Usage & Tokens', action:'View', group:'Infrastructure & Gateways' },
+  { key:'AI_USAGE_MANAGE', dashboard:'AI Usage & Tokens', action:'Manage', group:'Infrastructure & Gateways' },
+  { key:'GOOGLE_API_VIEW', dashboard:'Google Business API', action:'View', group:'Infrastructure & Gateways' },
+  { key:'GOOGLE_API_MANAGE', dashboard:'Google Business API', action:'Manage', group:'Infrastructure & Gateways' },
+  { key:'WHATSAPP_API_VIEW', dashboard:'WhatsApp Cloud', action:'View', group:'Infrastructure & Gateways' },
+  { key:'WHATSAPP_API_MANAGE', dashboard:'WhatsApp Cloud', action:'Manage', group:'Infrastructure & Gateways' },
+  { key:'WEBHOOKS_VIEW', dashboard:'Webhooks & Event Bus', action:'View', group:'Infrastructure & Gateways' },
+  { key:'WEBHOOKS_MANAGE', dashboard:'Webhooks & Event Bus', action:'Manage', group:'Infrastructure & Gateways' },
+  { key:'MENU_QR_VIEW', dashboard:'Digital Menu & QR', action:'View', group:'Infrastructure & Gateways' },
+  { key:'MENU_QR_MANAGE', dashboard:'Digital Menu & QR', action:'Manage', group:'Infrastructure & Gateways' },
+  { key:'ORDERS_VIEW', dashboard:'Platform Orders', action:'View', group:'Financials & Ledger' },
+  { key:'ORDERS_MANAGE', dashboard:'Platform Orders', action:'Manage', group:'Financials & Ledger' },
+  { key:'INVOICES_VIEW', dashboard:'Invoices & GST Tax', action:'View', group:'Financials & Ledger' },
+  { key:'INVOICES_MANAGE', dashboard:'Invoices & GST Tax', action:'Manage', group:'Financials & Ledger' },
+  { key:'PAYOUTS_VIEW', dashboard:'Payouts & Gateways', action:'View', group:'Financials & Ledger' },
+  { key:'PAYOUTS_MANAGE', dashboard:'Payouts & Gateways', action:'Manage', group:'Financials & Ledger' },
+  { key:'AUDIT_LOGS_VIEW', dashboard:'Audit Logs', action:'View', group:'Security & Config' },
+  { key:'AUDIT_LOGS_EXPORT', dashboard:'Audit Logs', action:'Export', group:'Security & Config' },
+  { key:'BILLING_TIERS_VIEW', dashboard:'Billing Tiers', action:'View', group:'Security & Config' },
+  { key:'BILLING_TIERS_MANAGE', dashboard:'Billing Tiers', action:'Manage', group:'Security & Config' },
+  { key:'NOTIFICATIONS_VIEW', dashboard:'Notifications & Alerts', action:'View', group:'Security & Config' },
+  { key:'NOTIFICATIONS_MANAGE', dashboard:'Notifications & Alerts', action:'Manage', group:'Security & Config' },
+  { key:'PAYMENTS_VIEW', dashboard:'Payment permissions', action:'View payments', group:'Payment permissions' },
+  { key:'PAYMENTS_CONFIGURE_UPI', dashboard:'Payment permissions', action:'Configure UPI', group:'Payment permissions' },
+  { key:'PAYMENTS_VERIFY', dashboard:'Payment permissions', action:'Verify payments', group:'Payment permissions' },
+  { key:'PAYMENTS_APPROVE', dashboard:'Payment permissions', action:'Approve payments', group:'Payment permissions' },
+  { key:'PAYMENTS_REFUND', dashboard:'Payment permissions', action:'Refund payments', group:'Payment permissions' },
+  { key:'SUBSCRIPTIONS_ACTIVATE', dashboard:'Payment permissions', action:'Activate subscriptions', group:'Payment permissions' },
+  { key:'PAYMENTS_EXPORT', dashboard:'Payment permissions', action:'Export payment data', group:'Payment permissions' },
+  { key:'PAYMENT_PERMISSIONS_MANAGE', dashboard:'Payment permissions', action:'Delegate payment permissions', group:'Owner-only controls', superAdminOnly:true },
+  { key:'PLATFORM_SETTINGS_VIEW', dashboard:'Platform Settings', action:'View', group:'Owner-only controls', superAdminOnly:true },
+  { key:'PLATFORM_SETTINGS_MANAGE', dashboard:'Platform Settings', action:'Manage', group:'Owner-only controls', superAdminOnly:true },
+  { key:'ADMIN_ACCOUNTS_MANAGE', dashboard:'Admin Accounts & RBAC', action:'Manage', group:'Owner-only controls', superAdminOnly:true },
+  { key:'DANGEROUS_ACTIONS_MANAGE', dashboard:'Dangerous Actions', action:'Manage', group:'Owner-only controls', superAdminOnly:true },
+  { key:'EMERGENCY_KILL_SWITCH_MANAGE', dashboard:'Emergency Kill Switch', action:'Manage', group:'Owner-only controls', superAdminOnly:true },
+  { key:'SECURITY_2FA_ADMIN', dashboard:'Two-Factor Authentication', action:'Manage other accounts', group:'Owner-only controls', superAdminOnly:true }
 ]);
 
-export const ADMIN_DELEGABLE_PERMISSION_KEYS = Object.freeze(ADMIN_PERMISSION_KEYS.filter(key => key !== 'PAYMENT_PERMISSIONS_MANAGE'));
+export const ADMIN_PERMISSION_KEYS = Object.freeze(ADMIN_PERMISSION_CATALOG.map(item => item.key));
+export const ADMIN_SUPER_ADMIN_ONLY_PERMISSION_KEYS = Object.freeze(ADMIN_PERMISSION_CATALOG.filter(item => item.superAdminOnly).map(item => item.key));
+export const ADMIN_DELEGABLE_PERMISSION_KEYS = Object.freeze(ADMIN_PERMISSION_CATALOG.filter(item => !item.superAdminOnly && item.key !== 'PAYMENT_PERMISSIONS_MANAGE').map(item => item.key));
 const SUPER_ADMIN_PERMISSIONS = new Set(ADMIN_PERMISSION_KEYS);
+
+export const ADMIN_PERMISSION_TEMPLATES = Object.freeze({
+  SUPPORT: {
+    label:'Support Admin',
+    description:'Customer support and issue follow-up. No finance or platform configuration.',
+    permissions:['MASTER_OVERVIEW_VIEW','TENANTS_VIEW','USERS_VIEW','BUSINESS_HEALTH_VIEW','SUBSCRIPTIONS_VIEW','REVIEWS_VIEW','NOTIFICATIONS_VIEW']
+  },
+  OPERATIONS: {
+    label:'Operations Admin',
+    description:'Daily tenant operations, announcements, orders and workspace tools.',
+    permissions:['MASTER_OVERVIEW_VIEW','TENANTS_VIEW','TENANTS_MANAGE','BUSINESS_HEALTH_VIEW','BUSINESS_HEALTH_MANAGE','SUBSCRIPTIONS_VIEW','ANNOUNCEMENTS_VIEW','ANNOUNCEMENTS_MANAGE','MENU_QR_VIEW','MENU_QR_MANAGE','ORDERS_VIEW','ORDERS_MANAGE','NOTIFICATIONS_VIEW','NOTIFICATIONS_MANAGE']
+  },
+  FINANCE: {
+    label:'Finance Admin',
+    description:'Financial reporting and invoice workflows. Sensitive payment actions remain separately assigned.',
+    permissions:['MASTER_OVERVIEW_VIEW','REVENUE_VIEW','BILLING_VIEW','INVOICES_VIEW','INVOICES_MANAGE','PAYOUTS_VIEW','PAYMENTS_VIEW','PAYMENTS_VERIFY']
+  },
+  TECHNICAL: {
+    label:'Technical Admin',
+    description:'Integrations, platform diagnostics and technical configuration without owner-only controls.',
+    permissions:['MASTER_OVERVIEW_VIEW','BUSINESS_HEALTH_VIEW','FEATURE_FLAGS_VIEW','FEATURE_FLAGS_MANAGE','AI_USAGE_VIEW','AI_USAGE_MANAGE','GOOGLE_API_VIEW','GOOGLE_API_MANAGE','WHATSAPP_API_VIEW','WHATSAPP_API_MANAGE','WEBHOOKS_VIEW','WEBHOOKS_MANAGE','MENU_QR_VIEW','MENU_QR_MANAGE']
+  },
+  ANALYST: {
+    label:'Analyst Admin',
+    description:'Read-only platform, business and revenue reporting.',
+    permissions:['MASTER_OVERVIEW_VIEW','PLATFORM_ANALYTICS_VIEW','PLATFORM_ANALYTICS_EXPORT','BUSINESS_HEALTH_VIEW','REVENUE_VIEW','AI_USAGE_VIEW','AUDIT_LOGS_VIEW']
+  },
+  CUSTOM: {
+    label:'Custom Admin',
+    description:'Start with no permissions and choose each permission individually.',
+    permissions:[]
+  }
+});
 
 let tableSetupPromise = null;
 
@@ -86,10 +170,10 @@ export function resolveAdminAccess(record, permissions = []) {
 export function hasAdminPermission(access, permission) {
   if (!access || !ADMIN_PERMISSION_KEYS.includes(permission)) return false;
   if (permission === 'PAYMENT_PERMISSIONS_MANAGE' && access.role !== 'SUPER_ADMIN') return false;
+  if (ADMIN_SUPER_ADMIN_ONLY_PERMISSION_KEYS.includes(permission) && access.role !== 'SUPER_ADMIN') return false;
   return access.role === 'SUPER_ADMIN' || access.permissions.includes(permission);
 }
 
-/** Return the stored Admin status so inactive grants cannot fall back to a legacy User.role. */
 export async function getAdminAccessStatusForUser(prisma, userId) {
   await ensureAdminAccessTables(prisma);
   const rows = await prisma.$queryRawUnsafe(
@@ -99,7 +183,6 @@ export async function getAdminAccessStatusForUser(prisma, userId) {
   return rows?.[0] || null;
 }
 
-/** Read the separate Admin grant; legacy User.role is intentionally ignored. */
 export async function getAdminAccessForUser(prisma, userId) {
   await ensureAdminAccessTables(prisma);
   const rows = await prisma.$queryRawUnsafe(
@@ -116,7 +199,35 @@ export async function getAdminAccessForUser(prisma, userId) {
   return resolveAdminAccess(record, (grants || []).map(row => row.permission));
 }
 
-/** Generate a cryptographically random invitation token; persist only this HMAC digest. */
+export function getAdminRoutePermission(pathname, method='GET') {
+  const path = String(pathname || '').split('?')[0];
+  const verb = String(method || 'GET').toUpperCase();
+  const exact = (p, permission) => path === p ? permission : null;
+  if (path.startsWith('/api/admin/push-')) return verb === 'GET' ? 'NOTIFICATIONS_VIEW' : 'NOTIFICATIONS_MANAGE';
+  if (path.startsWith('/api/admin/businesses/') && path.endsWith('/export')) return 'TENANTS_EXPORT';
+  if (path.startsWith('/api/admin/businesses/') && (path.endsWith('/status') || path.endsWith('/features') || path.endsWith('/reset-password'))) return 'TENANTS_MANAGE';
+  if (path === '/api/admin/businesses' || path === '/api/admin/new-businesses' || /^\/api\/admin\/businesses\/[^/]+$/.test(path)) return 'TENANTS_VIEW';
+  if (path === '/api/admin/users') return 'USERS_VIEW';
+  if (path.startsWith('/api/admin/plans/') && (verb !== 'GET' || path.endsWith('/features') || path.endsWith('/delete'))) return 'BILLING_TIERS_MANAGE';
+  if (path === '/api/admin/plans') return verb === 'GET' ? 'BILLING_TIERS_VIEW' : 'BILLING_TIERS_MANAGE';
+  if (path === '/api/admin/analytics') return 'PLATFORM_ANALYTICS_VIEW';
+  if (path === '/api/admin/orders') return verb === 'GET' ? 'ORDERS_VIEW' : 'ORDERS_MANAGE';
+  if (path === '/api/admin/reviews') return verb === 'GET' ? 'REVIEWS_VIEW' : 'REVIEWS_MANAGE';
+  if (path === '/api/admin/ai-usage') return verb === 'GET' ? 'AI_USAGE_VIEW' : 'AI_USAGE_MANAGE';
+  if (path === '/api/admin/business-health') return 'BUSINESS_HEALTH_VIEW';
+  if (path === '/api/admin/platform-settings') return 'PLATFORM_SETTINGS_MANAGE';
+  if (path === '/api/admin/integrations') return 'GOOGLE_API_VIEW';
+  if (path === '/api/admin/google-review-sync') return 'GOOGLE_API_MANAGE';
+  if (path === '/api/admin/menus') return 'MENU_QR_VIEW';
+  if (path === '/api/admin/webhooks-event-bus') return verb === 'GET' ? 'WEBHOOKS_VIEW' : 'WEBHOOKS_MANAGE';
+  if (path.startsWith('/api/admin/webhooks-event-bus/')) return 'WEBHOOKS_MANAGE';
+  if (path === '/api/admin/audit') return 'AUDIT_LOGS_VIEW';
+  if (path === '/api/admin/alert-actions') return verb === 'GET' ? 'NOTIFICATIONS_VIEW' : 'NOTIFICATIONS_MANAGE';
+  if (path === '/api/admin/system') return 'MASTER_OVERVIEW_VIEW';
+  if (path === '/api/admin/announcements' || path.startsWith('/api/admin/announcements/')) return verb === 'GET' ? 'ANNOUNCEMENTS_VIEW' : 'ANNOUNCEMENTS_MANAGE';
+  return null;
+}
+
 export function createAdminInvitationToken(tokenHash) {
   const token = crypto.randomBytes(32).toString('hex');
   return { token, tokenDigest: tokenHash(token) };
