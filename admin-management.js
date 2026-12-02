@@ -1,7 +1,7 @@
 import express from 'express';
 import { PrismaClient } from '@prisma/client';
 import { getCookie, tokenHash, hashPassword } from './auth.js';
-import { getAdminAccessForUser, getAdminAccessStatusForUser, hasAdminPermission } from './admin-access.js';
+import { ADMIN_PERMISSION_CATALOG, getAdminRoutePermission, getAdminAccessForUser, getAdminAccessStatusForUser, hasAdminPermission } from './admin-access.js';
 import { deflateRawSync } from 'node:zlib';
 import crypto from 'node:crypto';
 import { adminPushConfigured, adminPushPublicKey, ensureAdminPushTables, queueAdminPushEvent, dispatchAdminPushQueue } from './admin-push.js';
@@ -153,26 +153,29 @@ async function sessionUser(req){
 }
 async function requireAdmin(req,res){
   const user=await sessionUser(req);
-  if(!user)return null;
+  if(!user){res.status(401).json({error:'Admin sign-in required'});return null;}
   const accessStatus=await getAdminAccessStatusForUser(prisma,user.id);
   if(accessStatus&&!accessStatus.isActive){res.status(403).json({error:'Admin access has been deactivated.'});return null;}
   const adminAccess=await getAdminAccessForUser(prisma,user.id);
-  if(!adminAccess&&!['ADMIN','SUPER_ADMIN'].includes(user.role)){res.status(403).json({error:'Admin access required'});return null;}
+  if(!adminAccess){res.status(403).json({error:'An active Admin access grant is required.'});return null;}
+  if(adminAccess.role==='SUPER_ADMIN')return user;
+  if(req.path==='/admin-panel'||req.path==='/api/admin/permissions/me')return user;
+  const required=getAdminRoutePermission(req.path,req.method);
+  if(!required){res.status(403).json({error:'This Admin endpoint has no delegated permission mapping and is restricted to Super Admin.'});return null;}
+  const requiredAny=Array.isArray(required)?required:[required];
+  if(!requiredAny.some(permission=>hasAdminPermission(adminAccess,permission))){res.status(403).json({error:'You do not have permission to access this Admin area. Required: '+requiredAny.join(' or ')});return null;}
   return user;
 }
-async function isSuperAdmin(user){const access=await getAdminAccessForUser(prisma,user.id);return access?access.role==='SUPER_ADMIN':user.role==='SUPER_ADMIN';}
+async function isSuperAdmin(user){const access=await getAdminAccessForUser(prisma,user.id);return access?.role==='SUPER_ADMIN';}
 async function requireAdminPermission(req,res,permission){
   const user=await sessionUser(req);
   if(!user){res.status(401).json({error:'Admin sign-in required'});return null;}
   const accessStatus=await getAdminAccessStatusForUser(prisma,user.id);
   if(accessStatus&&!accessStatus.isActive){res.status(403).json({error:'Admin access has been deactivated.'});return null;}
   const adminAccess=await getAdminAccessForUser(prisma,user.id);
-  if(adminAccess){
-    if(!hasAdminPermission(adminAccess,permission)){res.status(403).json({error:'This action requires the '+permission+' permission.'});return null;}
-    return user;
-  }
-  if(['ADMIN','SUPER_ADMIN'].includes(user.role))return user;
-  res.status(403).json({error:'Admin access required'});return null;
+  if(!adminAccess){res.status(403).json({error:'An active Admin access grant is required.'});return null;}
+  if(!hasAdminPermission(adminAccess,permission)){res.status(403).json({error:'This action requires the '+permission+' permission.'});return null;}
+  return user;
 }
 async function requireAdminPermissions(req,res,permissions){
   for(const permission of permissions){const user=await requireAdminPermission(req,res,permission);if(!user)return null;}
@@ -1775,8 +1778,9 @@ function install(app){
   if(!result.queued)return res.status(400).json({error:'No device subscription is registered for this account.'});
   res.json({ok:true,queued:result.queued});
  }catch(e){next(e)}});
- originalGet.call(app,'/admin-panel',async(req,res,next)=>{try{const user=await requireAdmin(req,res);if(!user)return res.redirect('/admin-login');res.set('Cache-Control','no-store, no-cache, must-revalidate, proxy-revalidate');res.set('Pragma','no-cache');res.set('Expires','0');res.type('html').send(adminPage().replace('</body>','<script src="/manual-subscription-upi-admin.js"></script></body>'))}catch(e){next(e)}});
- originalGet.call(app,'/api/admin/new-businesses',async(req,res,next)=>{try{
+ originalGet.call(app,'/admin-panel',async(req,res,next)=>{try{const user=await requireAdmin(req,res);if(!user)return res.redirect('/admin-login');res.set('Cache-Control','no-store, no-cache, must-revalidate, proxy-revalidate');res.set('Pragma','no-cache');res.set('Expires','0');const rbacScript=`<script>(async()=>{try{const r=await fetch('/api/admin/permissions/me',{credentials:'include',cache:'no-store'});if(!r.ok)throw new Error('Admin permissions could not be loaded.');const d=await r.json(),p=new Set(d.permissions||[]),superAdmin=d.role==='SUPER_ADMIN';const map={overview:['MASTER_OVERVIEW_VIEW'],tenants:['TENANTS_VIEW'],users:['USERS_VIEW'],analytics:['PLATFORM_ANALYTICS_VIEW'],health:['BUSINESS_HEALTH_VIEW'],subscriptions:['SUBSCRIPTIONS_VIEW'],revenue:['REVENUE_VIEW','BILLING_VIEW'],featureflags:['FEATURE_FLAGS_VIEW'],settings:[],announcements:['ANNOUNCEMENTS_VIEW'],reviews:['REVIEWS_VIEW'],ai:['AI_USAGE_VIEW'],google:['GOOGLE_API_VIEW'],whatsapp:['WHATSAPP_API_VIEW'],webhooks:['WEBHOOKS_VIEW'],menuqr:['MENU_QR_VIEW'],orders:['ORDERS_VIEW'],invoices:['INVOICES_VIEW'],payouts:['PAYOUTS_VIEW'],audit:['AUDIT_LOGS_VIEW'],billing:['BILLING_TIERS_VIEW'],rbac:[],dangerous:[],notifications:['NOTIFICATIONS_VIEW'],kill:[]};for(const [view,required] of Object.entries(map)){const allowed=superAdmin||(required.length>0&&required.some(k=>p.has(k)));const nav=document.querySelector('.side [data-view="'+view+'"]');if(nav)nav.hidden=!allowed;const section=document.getElementById(view);if(section)section.hidden=!allowed;}for(const group of document.querySelectorAll('.side .group')){let n=group.nextElementSibling,visible=false;while(n&&!n.classList.contains('group')){if(n.matches('.nav')&&!n.hidden)visible=true;n=n.nextElementSibling;}group.hidden=!visible;}const role=document.querySelector('.side .role');if(role)role.textContent=superAdmin?'SUPER ADMIN · PLATFORM OWNER':'ADMIN · LIMITED ACCESS';const exportBtn=document.getElementById('exportBtn');if(exportBtn)exportBtn.hidden=!(superAdmin||p.has('TENANTS_EXPORT'));const onboard=document.getElementById('onboardBtn');if(onboard)onboard.hidden=!(superAdmin||p.has('TENANTS_MANAGE'));const maintenance=document.getElementById('maintenanceBtn');if(maintenance)maintenance.hidden=!superAdmin;if(!superAdmin&&!Object.values(map).some(keys=>keys.length&&keys.some(k=>p.has(k)))){const main=document.querySelector('.content');if(main)main.innerHTML='<div class="card"><h2>Admin access is not configured yet</h2><p>Your account is approved, but no dashboard permissions have been assigned. Contact a Super Admin to assign a role template or individual permissions.</p></div>';}}catch(e){const main=document.querySelector('.content');if(main)main.innerHTML='<div class="card">Unable to verify your permissions. Refresh the page or contact a Super Admin.</div>';}})();</script>`;
+res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/manual-subscription-upi-admin.js"></script></body>'))}catch(e){next(e)}});
+ originalGet.call(app,'/api/admin/permissions/me',async(req,res,next)=>{try{const user=await requireAdmin(req,res);if(!user)return;const access=await getAdminAccessForUser(prisma,user.id);res.set('Cache-Control','no-store');res.json({role:access.role,permissions:access.permissions,catalog:ADMIN_PERMISSION_CATALOG.filter(item=>!item.superAdminOnly)})}catch(e){next(e)}});\n originalGet.call(app,'/api/admin/new-businesses',async(req,res,next)=>{try{
   const user=await requireAdmin(req,res);if(!user)return;
   const since=new Date(Date.now()-7*24*60*60*1000);
   await prisma.$executeRawUnsafe('CREATE TABLE IF NOT EXISTS "AdminAlertAction" ("alertKey" TEXT PRIMARY KEY,"status" TEXT NOT NULL DEFAULT \'OPEN\',"assignedToUserId" TEXT,"notes" TEXT NOT NULL DEFAULT \'\',"updatedByUserId" TEXT,"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)');
