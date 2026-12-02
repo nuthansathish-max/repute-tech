@@ -2110,7 +2110,7 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
 }catch(e){next(e)}});
 
  originalGet.call(app,'/api/admin/trials',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_VIEW');if(!user)return;
+  const user=await requireAdminPermission(req,res,'SUBSCRIPTIONS_VIEW');if(!user)return;
   const subs=await prisma.subscription.findMany({where:{status:'TRIAL'},include:{business:{include:{members:{where:{role:'OWNER'},include:{user:{select:{name:true,email:true}}}}}}},orderBy:{trialEndsAt:'asc'}});
   const now=Date.now();
   const trials=subs.map(s=>{const owner=s.business.members[0]?.user;const daysRemaining=Math.max(0,Math.ceil((new Date(s.trialEndsAt||0).getTime()-now)/(24*60*60*1000)));return {id:s.id,businessId:s.businessId,businessName:s.business.name,businessType:s.business.type,isOpen:s.business.isOpen,ownerName:owner?.name||null,ownerEmail:owner?.email||null,plan:s.plan,billingInterval:s.billingInterval,monthlyPrice:s.monthlyPrice,trialStartedAt:s.trialStartedAt,trialEndsAt:s.trialEndsAt,daysRemaining}});
@@ -2118,7 +2118,7 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  }catch(e){next(e)}});
 
  originalGet.call(app,'/api/admin/pending-plan-requests',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_VIEW');if(!user)return;
+  const user=await requireAdminPermission(req,res,'SUBSCRIPTIONS_VIEW');if(!user)return;
   await ensureCustomPlanRequestColumns();
   const requests=await prisma.planRequest.findMany({where:{status:'PENDING',isCustom:false},include:{business:{include:{members:{where:{role:'OWNER'},include:{user:{select:{name:true,email:true}}}}}},user:{select:{name:true,email:true}}},orderBy:{createdAt:'asc'}});
   const mapped=requests.map(x=>{const owner=x.business.members[0]?.user;return {id:x.id,businessId:x.businessId,businessName:x.business.name,businessType:x.business.type,ownerName:owner?.name||null,ownerEmail:owner?.email||null,requesterName:x.user?.name||null,requesterEmail:x.user?.email||null,planCode:x.planCode,planName:x.planName,price:x.price,billingInterval:x.billingInterval,status:x.status,paymentStatus:x.paymentStatus,createdAt:x.createdAt}});
@@ -2126,7 +2126,7 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  }catch(e){next(e)}});
 
  originalPost.call(app,'/api/admin/custom-plan-requests/:requestId/quote',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_APPROVE');if(!user)return;
+  const user=await requireAdminPermission(req,res,'SUBSCRIPTIONS_MANAGE');if(!user)return;
   await prisma.$executeRawUnsafe(`ALTER TABLE "PlanRequest" ADD COLUMN IF NOT EXISTS "isCustom" BOOLEAN NOT NULL DEFAULT FALSE`);
   await prisma.$executeRawUnsafe(`ALTER TABLE "PlanRequest" ADD COLUMN IF NOT EXISTS "customDetails" TEXT`);
   const body=await readAdminJsonBody(req);const planName=String(body?.planName||'').trim();const billingInterval=String(body?.billingInterval||'').trim().toUpperCase();const price=Number(body?.price);const customDetails=String(body?.customDetails||'').trim().slice(0,1500);
@@ -2140,7 +2140,7 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  }catch(e){next(e)}});
 
  originalGet.call(app,'/api/admin/custom-plan-requests',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_VIEW');if(!user)return;
+  const user=await requireAdminPermission(req,res,'SUBSCRIPTIONS_VIEW');if(!user)return;
   await prisma.$executeRawUnsafe(`ALTER TABLE "PlanRequest" ADD COLUMN IF NOT EXISTS "isCustom" BOOLEAN NOT NULL DEFAULT FALSE`);
   await prisma.$executeRawUnsafe(`ALTER TABLE "PlanRequest" ADD COLUMN IF NOT EXISTS "customDetails" TEXT`);
   const requests=await prisma.planRequest.findMany({where:{isCustom:true},include:{business:{include:{members:{where:{role:'OWNER'},include:{user:{select:{name:true,email:true}}}}}},user:{select:{name:true,email:true}}},orderBy:{createdAt:'desc'}});
@@ -2149,7 +2149,7 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  }catch(e){next(e)}});
 
  originalGet.call(app,'/api/admin/active-subscriptions',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_VIEW');if(!user)return;
+  const user=await requireAdminPermission(req,res,'SUBSCRIPTIONS_VIEW');if(!user)return;
   const subs=await prisma.subscription.findMany({where:{status:'ACTIVE'}});
   const businessIds=[...new Set(subs.map(s=>s.businessId).filter(Boolean))];
   const businesses=businessIds.length?await prisma.business.findMany({where:{id:{in:businessIds}},include:{members:{where:{role:'OWNER'},include:{user:{select:{name:true,email:true}}}}}}):[];
@@ -2160,7 +2160,7 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  }catch(e){next(e)}});
 
  originalGet.call(app,'/api/admin/unpaid-bills',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_VIEW');if(!user)return;
+  const user=await requireAdminPermission(req,res,'BILLING_VIEW');if(!user)return;
   const requests=await prisma.planRequest.findMany({
    where:{paymentStatus:{not:'PAID'},status:'APPROVED'},
    include:{business:{include:{members:{where:{role:'OWNER'},include:{user:{select:{name:true,email:true}}}}}},user:{select:{name:true,email:true}}},
@@ -2263,14 +2263,14 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
   res.json({ok:true,active:updated.active,preservedHistory:true});
  }catch(e){next(e)}});
  originalGet.call(app,'/api/admin/plans',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_VIEW');if(!user)return;
+  const user=await requireAdminPermission(req,res,'BILLING_TIERS_VIEW');if(!user)return;
   const plans=await prisma.planCatalog.findMany({orderBy:{price:'asc'}});
   const pending=await prisma.planRequest.count({where:{status:'PENDING'}});
   res.json({plans,pending});
  }catch(e){ next(e); }
  });
  originalGet.call(app,'/api/admin/analytics',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_VIEW');if(!user)return;
+  const user=await requireAdminPermission(req,res,'PLATFORM_ANALYTICS_VIEW');if(!user)return;
   const now=new Date();
   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
   const istYear=parts.find(x=>x.type==='year').value;
