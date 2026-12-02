@@ -108,7 +108,7 @@ export const ADMIN_PERMISSION_TEMPLATES = Object.freeze({
   FINANCE: {
     label:'Finance Admin',
     description:'Financial reporting and invoice workflows. Sensitive payment actions remain separately assigned.',
-    permissions:['MASTER_OVERVIEW_VIEW','REVENUE_VIEW','BILLING_VIEW','INVOICES_VIEW','INVOICES_MANAGE','PAYOUTS_VIEW','PAYMENTS_VIEW','PAYMENTS_VERIFY']
+    permissions:['MASTER_OVERVIEW_VIEW','REVENUE_VIEW','BILLING_VIEW','BILLING_TIERS_VIEW','SUBSCRIPTIONS_VIEW','INVOICES_VIEW','INVOICES_MANAGE','PAYOUTS_VIEW','PAYMENTS_VIEW','PAYMENTS_VERIFY']
   },
   TECHNICAL: {
     label:'Technical Admin',
@@ -118,7 +118,7 @@ export const ADMIN_PERMISSION_TEMPLATES = Object.freeze({
   ANALYST: {
     label:'Analyst Admin',
     description:'Read-only platform, business and revenue reporting.',
-    permissions:['MASTER_OVERVIEW_VIEW','PLATFORM_ANALYTICS_VIEW','PLATFORM_ANALYTICS_EXPORT','BUSINESS_HEALTH_VIEW','REVENUE_VIEW','AI_USAGE_VIEW','AUDIT_LOGS_VIEW']
+    permissions:['MASTER_OVERVIEW_VIEW','PLATFORM_ANALYTICS_VIEW','PLATFORM_ANALYTICS_EXPORT','BUSINESS_HEALTH_VIEW','REVENUE_VIEW','BILLING_VIEW','AI_USAGE_VIEW','AUDIT_LOGS_VIEW']
   },
   CUSTOM: {
     label:'Custom Admin',
