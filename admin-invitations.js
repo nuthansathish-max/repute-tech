@@ -156,7 +156,7 @@ function managementPage() {
         "<div class=item><div><b>"+esc(item.name)+"</b><div class=muted>"+esc(item.email)+" · Accepted "+new Date(item.acceptedAt).toLocaleString()+"</div></div><div class=actions><button class=success data-approve='"+esc(item.id)+"'>Approve Admin access</button><button class=danger data-reject='"+esc(item.id)+"'>Reject request</button></div></div>"
       ).join("") : "No Admin approval requests.";
       admins.innerHTML = data.admins.length ? data.admins.map(item =>
-        "<div class=item><div><b>"+esc(item.name)+"</b><div class=muted>"+esc(item.email)+" · "+esc(item.role)+" · "+(item.isActive?"Active":"Inactive")+"</div></div><div class=actions><button data-perms='"+esc(item.userId)+"'>Permissions</button><button class=danger data-toggle='"+esc(item.userId)+"' data-active='"+item.isActive+"'>"+(item.isActive?"Deactivate":"Reactivate")+"</button></div></div>"
+        "<div class=item><div><b>"+esc(item.name)+"</b><div class=muted>"+esc(item.email)+" · "+esc(item.role)+" · "+(item.isActive?"Active":"Inactive")+"</div></div><div class=actions>"+(item.role==="SUPER_ADMIN"?"<span class=muted>Owner-protected account</span>":"<button data-perms='"+esc(item.userId)+"'>Configure access</button><button class=danger data-toggle='"+esc(item.userId)+"' data-active='"+item.isActive+"'>"+(item.isActive?"Deactivate":"Reactivate")+"</button>")+"</div></div>"
       ).join("") : "No Admin access records.";
     } catch(error) {
       admins.textContent = invites.textContent = approvals.textContent = "Could not load Admin access: "+error.message;
