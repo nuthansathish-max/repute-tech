@@ -139,7 +139,7 @@ app.post('/api/campaigns',auth,async(req,res,next)=>{try{const s=z.object({busin
 
 // Google location management
 app.post('/api/businesses/:businessId/google/import-locations',auth,async(req,res,next)=>{try{
- const business=await prisma.business.findFirst({where:{id:req.params.businessId,members:{some:{userId:req.user.id}}}}); if(!business)return res.status(404).json({error:'Business not found'});
+ const business=await prisma.business.findFirst({where:{id:req.params.businessId,...(await businessScope(req))}}); if(!business)return res.status(404).json({error:'Business not found'});
  const connection=await prisma.googleConnection.findFirst({where:{userId:req.user.id},orderBy:{createdAt:'desc'}}); if(!connection)return res.status(400).json({error:'Connect Google first'});
  const access=await (await import('./reviewPipeline.js')).getValidGoogleAccessToken(prisma,connection);
  const accounts=await googleAccounts(access); const account=(accounts.accounts||[])[0]; if(!account)return res.status(400).json({error:'No Google Business account found'});
@@ -289,7 +289,7 @@ app.get('/api/whatsapp/status/:businessId',auth,async(req,res,next)=>{try{
 app.post('/api/whatsapp/connection',auth,async(req,res,next)=>{try{
   const p=z.object({businessId:z.string(),phoneNumberId:z.string().optional(),wabaId:z.string().optional(),displayPhone:z.string().optional()}).safeParse(req.body);
   if(!p.success)return res.status(400).json({error:p.error.flatten()});
-  const business=await prisma.business.findFirst({where:{id:p.data.businessId,members:{some:{userId:req.user.id}}}});
+  const business=await prisma.business.findFirst({where:{id:p.data.businessId,...(await businessScope(req))}});
   if(!business)return res.status(403).json({error:'Business access denied'});
   const connection=await prisma.whatsAppConnection.upsert({where:{businessId:business.id},create:{businessId:business.id,phoneNumberId:p.data.phoneNumberId,status:whatsappConfigured()?'CONNECTED':'CONFIG_PENDING',wabaId:p.data.wabaId,displayPhone:p.data.displayPhone,connectedAt:new Date()},update:{phoneNumberId:p.data.phoneNumberId,wabaId:p.data.wabaId,displayPhone:p.data.displayPhone,status:whatsappConfigured()?'CONNECTED':'CONFIG_PENDING',connectedAt:new Date()}});
   await prisma.auditLog.create({data:{actorUserId:req.user.id,action:'WHATSAPP_CONNECTION_UPDATED',entity:'WhatsAppConnection',entityId:connection.id,metadata:{businessId:business.id}}});
