@@ -250,7 +250,7 @@ export function getAdminRoutePermission(pathname, method='GET') {
   if (path === '/api/admin/business-health') return 'BUSINESS_HEALTH_VIEW';
   if (path === '/api/admin/platform-settings') return 'PLATFORM_SETTINGS_MANAGE';
   if (path === '/api/admin/integrations') return ['GOOGLE_API_VIEW','WHATSAPP_API_VIEW'];
-  if (path === '/api/admin/google-review-sync') return 'GOOGLE_API_MANAGE';
+  if (path === '/api/admin/google-review-sync') return verb === 'GET' ? 'GOOGLE_API_VIEW' : 'GOOGLE_API_MANAGE';
   if (path === '/api/admin/menus') return 'MENU_QR_VIEW';
   if (path === '/api/admin/webhooks-event-bus') return verb === 'GET' ? 'WEBHOOKS_VIEW' : 'WEBHOOKS_MANAGE';
   if (path.startsWith('/api/admin/webhooks-event-bus/')) return 'WEBHOOKS_MANAGE';
