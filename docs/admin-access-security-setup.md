@@ -2,25 +2,11 @@
 
 This feature is implemented on the `feature/admin-access-security` branch. It is not enabled in production until the branch is reviewed, merged, and deliberately deployed.
 
-## Email delivery
+## Invitation email composition
 
-The invitation sender uses Resend. Configure these values in the deployment environment, not in Git:
+Admin invitations are created by the authenticated Super Admin and stored with a cryptographically random, single-use token. The Admin page opens the owner’s configured email app with the recipient, subject, and secure invitation link pre-filled. The owner reviews the message and taps Send manually; the application does not send email through Resend or another email provider.
 
-```env
-APP_BASE_URL=https://reputetechs.in
-RESEND_FROM="Repute Tech Admin <admin@reputetechs.in>"
-RESEND_REPLY_TO=reputetechs@gmail.com
-RESEND_API_KEY=<store securely in the deployment secret manager>
-```
-
-Before enabling invitations:
-1. Add `reputetechs.in` (or a dedicated sending subdomain) to the Resend account.
-2. Copy the exact DNS records Resend generates into the authoritative DNS provider.
-3. Wait until Resend reports the domain as verified.
-4. Set the API key and environment values above in the deployment secret manager.
-5. Send a test invitation to an account controlled by the platform owners.
-
-The From address is `admin@reputetechs.in`; replies are directed to `reputetechs@gmail.com`. The invitee address is the email recipient. Do not put the API key in Git, source files, screenshots, or chat.
+The raw token is never stored in the database. Only its HMAC digest is stored. The invitation URL uses HTTPS and places the token in the URL fragment so it is not sent in the HTTP request URL or ordinary access logs.
 
 ## Owner Super Admin bootstrap
 
@@ -39,15 +25,17 @@ Both Super Admin accounts must complete authenticator-based 2FA before opening t
 
 ## Invitation lifecycle
 
-- A Super Admin creates an invitation for a name and email.
-- A cryptographically random, single-use token is emailed; only its HMAC digest is stored.
+- A Super Admin creates an invitation for a name and email; the email app opens with a secure link pre-filled for manual sending.
+- A cryptographically random, single-use token is created; only its HMAC digest is stored.
 - Invitations expire after 24 hours.
-- Resending revokes the previous pending link before creating a new one.
+- Resending revokes the previous pending link before creating a new link and opening a replacement email draft.
 - Revocation makes a pending link unusable.
+- The invitee accepts the link; the account is created or matched, but AdminAccess remains inactive while awaiting approval.
+- A Super Admin explicitly approves or rejects each accepted request. Approval activates the AdminAccess grant; rejection removes the pending grant and preserves the underlying user account and business memberships.
 - Existing password-bearing accounts must be signed in as the invited account before acceptance; their password, owner role, and business memberships are preserved.
 - Existing passwordless accounts may set a password while accepting; their account and memberships are preserved.
-- New invitees receive an account with Owner role retained as the base account role plus a separate AdminAccess record.
-- Newly invited Admins receive no payment permissions and must enroll in 2FA before Admin dashboard access.
+- New invitees receive an account with Owner role retained as the base account role plus an inactive AdminAccess record while approval is pending.
+- Newly approved Admins receive no payment permissions and must enroll in 2FA before Admin dashboard access.
 
 Invitation tokens are placed in the URL fragment, not the query string, so they are not sent in the HTTP request URL or ordinary access logs.
 
