@@ -80,6 +80,13 @@ async function requireAdmin(req,res,permission){
   if(!hasAdminPermission(access,permission)){res.status(403).json({error:'This action requires the '+permission+' permission.'});return false;}
   return true;
 }
+async function isSuperAdminAccess(userId){
+  const access=await getAdminAccessForUser(prisma,userId);
+  return access?.role==='SUPER_ADMIN';
+}
+async function businessScope(req){
+  return await isSuperAdminAccess(req.user.id)?{}:{members:{some:{userId:req.user.id}}};
+}
 function signedState(userId){const raw=`${userId}.${Date.now()}`;const sig=tokenHash(raw);return Buffer.from(`${raw}.${sig}`).toString('base64url')}
 function verifyState(state){const raw=Buffer.from(state,'base64url').toString();const parts=raw.split('.');if(parts.length!==3)return null;const [userId,ts,sig]=parts;if(Date.now()-Number(ts)>10*60*1000)return null;if(sig!==tokenHash(`${userId}.${ts}`))return null;return userId}
 
@@ -103,9 +110,9 @@ app.get('/api/businesses/:businessId/owner-profile',auth,async(req,res,next)=>{t
   if(!owner?.user)return res.status(404).json({error:'Business owner information not found'});
   res.set('Cache-Control','no-store');res.json({businessId:business.id,name:owner.user.name,email:owner.user.email,role:owner.role||owner.user.role});
 }catch(e){next(e)}});
-app.get('/api/businesses',auth,async (req,res,next)=>{try{const selected=String(getCookie(req,'rp_business_id')||req.query.businessId||'').trim();const where={members:{some:{userId:req.user.id}}};const businesses=await prisma.business.findMany({where,include:{locations:true,subscription:true},orderBy:{name:'asc'}});if(selected){const index=businesses.findIndex(b=>b.id===selected);if(index>0){const [chosen]=businesses.splice(index,1);businesses.unshift(chosen);}}res.json(businesses);}catch(e){next(e)}});
+app.get('/api/businesses',auth,async (req,res,next)=>{try{const selected=String(getCookie(req,'rp_business_id')||req.query.businessId||'').trim();const where=await businessScope(req);const businesses=await prisma.business.findMany({where,include:{locations:true,subscription:true},orderBy:{name:'asc'}});if(selected){const index=businesses.findIndex(b=>b.id===selected);if(index>0){const [chosen]=businesses.splice(index,1);businesses.unshift(chosen);}}res.json(businesses);}catch(e){next(e)}});
 app.get('/api/businesses/:businessId/dashboard',auth,async (req,res,next)=>{try{
- const {businessId}=req.params; const allowed=await prisma.business.findFirst({where:{id:businessId,members:{some:{userId:req.user.id}}}});if(!allowed)return res.status(404).json({error:'Business not found'});
+ const {businessId}=req.params; const allowed=await prisma.business.findFirst({where:{id:businessId,...(await businessScope(req))}});if(!allowed)return res.status(404).json({error:'Business not found'});
  const [business,reviews,customers,qr,campaigns,totalReviews]=await Promise.all([prisma.business.findUnique({where:{id:businessId},include:{locations:true,subscription:true}}),prisma.review.findMany({where:{businessId},orderBy:{createdAt:'desc'},take:10}),prisma.customer.count({where:{businessId}}),prisma.smartQr.aggregate({where:{businessId},_sum:{scanCount:true}}),prisma.campaign.aggregate({where:{businessId},_sum:{sentCount:true,deliveredCount:true}}),prisma.review.count({where:{businessId}})]);
  const avg=reviews.length?reviews.reduce((s,r)=>s+r.rating,0)/reviews.length:0;const positive=reviews.filter(r=>r.rating>=4).length;
  const featureKeys=['REVIEWS','AI','QR','MENU','CUSTOMERS','WHATSAPP','ADVANCEDANALYTICS','ORDERS','BILLING'];
@@ -120,7 +127,7 @@ app.post('/api/reviews/:id/analyze',auth,async(req,res,next)=>{try{const r=await
 app.post('/api/reviews/:id/ai-reply',auth,async(req,res,next)=>{try{const r=await prisma.review.findUnique({where:{id:req.params.id},include:{business:true}});if(!r)return res.status(404).json({error:'Review not found'});const result=await aiReviewAnalysis(r,r.business.name,req.body?.tone||'WARM'); const updated=await prisma.review.update({where:{id:r.id},data:{sentiment:result.sentiment,topics:result.topics,aiReply:result.reply,replyStatus:'PENDING_APPROVAL'}}); res.json({review:updated,analysis:result});}catch(e){next(e)}});
 app.post('/api/reviews/:id/approve',auth,async(req,res,next)=>{try{const r=await prisma.review.findUnique({where:{id:req.params.id}});if(!r)return res.status(404).json({error:'Review not found'});res.json(await prisma.review.update({where:{id:r.id},data:{replyStatus:'APPROVED'}}));}catch(e){next(e)}});
 app.post('/api/reviews/:id/publish',auth,async(req,res,next)=>{try{const review=await prisma.review.findUnique({where:{id:req.params.id}});if(!review)return res.status(404).json({error:'Review not found'});if(review.replyStatus!=='APPROVED')return res.status(400).json({error:'Reply must be approved before publishing'});if(!req.body?.confirm)return res.status(400).json({error:'Owner confirmation is required before publishing to Google'});const connection=await prisma.googleConnection.findFirst({where:{userId:req.user.id,businessId:review.businessId},orderBy:{createdAt:'desc'}})||await prisma.googleConnection.findFirst({where:{userId:req.user.id,businessId:null},orderBy:{createdAt:'desc'}});if(!connection)return res.status(400).json({error:'Google is not connected for this business'});const result=await publishGoogleReply({prisma,review,connection,replyText:req.body.replyText||review.aiReply});await prisma.auditLog.create({data:{actorUserId:req.user.id,action:'PUBLISH_GOOGLE_REPLY',entity:'Review',entityId:review.id}});await queueAdminPushEvent(prisma,{eventKey:'GOOGLE_REPLY_PUBLISHED:'+review.id,title:'Google review reply published',body:'A review reply was successfully published to Google.',category:'REVIEWS',url:'/admin-panel'}).catch(e=>console.error('Google reply push queue failed:',e?.message||e));res.json({ok:true,result});}catch(e){next(e)}});
-app.post('/api/businesses/:businessId/google/sync',auth,async(req,res,next)=>{try{const business=await prisma.business.findFirst({where:{id:req.params.businessId,members:{some:{userId:req.user.id}}},include:{locations:true}});if(!business)return res.status(404).json({error:'Business not found'});const locationId=req.body?.locationId||business.locations[0]?.id;if(!locationId)return res.status(400).json({error:'No location found'});const location=business.locations.find(l=>l.id===locationId);if(!location)return res.status(404).json({error:'Location not found'});let result;if(process.env.MOCK_GOOGLE_REVIEWS==='true'){result=await mockSyncLocationReviews({prisma,businessId:business.id,location});}else{const connection=await prisma.googleConnection.findFirst({where:{userId:req.user.id,businessId:business.id},orderBy:{createdAt:'desc'}})||await prisma.googleConnection.findFirst({where:{userId:req.user.id},orderBy:{createdAt:'desc'}});if(!connection)return res.status(400).json({error:'Connect Google first'});result=await syncLocationReviews({prisma,businessId:business.id,location,connection});}await prisma.auditLog.create({data:{actorUserId:req.user.id,action:'SYNC_GOOGLE_REVIEWS',entity:'Location',entityId:location.id,metadata:result}});if(Number(result?.imported||0)>0)await queueAdminPushEvent(prisma,{eventKey:'GOOGLE_REVIEWS_SYNCED:'+location.id+':'+new Date().toISOString().slice(0,16),title:'New Google reviews synced',body:`${Number(result.imported)} new review(s) synced for ${location.name}.`,category:'REVIEWS',url:'/admin-panel'}).catch(e=>console.error('Google review sync push queue failed:',e?.message||e));res.json({ok:true,location,result});}catch(e){next(e)}});
+app.post('/api/businesses/:businessId/google/sync',auth,async(req,res,next)=>{try{const business=await prisma.business.findFirst({where:{id:req.params.businessId,...(await businessScope(req))},include:{locations:true}});if(!business)return res.status(404).json({error:'Business not found'});const locationId=req.body?.locationId||business.locations[0]?.id;if(!locationId)return res.status(400).json({error:'No location found'});const location=business.locations.find(l=>l.id===locationId);if(!location)return res.status(404).json({error:'Location not found'});let result;if(process.env.MOCK_GOOGLE_REVIEWS==='true'){result=await mockSyncLocationReviews({prisma,businessId:business.id,location});}else{const connection=await prisma.googleConnection.findFirst({where:{userId:req.user.id,businessId:business.id},orderBy:{createdAt:'desc'}})||await prisma.googleConnection.findFirst({where:{userId:req.user.id},orderBy:{createdAt:'desc'}});if(!connection)return res.status(400).json({error:'Connect Google first'});result=await syncLocationReviews({prisma,businessId:business.id,location,connection});}await prisma.auditLog.create({data:{actorUserId:req.user.id,action:'SYNC_GOOGLE_REVIEWS',entity:'Location',entityId:location.id,metadata:result}});if(Number(result?.imported||0)>0)await queueAdminPushEvent(prisma,{eventKey:'GOOGLE_REVIEWS_SYNCED:'+location.id+':'+new Date().toISOString().slice(0,16),title:'New Google reviews synced',body:`${Number(result.imported)} new review(s) synced for ${location.name}.`,category:'REVIEWS',url:'/admin-panel'}).catch(e=>console.error('Google review sync push queue failed:',e?.message||e));res.json({ok:true,location,result});}catch(e){next(e)}});
 app.get('/api/businesses/:businessId/google/sync-history',auth,async(req,res,next)=>{try{res.json(await prisma.reviewSyncLog.findMany({where:{businessId:req.params.businessId},orderBy:{createdAt:'desc'},take:20}));}catch(e){next(e)}});
 
 app.get('/api/businesses/:businessId/qr',auth,async(req,res,next)=>{try{res.json(await prisma.smartQr.findMany({where:{businessId:req.params.businessId},orderBy:{name:'asc'}}));}catch(e){next(e)}});
@@ -161,7 +168,7 @@ app.post('/api/customers/:customerId/consent',auth,async(req,res,next)=>{try{con
 app.post('/api/customers/:customerId/interactions',auth,async(req,res,next)=>{try{const p=z.object({type:z.string().min(1),channel:z.string().optional(),metadata:z.record(z.any()).optional()}).safeParse(req.body);if(!p.success)return res.status(400).json({error:p.error.flatten()});const interaction=await prisma.customerInteraction.create({data:{customerId:req.params.customerId,...p.data}});await prisma.customer.update({where:{id:req.params.customerId},data:{lastInteractionAt:new Date()}});res.status(201).json(interaction);}catch(e){next(e)}});
 // Analytics
 app.get('/api/businesses/:businessId/analytics',auth,async(req,res,next)=>{try{
- const businessId=req.params.businessId; const allowed=await prisma.business.findFirst({where:{id:businessId,members:{some:{userId:req.user.id}}}}); if(!allowed)return res.status(404).json({error:'Business not found'});
+ const businessId=req.params.businessId; const allowed=await prisma.business.findFirst({where:{id:businessId,...(await businessScope(req))}}); if(!allowed)return res.status(404).json({error:'Business not found'});
  const days=Math.min(365,Math.max(7,Number(req.query.days||30))); const since=new Date(Date.now()-days*864e5);
  const reviews=await prisma.review.findMany({where:{businessId,createdAt:{gte:since}},select:{rating:true,sentiment:true,topics:true,createdAt:true}});
  const byDay={}; for(let i=days-1;i>=0;i--){const d=new Date(Date.now()-i*864e5).toISOString().slice(0,10);byDay[d]={date:d,reviews:0,ratingTotal:0};}
@@ -181,11 +188,11 @@ app.post('/api/admin/sync-now',auth,async(req,res,next)=>{try{if(!(await require
 
 // v1.4 business management, AI settings, entitlements and public customer hub
 const businessAccess = async (req, businessId) => prisma.business.findFirst({
-  where: { id: businessId, members:{some:{userId:req.user.id}} }
+  where: { id: businessId, ...(await businessScope(req)) }
 });
 
 app.get('/api/me/businesses', auth, async (req,res,next)=>{try{
-  const businesses = await prisma.business.findMany({where:{members:{some:{userId:req.user.id}}},include:{locations:true,subscription:true},orderBy:{name:'asc'}});
+  const businesses = await prisma.business.findMany({where:await businessScope(req),include:{locations:true,subscription:true},orderBy:{name:'asc'}});
   res.json(businesses);
 }catch(e){next(e)}});
 
@@ -197,7 +204,7 @@ app.get('/api/business/:businessId/members', auth, async (req,res,next)=>{try{
 app.post('/api/business/:businessId/members', auth, async (req,res,next)=>{try{
   const b=await businessAccess(req,req.params.businessId); if(!b)return res.status(404).json({error:'Business not found'});
   const membership=await prisma.businessMember.findFirst({where:{businessId:b.id,userId:req.user.id,role:{in:['OWNER','MANAGER']}}});
-  if(!membership)return res.status(403).json({error:'Only a business owner or manager can manage members.'});
+  if(!await isSuperAdminAccess(req.user.id)&&!membership)return res.status(403).json({error:'Only a business owner, manager or Super Admin can manage members.'});
   const p=z.object({email:z.string().email(),name:z.string().min(1).max(80),role:z.enum(['MANAGER','STAFF'])}).safeParse(req.body); if(!p.success)return res.status(400).json({error:p.error.flatten()});
   let u=await prisma.user.findUnique({where:{email:p.data.email}}); if(!u) u=await prisma.user.create({data:{email:p.data.email,name:p.data.name,role:p.data.role}});
   const m=await prisma.businessMember.upsert({where:{userId_businessId:{userId:u.id,businessId:b.id}},create:{userId:u.id,businessId:b.id,role:p.data.role},update:{role:p.data.role}});
@@ -248,7 +255,7 @@ app.post('/api/whatsapp/campaigns/preview',auth,async(req,res,next)=>{try{const 
 app.post('/api/whatsapp/campaigns/send',auth,async(req,res,next)=>{try{
   const p=z.object({businessId:z.string(),name:z.string().min(1),message:z.string().min(1),customerIds:z.array(z.string()).min(1),templateName:z.string().optional(),templateLanguage:z.string().default('en_US')}).safeParse(req.body);
   if(!p.success)return res.status(400).json({error:p.error.flatten()});
-  const allowed=await prisma.business.findFirst({where:{id:p.data.businessId,members:{some:{userId:req.user.id}}}});
+  const allowed=await prisma.business.findFirst({where:{id:p.data.businessId,...(await businessScope(req))}});
   if(!allowed)return res.status(403).json({error:'Business access denied'});
   const customers=await prisma.customer.findMany({where:{id:{in:p.data.customerIds},businessId:p.data.businessId},include:{consents:true}});
   const eligible=customers.filter(c=>c.phone&&c.consents.some(x=>x.type==='WHATSAPP_MARKETING'&&x.granted));
@@ -274,7 +281,7 @@ app.post('/api/whatsapp/campaigns/send',auth,async(req,res,next)=>{try{
 }catch(e){next(e)}});
 
 app.get('/api/whatsapp/status/:businessId',auth,async(req,res,next)=>{try{
-  const business=await prisma.business.findFirst({where:{id:req.params.businessId,members:{some:{userId:req.user.id}}},include:{whatsappConnection:true}});
+  const business=await prisma.business.findFirst({where:{id:req.params.businessId,...(await businessScope(req))},include:{whatsappConnection:true}});
   if(!business)return res.status(404).json({error:'Business not found'});
   res.json({configured:whatsappConfigured(),connection:business.whatsappConnection});
 }catch(e){next(e)}});
