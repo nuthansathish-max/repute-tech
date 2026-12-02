@@ -10,8 +10,8 @@ test('embedded invitation composer does not inject raw newlines into a quoted JS
   assert.notEqual(start, -1, 'invitation body declaration exists');
   assert.ok(end > start, 'invitation body declaration ends before mailto construction');
   const bodyExpression = source.slice(start, end);
-  assert.match(bodyExpression, /String\\.fromCharCode\\(10\\)/);
-  assert.doesNotMatch(bodyExpression, /\\n/);
+  assert.match(bodyExpression, /String\.fromCharCode\(10\)/);
+  assert.doesNotMatch(bodyExpression, /\n/);
   assert.doesNotMatch(bodyExpression, /\r/);
 });
 
