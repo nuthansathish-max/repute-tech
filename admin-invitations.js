@@ -325,10 +325,12 @@ function install(app) {
   originalGet.call(app, '/api/admin/access/:userId/permissions', async (req, res, next) => {
     try {
       const actor = await requireSuperAdmin(req, res); if (!actor) return;
-      const access = await getAdminAccessForUser(prisma, req.params.userId);
-      if (!access) return res.status(404).json({ error: 'Admin account not found.' });
+      const rows = await prisma.$queryRawUnsafe('SELECT "id","role" FROM "AdminAccess" WHERE "userId"=$1 LIMIT 1', req.params.userId);
+      if (!rows?.length) return res.status(404).json({ error: 'Admin account not found.' });
+      if (rows[0].role === 'SUPER_ADMIN') return res.status(409).json({ error: 'Super Admin permissions are controlled by secure owner provisioning.' });
+      const grants = await prisma.$queryRawUnsafe('SELECT "permission" FROM "AdminPermission" WHERE "adminAccessId"=$1', rows[0].id);
       const user = await prisma.user.findUnique({ where: { id: req.params.userId }, select: { email: true } });
-      res.json({ email: user?.email, permissions: access.permissions });
+      res.json({ email: user?.email, permissions: (grants || []).map(row => row.permission).filter(permission => ADMIN_DELEGABLE_PERMISSION_KEYS.includes(permission)) });
     } catch (e) { next(e); }
   });
   originalPatch.call(app, '/api/admin/access/:userId/permissions', parseAdminInvitationJson, async (req, res, next) => {
