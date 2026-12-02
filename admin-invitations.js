@@ -3,7 +3,6 @@ import crypto from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { getCookie, tokenHash, randomToken, hashPassword, setSessionCookie } from './auth.js';
 import { ADMIN_DELEGABLE_PERMISSION_KEYS, ensureAdminAccessTables, getAdminAccessForUser, getAdminAccessStatusForUser } from './admin-access.js';
-import { sendAdminInvitationEmail } from './admin-invitation-email.js';
 
 const prisma = new PrismaClient();
 // Invitation routes are registered before the main app's JSON middleware because
@@ -38,8 +37,7 @@ async function audit(actor, action, entity, id, metadata) {
   return prisma.auditLog.create({ data: { actorUserId: actor, action, entity, entityId: id || null, metadata: metadata || {} } });
 }
 function getInviteUrl(token) {
-  const base = String(process.env.APP_BASE_URL || process.env.FRONTEND_URL || '').trim();
-  if (!base) throw new Error('APP_BASE_URL is not configured');
+  const base = String(process.env.APP_BASE_URL || process.env.FRONTEND_URL || 'https://repute-tech-in.onrender.com').trim();
   const url = new URL(base);
   if (url.protocol !== 'https:') throw new Error('APP_BASE_URL must use HTTPS');
   url.pathname = '/admin-invite'; url.search = '';
@@ -52,7 +50,14 @@ async function createInvitation(actor, email, name, replaceId) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { const e = new Error('Enter a valid email address.'); e.status = 400; throw e; }
   if (name.length < 2 || name.length > 80) { const e = new Error('Name must be between 2 and 80 characters.'); e.status = 400; throw e; }
   const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing && (await getAdminAccessForUser(prisma, existing.id) || ['ADMIN', 'SUPER_ADMIN'].includes(existing.role))) { const e = new Error('This account already has Admin access. Use the existing Admin account instead of sending another invitation.'); e.status = 409; throw e; }
+  if (existing) {
+    const existingGrant = await prisma.$queryRawUnsafe('SELECT "id","role","isActive" FROM "AdminAccess" WHERE "userId"=$1 LIMIT 1', existing.id);
+    if (existingGrant?.length || ['ADMIN', 'SUPER_ADMIN'].includes(existing.role)) {
+      const e = new Error('This account already has an Admin access record. Review or reactivate the existing account instead of creating another invitation.');
+      e.status = 409;
+      throw e;
+    }
+  }
 
   const token = randomToken(), digest = tokenHash(token), id = newId();
   const expiresAt = new Date(Date.now() + 86400000);
@@ -78,17 +83,7 @@ async function createInvitation(actor, email, name, replaceId) {
     await tx.auditLog.create({ data: { actorUserId: actor.id, action: replaceId ? 'ADMIN_INVITATION_RESENT' : 'ADMIN_INVITATION_CREATED', entity: 'AdminInvitation', entityId: id, metadata: { email, expiresAt: expiresAt.toISOString() } } });
   });
 
-  try {
-    const sent = await sendAdminInvitationEmail({ to: email, name, inviteUrl: getInviteUrl(token), expiresAt });
-    return { id, email, expiresAt, emailId: sent.id };
-  } catch (error) {
-    await prisma.$executeRawUnsafe(
-      'UPDATE "AdminInvitation" SET "status"=\'REVOKED\',"revokedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=$1 AND "status"=\'PENDING\'',
-      id
-    ).catch(() => {});
-    await audit(actor.id, 'ADMIN_INVITATION_EMAIL_FAILED', 'AdminInvitation', id, { email }).catch(() => {});
-    throw error;
-  }
+  return { id, email, name, expiresAt, inviteUrl: getInviteUrl(token) };
 }
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -104,14 +99,117 @@ function invitePage() {
 }
 function managementPage() {
   const keys = JSON.stringify(ADMIN_DELEGABLE_PERMISSION_KEYS);
-  return [
-    '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin Access · reputetechs.in</title>',
-    '<style>*{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#182033;font:13px system-ui}.wrap{max-width:1000px;margin:28px auto;padding:0 15px}.panel{background:white;border:1px solid #ddd9ff;border-radius:14px;padding:18px;margin-bottom:14px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field{display:grid;gap:6px}input{padding:10px;border:1px solid #d9deea;border-radius:8px;font:inherit}button{padding:9px 12px;border:1px solid #d9deea;border-radius:8px;background:white;font-weight:700;cursor:pointer}.primary{background:#5146e5;color:white;border-color:#5146e5}.danger{color:#b42318;border-color:#fecaca}.item{padding:12px 0;border-bottom:1px solid #edf0f5;display:flex;justify-content:space-between;gap:10px;align-items:center}.muted{color:#687386}.permissions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.permissions label{display:flex;gap:7px;align-items:center}@media(max-width:650px){.grid{grid-template-columns:1fr}.item{align-items:flex-start;flex-direction:column}}</style></head><body><main class="wrap">',
-    '<header class="panel"><h1>Admin Access Management</h1><div class="muted">Prepare invitation emails for administrators and manage individual payment permissions.</div></header>',
-    '<section class="panel"><h2>Invite an Admin</h2><div class="grid"><label class="field">Full name<input id="name" maxlength="80" autocomplete="name" required></label><label class="field">Email<input id="email" type="email" maxlength="254" autocomplete="email" required></label></div><p><button class="primary" id="send" type="button">Compose invitation email</button></p><div id="status" class="muted" role="status" aria-live="polite"></div></section>',
-    '<section class="panel"><h2>Invitation process</h2><div class="muted">Your email app opens with the recipient, subject and invitation message pre-filled. Review the message and tap Send. Admin access is activated separately after a Super Admin approves the person.</div><div id="invites" hidden></div></section><section class="panel"><h2>Admin accounts</h2><div id="admins" class="muted">Loading…</div></section></main>',
-    '<script>const keys='+keys+';const status=document.getElementById("status");async function api(url,opt={}){const r=await fetch(url,{credentials:"include",headers:{"Content-Type":"application/json"},...opt});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Request failed");return d}function esc(v){return String(v??"").replace(/[&<>"]/g,c=>c==="&"?"&amp;":c==="<"?"&lt;":c===">"?"&gt;":c.charCodeAt(0)===34?"&quot;":"&#39;")}async function load(){const admins=document.getElementById("admins");admins.textContent="Loading Admin accounts…";try{const d=await api("/api/admin/access");document.getElementById("invites").innerHTML=d.invitations.length?d.invitations.map(x=>"<div class=item><div><b>"+esc(x.name)+"</b><div class=muted>"+esc(x.email)+" · "+new Date(x.expiresAt).toLocaleString()+"</div></div><div><button data-resend="+esc(x.id)+">Resend</button> <button class=danger data-revoke="+esc(x.id)+">Revoke</button></div></div>").join(""):"No pending invitations.";admins.innerHTML=d.admins.length?d.admins.map(x=>"<div class=item><div><b>"+esc(x.name)+"</b><div class=muted>"+esc(x.email)+" · "+esc(x.role)+" · "+(x.isActive?"Active":"Inactive")+"</div></div><div><button data-perms="+esc(x.userId)+">Permissions</button> <button class=danger data-toggle="+esc(x.userId)+" data-active="+x.isActive+">"+(x.isActive?"Deactivate":"Reactivate")+"</button></div></div>").join(""):"No Admin access records."}catch(e){admins.textContent="Could not load Admin accounts: "+e.message+" ";const retry=document.createElement("button");retry.type="button";retry.textContent="Retry";retry.onclick=load;admins.appendChild(retry)}}document.getElementById("send").onclick=()=>{const name=document.getElementById("name").value.trim(),email=document.getElementById("email").value.trim().toLowerCase(),emailInput=document.getElementById("email");if(name.length<2){status.textContent="Enter the administrator’s full name (at least 2 characters).";return}if(!email||!emailInput.checkValidity()){status.textContent="Enter a valid email address, for example name@gmail.com.";emailInput.focus();return}const subject="Your reputetechs.in Admin invitation";const nl=String.fromCharCode(10);const body="Hello "+name+","+nl+nl+"You are invited to join the reputetechs.in Admin platform."+nl+nl+"Please reply to this email to confirm that you would like to accept the invitation. Your Admin access will be activated separately by a reputetechs.in Super Admin after approval."+nl+nl+"Once your access is activated, you can sign in here: https://repute-tech-in.onrender.com/admin-login"+nl+nl+"Regards,"+nl+"reputetechs.in Team";const mailto="mailto:"+encodeURIComponent(email)+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body);status.textContent="Opening your email app with the recipient, subject and invitation message filled in…";try{window.top.location.href=mailto;}catch{window.location.href=mailto;}};document.addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;try{if(b.dataset.revoke){await api("/api/admin/invitations/"+b.dataset.revoke+"/revoke",{method:"POST"});await load()}else if(b.dataset.resend){await api("/api/admin/invitations/"+b.dataset.resend+"/resend",{method:"POST"});status.textContent="A new invitation email was sent.";await load()}else if(b.dataset.toggle){await api("/api/admin/access/"+b.dataset.toggle+"/status",{method:"PATCH",body:JSON.stringify({isActive:b.dataset.active!=="true"})});await load()}else if(b.dataset.perms){const x=await api("/api/admin/access/"+b.dataset.perms+"/permissions");const box=document.createElement("section");box.className="panel";box.innerHTML="<h3>Payment permissions · "+esc(x.email)+"</h3><div class=permissions>"+keys.map(k=>"<label><input type=checkbox value="+k+" "+(x.permissions.includes(k)?"checked":"")+">"+k+"</label>").join("")+"</div><button id=save class=primary>Save</button> <button id=close>Close</button>";document.querySelector(".wrap").appendChild(box);box.querySelector("#close").onclick=()=>box.remove();box.querySelector("#save").onclick=async()=>{const permissions=[...box.querySelectorAll("input:checked")].map(i=>i.value);await api("/api/admin/access/"+b.dataset.perms+"/permissions",{method:"PATCH",body:JSON.stringify({permissions})});box.remove();status.textContent="Permissions saved.";await load()}}}catch(err){status.textContent=err.message}});load();</script></body></html>'
-  ].join('');
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin Access · reputetechs.in</title>
+  <style>
+  *{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#182033;font:13px system-ui}.wrap{max-width:1000px;margin:28px auto;padding:0 15px}.panel{background:#fff;border:1px solid #ddd9ff;border-radius:14px;padding:18px;margin-bottom:14px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field{display:grid;gap:6px}input{padding:10px;border:1px solid #d9deea;border-radius:8px;font:inherit}button{padding:9px 12px;border:1px solid #d9deea;border-radius:8px;background:#fff;font-weight:700;cursor:pointer}.primary{background:#5146e5;color:#fff;border-color:#5146e5}.danger{color:#b42318;border-color:#fecaca}.success{color:#087e61;border-color:#a7e6d0}.item{padding:12px 0;border-bottom:1px solid #edf0f5;display:flex;justify-content:space-between;gap:10px;align-items:center}.muted{color:#687386}.permissions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.permissions label{display:flex;gap:7px;align-items:center}.actions{display:flex;gap:7px;flex-wrap:wrap}@media(max-width:650px){.grid{grid-template-columns:1fr}.item{align-items:flex-start;flex-direction:column}}
+  </style></head><body><main class="wrap">
+  <header class="panel"><h1>Admin Access Management</h1><div class="muted">Invite administrators, approve accepted requests and manage individual permissions.</div></header>
+  <section class="panel"><h2>Invite an Admin</h2><div class="grid"><label class="field">Full name<input id="name" maxlength="80" autocomplete="name" required></label><label class="field">Email<input id="email" type="email" maxlength="254" autocomplete="email" required></label></div><p><button class="primary" id="send" type="button">Compose invitation email</button></p><div id="status" class="muted" role="status" aria-live="polite"></div></section>
+  <section class="panel"><h2>Pending invitations</h2><div id="invites" class="muted">Loading…</div></section>
+  <section class="panel"><h2>Approval requests</h2><div class="muted">People who accepted their secure invitation appear here until a Super Admin approves or rejects access.</div><div id="approvalRequests" class="muted">Loading…</div></section>
+  <section class="panel"><h2>Admin accounts</h2><div id="admins" class="muted">Loading…</div></section>
+  <div id="permissionEditor"></div></main></body></html>`;
+  const script = `
+  const keys = ${keys};
+  const status = document.getElementById("status");
+  async function api(url,opt={}) {
+    const response = await fetch(url,{credentials:"include",headers:{"Content-Type":"application/json"},...opt});
+    const data = await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(data.error||"Request failed");
+    return data;
+  }
+  function esc(value) {
+    return String(value??"").replace(/[&<>"]/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[char]));
+  }
+  function invitationMailto(invitation) {
+    const subject = "Your reputetechs.in Admin invitation";
+    const nl = String.fromCharCode(10);
+    const body = "Hello "+invitation.name+","+nl+nl+
+      "You are invited to join the reputetechs.in Admin platform."+nl+nl+
+      "Open this secure, single-use link to accept your invitation:"+nl+
+      invitation.inviteUrl+nl+nl+
+      "The link expires in 24 hours. After you accept, a Super Admin must approve your Admin access. New Admin accounts start with no payment permissions."+nl+nl+
+      "If you already have a reputetechs.in account, sign in with the invited email before opening the link so your existing business access remains unchanged."+nl+nl+
+      "Regards,"+nl+"reputetechs.in Team";
+    return "mailto:"+encodeURIComponent(invitation.email)+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body);
+  }
+  function openInvitationEmail(invitation) {
+    const mailto = invitationMailto(invitation);
+    status.textContent = "Invitation created. Opening your email app with the secure link filled in. Review it and tap Send.";
+    window.top.location.href = mailto;
+  }
+  async function load() {
+    const admins = document.getElementById("admins");
+    const invites = document.getElementById("invites");
+    const approvals = document.getElementById("approvalRequests");
+    admins.textContent = invites.textContent = approvals.textContent = "Loading…";
+    try {
+      const data = await api("/api/admin/access");
+      invites.innerHTML = data.invitations.length ? data.invitations.map(item =>
+        "<div class=item><div><b>"+esc(item.name)+"</b><div class=muted>"+esc(item.email)+" · Expires "+new Date(item.expiresAt).toLocaleString()+"</div></div><div class=actions><button data-resend='"+esc(item.id)+"'>Compose resend email</button><button class=danger data-revoke='"+esc(item.id)+"'>Revoke</button></div></div>"
+      ).join("") : "No pending invitations.";
+      approvals.innerHTML = data.approvalRequests.length ? data.approvalRequests.map(item =>
+        "<div class=item><div><b>"+esc(item.name)+"</b><div class=muted>"+esc(item.email)+" · Accepted "+new Date(item.acceptedAt).toLocaleString()+"</div></div><div class=actions><button class=success data-approve='"+esc(item.id)+"'>Approve Admin access</button><button class=danger data-reject='"+esc(item.id)+"'>Reject request</button></div></div>"
+      ).join("") : "No Admin approval requests.";
+      admins.innerHTML = data.admins.length ? data.admins.map(item =>
+        "<div class=item><div><b>"+esc(item.name)+"</b><div class=muted>"+esc(item.email)+" · "+esc(item.role)+" · "+(item.isActive?"Active":"Inactive")+"</div></div><div class=actions><button data-perms='"+esc(item.userId)+"'>Permissions</button><button class=danger data-toggle='"+esc(item.userId)+"' data-active='"+item.isActive+"'>"+(item.isActive?"Deactivate":"Reactivate")+"</button></div></div>"
+      ).join("") : "No Admin access records.";
+    } catch(error) {
+      admins.textContent = invites.textContent = approvals.textContent = "Could not load Admin access: "+error.message;
+      const retry = document.createElement("button"); retry.type="button"; retry.textContent="Retry"; retry.onclick=load; admins.appendChild(retry);
+    }
+  }
+  document.getElementById("send").onclick = async () => {
+    const name = document.getElementById("name").value.trim();
+    const emailInput = document.getElementById("email");
+    const email = emailInput.value.trim().toLowerCase();
+    if(name.length<2){status.textContent="Enter the administrator full name (at least 2 characters).";return;}
+    if(!email||!emailInput.checkValidity()){status.textContent="Enter a valid email address.";emailInput.focus();return;}
+    const button = document.getElementById("send"); button.disabled=true;
+    try {
+      const result = await api("/api/admin/invitations",{method:"POST",body:JSON.stringify({name,email})});
+      openInvitationEmail(result.invitation);
+      await load();
+    } catch(error) { status.textContent=error.message; }
+    finally { button.disabled=false; }
+  };
+  document.addEventListener("click",async event=>{
+    const button=event.target.closest("button"); if(!button)return;
+    try {
+      if(button.dataset.revoke){
+        await api("/api/admin/invitations/"+button.dataset.revoke+"/revoke",{method:"POST"});
+        status.textContent="Pending invitation revoked. Its secure link can no longer be used."; await load();
+      } else if(button.dataset.resend){
+        const result=await api("/api/admin/invitations/"+button.dataset.resend+"/resend",{method:"POST"});
+        openInvitationEmail(result.invitation); await load();
+      } else if(button.dataset.approve){
+        if(!confirm("Approve Admin access for this person? They will still need to complete two-factor authentication before entering the Admin dashboard."))return;
+        await api("/api/admin/invitations/"+button.dataset.approve+"/approve",{method:"POST"});
+        status.textContent="Admin access approved. Payment permissions remain off until you grant them."; await load();
+      } else if(button.dataset.reject){
+        if(!confirm("Reject this Admin access request? The person will not receive Admin access."))return;
+        await api("/api/admin/invitations/"+button.dataset.reject+"/reject",{method:"POST"});
+        status.textContent="Admin access request rejected."; await load();
+      } else if(button.dataset.toggle){
+        await api("/api/admin/access/"+button.dataset.toggle+"/status",{method:"PATCH",body:JSON.stringify({isActive:button.dataset.active!=="true"})});
+        await load();
+      } else if(button.dataset.perms){
+        const data=await api("/api/admin/access/"+button.dataset.perms+"/permissions");
+        const box=document.createElement("section"); box.className="panel";
+        box.innerHTML="<h3>Payment permissions · "+esc(data.email)+"</h3><div class=permissions>"+keys.map(key=>"<label><input type=checkbox value='"+key+"' "+(data.permissions.includes(key)?"checked":"")+">"+key+"</label>").join("")+"</div><button id=savePermissions class=primary>Save permissions</button> <button id=closePermissions>Close</button>";
+        const host=document.getElementById("permissionEditor"); host.replaceChildren(box);
+        box.querySelector("#closePermissions").onclick=()=>host.replaceChildren();
+        box.querySelector("#savePermissions").onclick=async()=>{
+          const permissions=[...box.querySelectorAll("input:checked")].map(input=>input.value);
+          await api("/api/admin/access/"+button.dataset.perms+"/permissions",{method:"PATCH",body:JSON.stringify({permissions})});
+          host.replaceChildren(); status.textContent="Permissions saved."; await load();
+        };
+      }
+    } catch(error) { status.textContent=error.message; }
+  });
+  load();
+  `;
+  return html.replace("</body>", "<script>"+script.replace(/<\\/script/gi,"<\\\\/script")+"</script></body>");
 }
 
 function install(app) {
