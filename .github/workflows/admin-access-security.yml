@@ -20,6 +20,7 @@ on:
       - 'tests/admin-invitation-email.test.js'
       - 'tests/admin-invitation-body-parser.test.js'
       - 'tests/db-pool.test.js'
+      - 'tests/admin-invitation-inline-script.test.js'
       - 'package.json'
       - '.github/workflows/admin-access-security.yml'
 
@@ -42,6 +43,7 @@ jobs:
           node --check admin-access.js
           node --check db-pool.js
           node --check tests/db-pool.test.js
+          node --check tests/admin-invitation-inline-script.test.js
           node --check admin-auth.js
           node --check admin-invitations.js
           node --check admin-invitation-email.js
@@ -57,3 +59,4 @@ jobs:
           npm run test:admin-invitation-email
           npm run test:admin-invitation-body
           node --test tests/db-pool.test.js
+          node --test tests/admin-invitation-inline-script.test.js
