@@ -1880,7 +1880,7 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  });
 
  originalGet.call(app,'/api/admin/businesses/:businessId/export',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_EXPORT');if(!user)return;
+  const user=await requireAdminPermission(req,res,'TENANTS_EXPORT');if(!user)return;
   const businessId=String(req.params.businessId||'');
   const b=await prisma.business.findUnique({where:{id:businessId}});
   if(!b)return res.status(404).json({error:'Business not found'});
