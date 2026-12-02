@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { getCookie, tokenHash } from './auth.js';
 import { isPlanFeatureEnabled } from './feature-entitlements.js';
+import { getAdminAccessForUser } from './admin-access.js';
 
 const prisma = new PrismaClient();
 
@@ -180,6 +181,8 @@ export async function businessPermissionMiddleware(req, res, next) {
     if (req.method === 'GET' && req.path === '/analytics') {
       const analyticsUser = await currentUser(req);
       if (!analyticsUser) return next();
+      const analyticsAdminAccess = await getAdminAccessForUser(prisma, analyticsUser.id);
+      if (analyticsAdminAccess?.role === 'SUPER_ADMIN') return next();
       const selectedId = String(getCookie(req, 'rp_business_id') || '').trim();
       const analyticsBusiness = selectedId
         ? await prisma.business.findFirst({where:{id:selectedId,members:{some:{userId:analyticsUser.id}}},select:{id:true}})
@@ -200,6 +203,8 @@ export async function businessPermissionMiddleware(req, res, next) {
 
     const user = await currentUser(req);
     if (!user) return next();
+    const platformAdminAccess = await getAdminAccessForUser(prisma, user.id);
+    if (platformAdminAccess?.role === 'SUPER_ADMIN') return next();
 
     // Platform Admin role labels do not bypass business-member permissions.
 
