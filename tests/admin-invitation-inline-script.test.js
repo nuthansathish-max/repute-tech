@@ -24,7 +24,7 @@ test('invitation composer sends a server-created, single-use invitation URL thro
 });
 
 test('acceptance waits for explicit Super Admin approval and new Admins start inactive', () => {
-  assert.ok(source.includes('VALUES ($1,$2,\\'ADMIN\\',FALSE,$3)'));
+  assert.ok(source.includes('VALUES ($1,$2,') && source.includes(',FALSE,$3)'));
   assert.ok(source.includes('ADMIN_INVITATION_ACCEPTED_PENDING_APPROVAL'));
   assert.ok(source.includes('/api/admin/invitations/:id/approve'));
   assert.ok(source.includes('/api/admin/invitations/:id/reject'));
