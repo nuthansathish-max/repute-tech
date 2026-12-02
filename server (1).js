@@ -198,8 +198,9 @@ app.get('/api/business/:businessId/members', auth, async (req,res,next)=>{try{
 }catch(e){next(e)}});
 
 app.post('/api/business/:businessId/members', auth, async (req,res,next)=>{try{
-  if(!['ADMIN','SUPER_ADMIN','OWNER','MANAGER'].includes(req.user.role))return res.status(403).json({error:'Insufficient permission'});
   const b=await businessAccess(req,req.params.businessId); if(!b)return res.status(404).json({error:'Business not found'});
+  const membership=await prisma.businessMember.findFirst({where:{businessId:b.id,userId:req.user.id,role:{in:['OWNER','MANAGER']}}});
+  if(!membership)return res.status(403).json({error:'Only a business owner or manager can manage members.'});
   const p=z.object({email:z.string().email(),name:z.string().min(1).max(80),role:z.enum(['MANAGER','STAFF'])}).safeParse(req.body); if(!p.success)return res.status(400).json({error:p.error.flatten()});
   let u=await prisma.user.findUnique({where:{email:p.data.email}}); if(!u) u=await prisma.user.create({data:{email:p.data.email,name:p.data.name,role:p.data.role}});
   const m=await prisma.businessMember.upsert({where:{userId_businessId:{userId:u.id,businessId:b.id}},create:{userId:u.id,businessId:b.id,role:p.data.role},update:{role:p.data.role}});
