@@ -4,16 +4,30 @@ import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../admin-invitations.js', import.meta.url), 'utf8');
 
-test('embedded invitation composer does not inject raw newlines into a quoted JS string', () => {
-  const start = source.indexOf('const nl=String.fromCharCode(10);const body="Hello "+name+",');
-  const end = source.indexOf(';const mailto=', start);
-  assert.notEqual(start, -1, 'newline-safe invitation body declaration exists');
-  assert.ok(end > start, 'invitation body declaration ends before mailto construction');
-  const bodyExpression = source.slice(start, end);
-  assert.doesNotMatch(bodyExpression, /\n/);
-  assert.doesNotMatch(bodyExpression, /\r/);
+test('embedded Admin access management script is valid JavaScript', () => {
+  const startMarker = '  const script = `';
+  const endMarker = '\n  `;\n  return html.replace';
+  const start = source.indexOf(startMarker);
+  const end = source.indexOf(endMarker, start);
+  assert.notEqual(start, -1, 'management script template exists');
+  assert.ok(end > start, 'management script template has a closing delimiter');
+  const script = source.slice(start + startMarker.length, end).replace('const keys = ${keys};', 'const keys = [];');
+  assert.doesNotThrow(() => new Function(script), 'embedded management script parses');
 });
 
-test('email composer hands off navigation to the top-level page synchronously', () => {
-  assert.ok(source.includes('try{window.top.location.href=mailto;}catch{window.location.href=mailto;}'));
+test('invitation composer sends a server-created, single-use invitation URL through the user email app', () => {
+  assert.ok(source.includes('function invitationMailto(invitation)'));
+  assert.ok(source.includes('invitation.inviteUrl'));
+  assert.ok(source.includes('window.top.location.href = mailto;'));
+  assert.ok(source.includes('return { id, email, name, expiresAt, inviteUrl };'));
+  assert.ok(!source.includes('sendAdminInvitationEmail'));
+});
+
+test('acceptance waits for explicit Super Admin approval and new Admins start inactive', () => {
+  assert.ok(source.includes('VALUES ($1,$2,\\'ADMIN\\',FALSE,$3)'));
+  assert.ok(source.includes('ADMIN_INVITATION_ACCEPTED_PENDING_APPROVAL'));
+  assert.ok(source.includes('/api/admin/invitations/:id/approve'));
+  assert.ok(source.includes('/api/admin/invitations/:id/reject'));
+  assert.ok(source.includes('ADMIN_INVITATION_APPROVED'));
+  assert.ok(source.includes('ADMIN_INVITATION_REJECTED'));
 });
