@@ -18,7 +18,7 @@ async function currentAdmin(req, res) {
   const accessStatus = await getAdminAccessStatusForUser(prisma, session.user.id);
   if (accessStatus && !accessStatus.isActive) { res.status(403).json({ error: 'Admin access has been deactivated.' }); return null; }
   const access = await getAdminAccessForUser(prisma, session.user.id);
-  if (access ? access.role !== 'SUPER_ADMIN' : session.user.role !== 'SUPER_ADMIN') { res.status(403).json({ error: 'Only a Super Admin can use Dangerous Actions.' }); return null; }
+  if (!access || access.role !== 'SUPER_ADMIN') { res.status(403).json({ error: 'Only a Super Admin can use Dangerous Actions.' }); return null; }
   return session.user;
 }
 async function requireFreshSecurity(user, password) {
