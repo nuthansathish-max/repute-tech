@@ -5,7 +5,10 @@ import {
   ADMIN_DELEGABLE_PERMISSION_KEYS,
   resolveAdminAccess,
   hasAdminPermission,
-  createAdminInvitationToken
+  createAdminInvitationToken,
+  ADMIN_PERMISSION_CATALOG,
+  ADMIN_PERMISSION_TEMPLATES,
+  getAdminRoutePermission
 } from '../admin-access.js';
 
 test('inactive or unsupported Admin access records are rejected', () => {
@@ -47,4 +50,30 @@ test('invitation token generator returns a 256-bit token and stores only its dig
   const result = createAdminInvitationToken(value => 'digest:' + value);
   assert.match(result.token, /^[a-f0-9]{64}$/);
   assert.equal(result.tokenDigest, 'digest:' + result.token);
+});
+
+test('dashboard permissions are extensible and new Admins remain default-deny', () => {
+  const access = resolveAdminAccess({ id: 'a', userId: 'u', role: 'ADMIN', isActive: true });
+  assert.equal(hasAdminPermission(access, 'TENANTS_VIEW'), false);
+  assert.ok(ADMIN_PERMISSION_CATALOG.some(item => item.key === 'TENANTS_VIEW'));
+  assert.ok(ADMIN_PERMISSION_CATALOG.some(item => item.key === 'WEBHOOKS_MANAGE'));
+  assert.deepEqual(ADMIN_PERMISSION_TEMPLATES.CUSTOM.permissions, []);
+});
+
+test('reusable templates never include owner-only security controls', () => {
+  for (const [key, template] of Object.entries(ADMIN_PERMISSION_TEMPLATES)) {
+    assert.ok(!template.permissions.includes('ADMIN_ACCOUNTS_MANAGE'), key);
+    assert.ok(!template.permissions.includes('DANGEROUS_ACTIONS_MANAGE'), key);
+    assert.ok(!template.permissions.includes('EMERGENCY_KILL_SWITCH_MANAGE'), key);
+  }
+});
+
+test('Admin API route mapping is explicit and unknown routes fail closed', () => {
+  assert.equal(getAdminRoutePermission('/api/admin/businesses', 'GET'), 'TENANTS_VIEW');
+  assert.equal(getAdminRoutePermission('/api/admin/businesses/123/status', 'POST'), 'TENANTS_MANAGE');
+  assert.equal(getAdminRoutePermission('/api/admin/businesses/123/features', 'POST'), 'FEATURE_FLAGS_MANAGE');
+  assert.equal(getAdminRoutePermission('/api/admin/analytics', 'GET'), 'PLATFORM_ANALYTICS_VIEW');
+  assert.equal(getAdminRoutePermission('/api/admin/audit', 'GET'), 'AUDIT_LOGS_VIEW');
+  assert.deepEqual(getAdminRoutePermission('/api/admin/integrations', 'GET'), ['GOOGLE_API_VIEW','WHATSAPP_API_VIEW']);
+  assert.equal(getAdminRoutePermission('/api/admin/unmapped-secret-route', 'GET'), null);
 });
