@@ -5,12 +5,11 @@ import { readFile } from 'node:fs/promises';
 const source = await readFile(new URL('../admin-invitations.js', import.meta.url), 'utf8');
 
 test('embedded invitation composer does not inject raw newlines into a quoted JS string', () => {
-  const start = source.indexOf('const body="Hello "+name+",');
+  const start = source.indexOf('const nl=String.fromCharCode(10);const body="Hello "+name+",');
   const end = source.indexOf(';const mailto=', start);
-  assert.notEqual(start, -1, 'invitation body declaration exists');
+  assert.notEqual(start, -1, 'newline-safe invitation body declaration exists');
   assert.ok(end > start, 'invitation body declaration ends before mailto construction');
   const bodyExpression = source.slice(start, end);
-  assert.match(bodyExpression, /String\.fromCharCode\(10\)/);
   assert.doesNotMatch(bodyExpression, /\n/);
   assert.doesNotMatch(bodyExpression, /\r/);
 });
