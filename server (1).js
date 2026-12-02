@@ -71,17 +71,14 @@ async function sessionUser(req){
   return s.user;
 }
 async function auth(req,res,next){try{const user=await sessionUser(req);if(!user)return res.status(401).json({error:'Authentication required'});req.user=user;next();}catch(e){next(e)}}
-async function requireAdmin(req,res,permission=null){
+async function requireAdmin(req,res,permission){
   const accessStatus=await getAdminAccessStatusForUser(prisma,req.user.id);
   if(accessStatus&&!accessStatus.isActive){res.status(403).json({error:'Admin access has been deactivated.'});return false;}
   const access=await getAdminAccessForUser(prisma,req.user.id);
-  if(access){
-    if(permission&&!hasAdminPermission(access,permission)){res.status(403).json({error:'This action requires the '+permission+' permission.'});return false;}
-    return true;
-  }
   if(!access){res.status(403).json({error:'An active Admin access grant is required.'});return false;}
-  if(permission&&!hasAdminPermission(access,permission)){res.status(403).json({error:'This action requires the '+permission+' permission.'});return false;}
-  res.status(403).json({error:'A specific Admin permission is required.'});return false;
+  if(!permission){res.status(403).json({error:'A specific Admin permission is required.'});return false;}
+  if(!hasAdminPermission(access,permission)){res.status(403).json({error:'This action requires the '+permission+' permission.'});return false;}
+  return true;
 }
 function signedState(userId){const raw=`${userId}.${Date.now()}`;const sig=tokenHash(raw);return Buffer.from(`${raw}.${sig}`).toString('base64url')}
 function verifyState(state){const raw=Buffer.from(state,'base64url').toString();const parts=raw.split('.');if(parts.length!==3)return null;const [userId,ts,sig]=parts;if(Date.now()-Number(ts)>10*60*1000)return null;if(sig!==tokenHash(`${userId}.${ts}`))return null;return userId}
