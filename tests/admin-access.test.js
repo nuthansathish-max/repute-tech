@@ -77,3 +77,13 @@ test('Admin API route mapping is explicit and unknown routes fail closed', () =>
   assert.deepEqual(getAdminRoutePermission('/api/admin/integrations', 'GET'), ['GOOGLE_API_VIEW','WHATSAPP_API_VIEW']);
   assert.equal(getAdminRoutePermission('/api/admin/unmapped-secret-route', 'GET'), null);
 });
+
+test('manage and export grants also allow the matching dashboard to be viewed', () => {
+  const access = resolveAdminAccess(
+    { id: 'a', userId: 'u', role: 'ADMIN', isActive: true },
+    ['TENANTS_MANAGE', 'PAYMENTS_VERIFY', 'WEBHOOKS_MANAGE']
+  );
+  assert.equal(hasAdminPermission(access, 'TENANTS_VIEW'), true);
+  assert.equal(hasAdminPermission(access, 'PAYMENTS_VIEW'), true);
+  assert.equal(hasAdminPermission(access, 'WEBHOOKS_VIEW'), true);
+});
