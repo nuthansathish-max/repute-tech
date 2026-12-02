@@ -26,6 +26,8 @@ test('Admin Management denies legacy role-only access and unmapped Admin APIs', 
 test('Business workspace authorization does not grant global access from platform role labels', () => {
   assert.ok(!businessPermissions.includes("['ADMIN','SUPER_ADMIN'].includes(user.role)"));
   assert.ok(!businessPermissions.includes("['ADMIN','SUPER_ADMIN'].includes(analyticsUser.role)"));
+  assert.ok(businessPermissions.includes("platformAdminAccess?.role === 'SUPER_ADMIN'"));
+  assert.ok(server.includes("return access?.role==='SUPER_ADMIN'"));
   assert.ok(server.includes("requireAdmin(req,res,'MASTER_OVERVIEW_VIEW')"));
   assert.ok(server.includes("requireAdmin(req,res,'BILLING_TIERS_VIEW')"));
   assert.ok(server.includes("const isAdmin=adminAccess?hasAdminPermission(adminAccess,'PAYMENTS_VIEW'):false;"));
