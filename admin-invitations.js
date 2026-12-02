@@ -210,7 +210,7 @@ function managementPage() {
   });
   load();
   `;
-  return html.replace("</body>", "<script>"+script.replace(/<\\/script/gi,"<\\\\/script")+"</script></body>");
+  return html.replace("</body>", "<script>"+script+"</script></body>");
 }
 
 function install(app) {
