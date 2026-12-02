@@ -92,9 +92,9 @@ function invitePage() {
   return [
     '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Accept Admin invitation</title>',
     '<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f6fb;color:#182033;font:14px system-ui}.card{width:min(440px,92vw);padding:28px;background:#fff;border:1px solid #ddd9ff;border-radius:16px}h1{font-size:23px}p{color:#687386;line-height:1.5}label{display:block;margin:16px 0 6px;font-weight:650}input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #d9deea;border-radius:9px;font:inherit}button{width:100%;padding:12px;margin-top:18px;border:0;border-radius:9px;background:#5146e5;color:white;font-weight:750}#message{min-height:20px;margin-top:12px;color:#b42318}</style></head><body>',
-    '<main class="card"><h1>Repute Tech Admin invitation</h1><p>Create a password to accept. If you already have a Repute Tech account, sign in to that account using the invited email before accepting so your business access remains unchanged.</p>',
+    '<main class="card"><h1>reputetechs.in Admin invitation</h1><p>Accept this secure invitation to request Admin access. If you already have a reputetechs.in account, sign in with the invited email before accepting so your existing business access remains unchanged. A Super Admin will review your request before Admin access is activated.</p>',
     '<label>Password (at least 12 characters)</label><input id="password" type="password" minlength="12" autocomplete="new-password"><label>Confirm password</label><input id="confirm" type="password" minlength="12" autocomplete="new-password"><button id="accept">Accept invitation</button><div id="message" role="alert"></div><p>Invitation links expire after 24 hours and can only be used once.</p></main>',
-    '<script>const token=new URLSearchParams(location.hash.slice(1)).get("token")||"";document.getElementById("accept").onclick=async()=>{const m=document.getElementById("message"),p=document.getElementById("password").value,c=document.getElementById("confirm").value,b=document.getElementById("accept");m.textContent="";if(p.length&&p.length<12){m.textContent="Use at least 12 characters.";return}if(p!==c){m.textContent="Passwords do not match.";return}b.disabled=true;try{const r=await fetch("/api/admin/invitations/accept",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({token,password:p})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Invitation could not be accepted.");m.style.color="#087e61";m.textContent="Invitation accepted. Redirecting…";setTimeout(()=>location.href="/admin-login",900)}catch(e){m.textContent=e.message;b.disabled=false}};</script></body></html>'
+    '<script>const token=new URLSearchParams(location.hash.slice(1)).get("token")||"";document.getElementById("accept").onclick=async()=>{const m=document.getElementById("message"),p=document.getElementById("password").value,c=document.getElementById("confirm").value,b=document.getElementById("accept");m.textContent="";if(p.length&&p.length<12){m.textContent="Use at least 12 characters.";return}if(p!==c){m.textContent="Passwords do not match.";return}b.disabled=true;try{const r=await fetch("/api/admin/invitations/accept",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({token,password:p})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Invitation could not be accepted.");m.style.color="#087e61";m.textContent="Your acceptance is submitted. Admin access is waiting for Super Admin approval. You can sign in after approval.";setTimeout(()=>location.href="/admin-login",2200)}catch(e){m.textContent=e.message;b.disabled=false}};</script></body></html>'
   ].join('');
 }
 function managementPage() {
@@ -225,13 +225,14 @@ function install(app) {
       const actor = await requireSuperAdmin(req, res); if (!actor) return;
       await ensureAdminAccessTables(prisma);
       const invitations = await prisma.$queryRawUnsafe('SELECT "id","email","name","expiresAt","createdAt" FROM "AdminInvitation" WHERE "status"=\'PENDING\' AND "expiresAt">CURRENT_TIMESTAMP ORDER BY "createdAt" DESC');
+      const approvalRequests = await prisma.$queryRawUnsafe('SELECT i."id",i."email",i."name",i."acceptedAt",u."id" AS "userId" FROM "AdminInvitation" i JOIN "User" u ON u."id"=i."acceptedUserId" JOIN "AdminAccess" a ON a."userId"=u."id" WHERE i."status"=\'ACCEPTED\' AND a."role"=\'ADMIN\' AND a."isActive"=FALSE ORDER BY i."acceptedAt" DESC');
       const admins = await prisma.$queryRawUnsafe('SELECT a."userId",a."role",a."isActive",u."name",u."email" FROM "AdminAccess" a JOIN "User" u ON u."id"=a."userId" ORDER BY a."createdAt" DESC');
-      res.json({ invitations, admins });
+      res.json({ invitations, approvalRequests, admins });
     } catch (e) { next(e); }
   });
   originalPost.call(app, '/api/admin/invitations', parseAdminInvitationJson, async (req, res, next) => {
     try { const actor = await requireSuperAdmin(req, res); if (!actor) return; const result = await createInvitation(actor, req.body?.email, req.body?.name); res.status(201).json({ ok: true, invitation: result }); }
-    catch (e) { res.status(e.status || 500).json({ error: e.status ? e.message : 'Invitation email could not be sent. Check email configuration.' }); }
+    catch (e) { res.status(e.status || 500).json({ error: e.status ? e.message : 'Invitation could not be created.' }); }
   });
   originalPost.call(app, '/api/admin/invitations/:id/resend', async (req, res, next) => {
     try {
@@ -240,7 +241,7 @@ function install(app) {
       if (!old?.length) return res.status(404).json({ error: 'Pending invitation not found.' });
       const result = await createInvitation(actor, old[0].email, old[0].name, req.params.id);
       res.json({ ok: true, invitation: result });
-    } catch (e) { res.status(e.status || 500).json({ error: e.status ? e.message : 'Invitation email could not be resent.' }); }
+    } catch (e) { res.status(e.status || 500).json({ error: e.status ? e.message : 'Could not prepare a replacement invitation.' }); }
   });
   originalPost.call(app, '/api/admin/invitations/:id/revoke', async (req, res, next) => {
     try {
@@ -250,6 +251,36 @@ function install(app) {
       await audit(actor.id, 'ADMIN_INVITATION_REVOKED', 'AdminInvitation', req.params.id, { email: rows[0].email });
       res.json({ ok: true });
     } catch (e) { next(e); }
+  });
+  originalPost.call(app, '/api/admin/invitations/:id/approve', async (req, res, next) => {
+    try {
+      const actor = await requireSuperAdmin(req, res); if (!actor) return;
+      const invitations = await prisma.$queryRawUnsafe('SELECT "acceptedUserId","email" FROM "AdminInvitation" WHERE "id"=$1 AND "status"=\'ACCEPTED\' LIMIT 1', req.params.id);
+      const invite = invitations?.[0];
+      if (!invite?.acceptedUserId) return res.status(404).json({ error: 'Pending approval request not found.' });
+      await prisma.$transaction(async tx => {
+        const rows = await tx.$queryRawUnsafe('UPDATE "AdminAccess" SET "isActive"=TRUE,"updatedAt"=CURRENT_TIMESTAMP WHERE "userId"=$1 AND "role"=\'ADMIN\' AND "isActive"=FALSE RETURNING "id"', invite.acceptedUserId);
+        if (!rows?.length) { const error = new Error('The pending Admin account could not be activated.'); error.status = 409; throw error; }
+        await tx.auditLog.create({ data: { actorUserId: actor.id, action: 'ADMIN_INVITATION_APPROVED', entity: 'AdminInvitation', entityId: req.params.id, metadata: { email: invite.email, userId: invite.acceptedUserId } } });
+      });
+      res.json({ ok: true });
+    } catch (e) { res.status(e.status || 500).json({ error: e.status ? e.message : 'Could not approve this Admin request.' }); }
+  });
+  originalPost.call(app, '/api/admin/invitations/:id/reject', async (req, res, next) => {
+    try {
+      const actor = await requireSuperAdmin(req, res); if (!actor) return;
+      const invitations = await prisma.$queryRawUnsafe('SELECT "acceptedUserId","email" FROM "AdminInvitation" WHERE "id"=$1 AND "status"=\'ACCEPTED\' LIMIT 1', req.params.id);
+      const invite = invitations?.[0];
+      if (!invite?.acceptedUserId) return res.status(404).json({ error: 'Pending approval request not found.' });
+      await prisma.$transaction(async tx => {
+        const rows = await tx.$queryRawUnsafe('UPDATE "AdminInvitation" SET "status"=\'REVOKED\',"revokedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=$1 AND "status"=\'ACCEPTED\' RETURNING "id"', req.params.id);
+        if (!rows?.length) { const error = new Error('This approval request has already been handled.'); error.status = 409; throw error; }
+        await tx.$executeRawUnsafe('UPDATE "AdminAccess" SET "isActive"=FALSE,"updatedAt"=CURRENT_TIMESTAMP WHERE "userId"=$1 AND "role"=\'ADMIN\'', invite.acceptedUserId);
+        await tx.$executeRawUnsafe('DELETE FROM "AdminPermission" WHERE "adminAccessId" IN (SELECT "id" FROM "AdminAccess" WHERE "userId"=$1 AND "role"=\'ADMIN\')', invite.acceptedUserId);
+        await tx.auditLog.create({ data: { actorUserId: actor.id, action: 'ADMIN_INVITATION_REJECTED', entity: 'AdminInvitation', entityId: req.params.id, metadata: { email: invite.email, userId: invite.acceptedUserId } } });
+      });
+      res.json({ ok: true });
+    } catch (e) { res.status(e.status || 500).json({ error: e.status ? e.message : 'Could not reject this Admin request.' }); }
   });
   originalPost.call(app, '/api/admin/invitations/accept', parseAdminInvitationJson, async (req, res, next) => {
     try {
@@ -271,16 +302,16 @@ function install(app) {
         if (!account) account = await tx.user.create({ data: { email: invite.email, name: invite.name, passwordHash: hashPassword(password), role: 'OWNER' } });
         else if (!account.passwordHash) account = await tx.user.update({ where: { id: account.id }, data: { passwordHash: hashPassword(password) } });
         await tx.$executeRawUnsafe('UPDATE "AdminInvitation" SET "acceptedUserId"=$1 WHERE "id"=$2', account.id, invite.id);
-        await tx.$executeRawUnsafe('INSERT INTO "AdminAccess" ("id","userId","role","isActive","grantedByUserId") VALUES ($1,$2,\'ADMIN\',TRUE,$3) ON CONFLICT ("userId") DO UPDATE SET "role"=\'ADMIN\',"isActive"=TRUE,"grantedByUserId"=EXCLUDED."grantedByUserId","updatedAt"=CURRENT_TIMESTAMP WHERE "AdminAccess"."role"=\'ADMIN\'', newId(), account.id, invite.invitedByUserId);
+        await tx.$executeRawUnsafe('INSERT INTO "AdminAccess" ("id","userId","role","isActive","grantedByUserId") VALUES ($1,$2,\'ADMIN\',FALSE,$3) ON CONFLICT ("userId") DO UPDATE SET "role"=\'ADMIN\',"isActive"=FALSE,"grantedByUserId"=EXCLUDED."grantedByUserId","updatedAt"=CURRENT_TIMESTAMP WHERE "AdminAccess"."role"=\'ADMIN\'', newId(), account.id, invite.invitedByUserId);
         await tx.$executeRawUnsafe('DELETE FROM "AdminPermission" WHERE "adminAccessId" IN (SELECT "id" FROM "AdminAccess" WHERE "userId"=$1 AND "role"=\'ADMIN\')', account.id);
-        const access = await tx.$queryRawUnsafe('SELECT "id" FROM "AdminAccess" WHERE "userId"=$1 AND "isActive"=TRUE LIMIT 1', account.id);
-        if (!access?.length) throw new Error('Admin access could not be created.');
-        await tx.auditLog.create({ data: { actorUserId: account.id, action: 'ADMIN_INVITATION_ACCEPTED', entity: 'AdminInvitation', entityId: invite.id, metadata: { invitedByUserId: invite.invitedByUserId } } });
+        const access = await tx.$queryRawUnsafe('SELECT "id" FROM "AdminAccess" WHERE "userId"=$1 AND "role"=\'ADMIN\' AND "isActive"=FALSE LIMIT 1', account.id);
+        if (!access?.length) throw new Error('Pending Admin access could not be created.');
+        await tx.auditLog.create({ data: { actorUserId: account.id, action: 'ADMIN_INVITATION_ACCEPTED_PENDING_APPROVAL', entity: 'AdminInvitation', entityId: invite.id, metadata: { invitedByUserId: invite.invitedByUserId } } });
         return account;
       });
       if (!user) return res.status(400).json({ error: 'This invitation is invalid or has expired.' });
       if (!existing) { const sessionToken = randomToken(); await prisma.session.create({ data: { tokenHash: tokenHash(sessionToken), userId: user.id, expiresAt: new Date(Date.now() + 14 * 864e5) } }); setSessionCookie(res, sessionToken); }
-      res.json({ ok: true });
+      res.json({ ok: true, pendingApproval: true });
     } catch (e) { next(e); }
   });
   originalGet.call(app, '/api/admin/access/:userId/permissions', async (req, res, next) => {
