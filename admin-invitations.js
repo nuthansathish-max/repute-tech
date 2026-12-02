@@ -60,6 +60,7 @@ async function createInvitation(actor, email, name, replaceId) {
   }
 
   const token = randomToken(), digest = tokenHash(token), id = newId();
+  const inviteUrl = getInviteUrl(token);
   const expiresAt = new Date(Date.now() + 86400000);
   await prisma.$transaction(async tx => {
     if (replaceId) {
@@ -83,7 +84,7 @@ async function createInvitation(actor, email, name, replaceId) {
     await tx.auditLog.create({ data: { actorUserId: actor.id, action: replaceId ? 'ADMIN_INVITATION_RESENT' : 'ADMIN_INVITATION_CREATED', entity: 'AdminInvitation', entityId: id, metadata: { email, expiresAt: expiresAt.toISOString() } } });
   });
 
-  return { id, email, name, expiresAt, inviteUrl: getInviteUrl(token) };
+  return { id, email, name, expiresAt, inviteUrl };
 }
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -275,8 +276,7 @@ function install(app) {
       await prisma.$transaction(async tx => {
         const rows = await tx.$queryRawUnsafe('UPDATE "AdminInvitation" SET "status"=\'REVOKED\',"revokedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=$1 AND "status"=\'ACCEPTED\' RETURNING "id"', req.params.id);
         if (!rows?.length) { const error = new Error('This approval request has already been handled.'); error.status = 409; throw error; }
-        await tx.$executeRawUnsafe('UPDATE "AdminAccess" SET "isActive"=FALSE,"updatedAt"=CURRENT_TIMESTAMP WHERE "userId"=$1 AND "role"=\'ADMIN\'', invite.acceptedUserId);
-        await tx.$executeRawUnsafe('DELETE FROM "AdminPermission" WHERE "adminAccessId" IN (SELECT "id" FROM "AdminAccess" WHERE "userId"=$1 AND "role"=\'ADMIN\')', invite.acceptedUserId);
+        await tx.$executeRawUnsafe('DELETE FROM "AdminAccess" WHERE "userId"=$1 AND "role"=\'ADMIN\'', invite.acceptedUserId);
         await tx.auditLog.create({ data: { actorUserId: actor.id, action: 'ADMIN_INVITATION_REJECTED', entity: 'AdminInvitation', entityId: req.params.id, metadata: { email: invite.email, userId: invite.acceptedUserId } } });
       });
       res.json({ ok: true });
