@@ -205,7 +205,8 @@ export function getAdminRoutePermission(pathname, method='GET') {
   const exact = (p, permission) => path === p ? permission : null;
   if (path.startsWith('/api/admin/push-')) return verb === 'GET' ? 'NOTIFICATIONS_VIEW' : 'NOTIFICATIONS_MANAGE';
   if (path.startsWith('/api/admin/businesses/') && path.endsWith('/export')) return 'TENANTS_EXPORT';
-  if (path.startsWith('/api/admin/businesses/') && (path.endsWith('/status') || path.endsWith('/features') || path.endsWith('/reset-password'))) return 'TENANTS_MANAGE';
+  if (path.startsWith('/api/admin/businesses/') && path.endsWith('/features')) return 'FEATURE_FLAGS_MANAGE';
+  if (path.startsWith('/api/admin/businesses/') && (path.endsWith('/status') || path.endsWith('/reset-password'))) return 'TENANTS_MANAGE';
   if (path === '/api/admin/businesses' || path === '/api/admin/new-businesses' || /^\/api\/admin\/businesses\/[^/]+$/.test(path)) return 'TENANTS_VIEW';
   if (path === '/api/admin/users') return 'USERS_VIEW';
   if (path.startsWith('/api/admin/plans/') && (verb !== 'GET' || path.endsWith('/features') || path.endsWith('/delete'))) return 'BILLING_TIERS_MANAGE';
@@ -216,7 +217,7 @@ export function getAdminRoutePermission(pathname, method='GET') {
   if (path === '/api/admin/ai-usage') return verb === 'GET' ? 'AI_USAGE_VIEW' : 'AI_USAGE_MANAGE';
   if (path === '/api/admin/business-health') return 'BUSINESS_HEALTH_VIEW';
   if (path === '/api/admin/platform-settings') return 'PLATFORM_SETTINGS_MANAGE';
-  if (path === '/api/admin/integrations') return 'GOOGLE_API_VIEW';
+  if (path === '/api/admin/integrations') return ['GOOGLE_API_VIEW','WHATSAPP_API_VIEW'];
   if (path === '/api/admin/google-review-sync') return 'GOOGLE_API_MANAGE';
   if (path === '/api/admin/menus') return 'MENU_QR_VIEW';
   if (path === '/api/admin/webhooks-event-bus') return verb === 'GET' ? 'WEBHOOKS_VIEW' : 'WEBHOOKS_MANAGE';
