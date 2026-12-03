@@ -1482,10 +1482,6 @@ async function loadPlans(){const d=await api('/admin/plans');$('planCount').text
  document.addEventListener('keydown',e=>{const kpi=e.target.closest?.('.health-kpi');if(kpi&&(e.key==='Enter'||e.key===' ')){e.preventDefault();window.__healthCardFilter=window.__healthCardFilter===kpi.dataset.healthFilter?'':kpi.dataset.healthFilter;renderHealth(window.__healthBusinesses||[])}});
  document.addEventListener('click',e=>{const kpi=e.target.closest?.('.health-kpi');if(kpi){e.preventDefault();window.__healthCardFilter=window.__healthCardFilter===kpi.dataset.healthFilter?'':kpi.dataset.healthFilter;renderHealth(window.__healthBusinesses||[]);return;}const refresh=e.target.closest?.('#healthRefresh');if(refresh){e.preventDefault();loadHealth().catch(err=>{if($('healthRows'))$('healthRows').innerHTML='<div class="empty">'+esc(err.message)+'</div>'});return;}const view=e.target.closest?.('[data-action="view-business"]');if(view&&view.closest('#healthRows')){e.preventDefault();openBusiness(view.dataset.businessId);return;}});
  async function show(view){
-   // Admin Accounts & RBAC is served by its dedicated page and has no
-   // embedded section in the main dashboard shell. Navigate to that page
-   // instead of silently returning with an inert sidebar item.
-   if(view==='rbac'){window.location.assign('/admin-access');return;}
    const section=$(view);
    if(!section)return;
    currentView=view;
