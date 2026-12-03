@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - 'admin-access.js'
+      - 'business-permissions.js'
       - 'db-pool.js'
       - 'admin-auth.js'
       - 'admin-invitations.js'
@@ -17,6 +18,7 @@ on:
       - 'server (1).js'
       - 'scripts/bootstrap-admin-access.js'
       - 'tests/admin-access.test.js'
+      - 'tests/admin-rbac.test.js'
       - 'tests/admin-invitation-email.test.js'
       - 'tests/admin-invitation-body-parser.test.js'
       - 'tests/db-pool.test.js'
@@ -40,6 +42,7 @@ jobs:
         run: npm install --include=dev --no-audit --no-fund
       - name: Check JavaScript syntax
         run: |
+          node --check business-permissions.js
           node --check admin-access.js
           node --check db-pool.js
           node --check tests/db-pool.test.js
@@ -60,3 +63,4 @@ jobs:
           npm run test:admin-invitation-body
           node --test tests/db-pool.test.js
           node --test tests/admin-invitation-inline-script.test.js
+          node --test tests/admin-rbac.test.js

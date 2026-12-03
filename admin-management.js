@@ -1,7 +1,7 @@
 import express from 'express';
 import { PrismaClient } from '@prisma/client';
 import { getCookie, tokenHash, hashPassword } from './auth.js';
-import { getAdminAccessForUser, getAdminAccessStatusForUser, hasAdminPermission } from './admin-access.js';
+import { ADMIN_PERMISSION_CATALOG, getAdminRoutePermission, getAdminAccessForUser, getAdminAccessStatusForUser, hasAdminPermission } from './admin-access.js';
 import { deflateRawSync } from 'node:zlib';
 import crypto from 'node:crypto';
 import { adminPushConfigured, adminPushPublicKey, ensureAdminPushTables, queueAdminPushEvent, dispatchAdminPushQueue } from './admin-push.js';
@@ -153,26 +153,29 @@ async function sessionUser(req){
 }
 async function requireAdmin(req,res){
   const user=await sessionUser(req);
-  if(!user)return null;
+  if(!user){res.status(401).json({error:'Admin sign-in required'});return null;}
   const accessStatus=await getAdminAccessStatusForUser(prisma,user.id);
   if(accessStatus&&!accessStatus.isActive){res.status(403).json({error:'Admin access has been deactivated.'});return null;}
   const adminAccess=await getAdminAccessForUser(prisma,user.id);
-  if(!adminAccess&&!['ADMIN','SUPER_ADMIN'].includes(user.role)){res.status(403).json({error:'Admin access required'});return null;}
+  if(!adminAccess){res.status(403).json({error:'An active Admin access grant is required.'});return null;}
+  if(adminAccess.role==='SUPER_ADMIN')return user;
+  if(req.path==='/admin-panel'||req.path==='/api/admin/permissions/me')return user;
+  const required=getAdminRoutePermission(req.path,req.method);
+  if(!required){res.status(403).json({error:'This Admin endpoint has no delegated permission mapping and is restricted to Super Admin.'});return null;}
+  const requiredAny=Array.isArray(required)?required:[required];
+  if(!requiredAny.some(permission=>hasAdminPermission(adminAccess,permission))){res.status(403).json({error:'You do not have permission to access this Admin area. Required: '+requiredAny.join(' or ')});return null;}
   return user;
 }
-async function isSuperAdmin(user){const access=await getAdminAccessForUser(prisma,user.id);return access?access.role==='SUPER_ADMIN':user.role==='SUPER_ADMIN';}
+async function isSuperAdmin(user){const access=await getAdminAccessForUser(prisma,user.id);return access?.role==='SUPER_ADMIN';}
 async function requireAdminPermission(req,res,permission){
   const user=await sessionUser(req);
   if(!user){res.status(401).json({error:'Admin sign-in required'});return null;}
   const accessStatus=await getAdminAccessStatusForUser(prisma,user.id);
   if(accessStatus&&!accessStatus.isActive){res.status(403).json({error:'Admin access has been deactivated.'});return null;}
   const adminAccess=await getAdminAccessForUser(prisma,user.id);
-  if(adminAccess){
-    if(!hasAdminPermission(adminAccess,permission)){res.status(403).json({error:'This action requires the '+permission+' permission.'});return null;}
-    return user;
-  }
-  if(['ADMIN','SUPER_ADMIN'].includes(user.role))return user;
-  res.status(403).json({error:'Admin access required'});return null;
+  if(!adminAccess){res.status(403).json({error:'An active Admin access grant is required.'});return null;}
+  if(!hasAdminPermission(adminAccess,permission)){res.status(403).json({error:'This action requires the '+permission+' permission.'});return null;}
+  return user;
 }
 async function requireAdminPermissions(req,res,permissions){
   for(const permission of permissions){const user=await requireAdminPermission(req,res,permission);if(!user)return null;}
@@ -1775,7 +1778,9 @@ function install(app){
   if(!result.queued)return res.status(400).json({error:'No device subscription is registered for this account.'});
   res.json({ok:true,queued:result.queued});
  }catch(e){next(e)}});
- originalGet.call(app,'/admin-panel',async(req,res,next)=>{try{const user=await requireAdmin(req,res);if(!user)return res.redirect('/admin-login');res.set('Cache-Control','no-store, no-cache, must-revalidate, proxy-revalidate');res.set('Pragma','no-cache');res.set('Expires','0');res.type('html').send(adminPage().replace('</body>','<script src="/manual-subscription-upi-admin.js"></script></body>'))}catch(e){next(e)}});
+ originalGet.call(app,'/admin-panel',async(req,res,next)=>{try{const user=await requireAdmin(req,res);if(!user)return res.redirect('/admin-login');res.set('Cache-Control','no-store, no-cache, must-revalidate, proxy-revalidate');res.set('Pragma','no-cache');res.set('Expires','0');const rbacScript=`<script>(async()=>{try{const r=await fetch('/api/admin/permissions/me',{credentials:'include',cache:'no-store'});if(!r.ok)throw new Error('Admin permissions could not be loaded.');const d=await r.json(),p=new Set(d.permissions||[]),superAdmin=d.role==='SUPER_ADMIN';const map={overview:['MASTER_OVERVIEW_VIEW'],tenants:['TENANTS_VIEW'],users:['USERS_VIEW'],analytics:['PLATFORM_ANALYTICS_VIEW'],health:['BUSINESS_HEALTH_VIEW'],subscriptions:['SUBSCRIPTIONS_VIEW'],revenue:['REVENUE_VIEW','BILLING_VIEW'],featureflags:['FEATURE_FLAGS_VIEW'],settings:[],announcements:['ANNOUNCEMENTS_VIEW'],reviews:['REVIEWS_VIEW'],ai:['AI_USAGE_VIEW'],google:['GOOGLE_API_VIEW'],whatsapp:['WHATSAPP_API_VIEW'],webhooks:['WEBHOOKS_VIEW'],menuqr:['MENU_QR_VIEW'],orders:['ORDERS_VIEW'],invoices:['INVOICES_VIEW'],payouts:['PAYOUTS_VIEW'],audit:['AUDIT_LOGS_VIEW'],billing:['BILLING_TIERS_VIEW'],rbac:[],dangerous:[],notifications:['NOTIFICATIONS_VIEW'],kill:[]};for(const [view,required] of Object.entries(map)){const allowed=superAdmin||(required.length>0&&required.some(k=>p.has(k)));const nav=document.querySelector('.side [data-view="'+view+'"]');if(nav)nav.hidden=!allowed;const section=document.getElementById(view);if(section)section.hidden=!allowed;}for(const group of document.querySelectorAll('.side .group')){let n=group.nextElementSibling,visible=false;while(n&&!n.classList.contains('group')){if(n.matches('.nav')&&!n.hidden)visible=true;n=n.nextElementSibling;}group.hidden=!visible;}const role=document.querySelector('.side .role');if(role)role.textContent=superAdmin?'SUPER ADMIN · PLATFORM OWNER':'ADMIN · LIMITED ACCESS';const exportBtn=document.getElementById('exportBtn');if(exportBtn)exportBtn.hidden=!(superAdmin||p.has('TENANTS_EXPORT'));const onboard=document.getElementById('onboardBtn');if(onboard)onboard.hidden=!(superAdmin||p.has('TENANTS_MANAGE'));const maintenance=document.getElementById('maintenanceBtn');if(maintenance)maintenance.hidden=!superAdmin;if(!superAdmin&&!Object.values(map).some(keys=>keys.length&&keys.some(k=>p.has(k)))){const main=document.querySelector('.content');if(main)main.innerHTML='<div class="card"><h2>Admin access is not configured yet</h2><p>Your account is approved, but no dashboard permissions have been assigned. Contact a Super Admin to assign a role template or individual permissions.</p></div>';}}catch(e){const main=document.querySelector('.content');if(main)main.innerHTML='<div class="card">Unable to verify your permissions. Refresh the page or contact a Super Admin.</div>';}})();</script>`;
+res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/manual-subscription-upi-admin.js"></script></body>'))}catch(e){next(e)}});
+ originalGet.call(app,'/api/admin/permissions/me',async(req,res,next)=>{try{const user=await requireAdmin(req,res);if(!user)return;const access=await getAdminAccessForUser(prisma,user.id);res.set('Cache-Control','no-store');res.json({role:access.role,permissions:access.permissions,catalog:ADMIN_PERMISSION_CATALOG.filter(item=>!item.superAdminOnly)})}catch(e){next(e)}});
  originalGet.call(app,'/api/admin/new-businesses',async(req,res,next)=>{try{
   const user=await requireAdmin(req,res);if(!user)return;
   const since=new Date(Date.now()-7*24*60*60*1000);
@@ -1875,7 +1880,7 @@ function install(app){
  });
 
  originalGet.call(app,'/api/admin/businesses/:businessId/export',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_EXPORT');if(!user)return;
+  const user=await requireAdminPermission(req,res,'TENANTS_EXPORT');if(!user)return;
   const businessId=String(req.params.businessId||'');
   const b=await prisma.business.findUnique({where:{id:businessId}});
   if(!b)return res.status(404).json({error:'Business not found'});
@@ -2105,7 +2110,7 @@ function install(app){
 }catch(e){next(e)}});
 
  originalGet.call(app,'/api/admin/trials',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_VIEW');if(!user)return;
+  const user=await requireAdminPermission(req,res,'SUBSCRIPTIONS_VIEW');if(!user)return;
   const subs=await prisma.subscription.findMany({where:{status:'TRIAL'},include:{business:{include:{members:{where:{role:'OWNER'},include:{user:{select:{name:true,email:true}}}}}}},orderBy:{trialEndsAt:'asc'}});
   const now=Date.now();
   const trials=subs.map(s=>{const owner=s.business.members[0]?.user;const daysRemaining=Math.max(0,Math.ceil((new Date(s.trialEndsAt||0).getTime()-now)/(24*60*60*1000)));return {id:s.id,businessId:s.businessId,businessName:s.business.name,businessType:s.business.type,isOpen:s.business.isOpen,ownerName:owner?.name||null,ownerEmail:owner?.email||null,plan:s.plan,billingInterval:s.billingInterval,monthlyPrice:s.monthlyPrice,trialStartedAt:s.trialStartedAt,trialEndsAt:s.trialEndsAt,daysRemaining}});
@@ -2113,7 +2118,7 @@ function install(app){
  }catch(e){next(e)}});
 
  originalGet.call(app,'/api/admin/pending-plan-requests',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_VIEW');if(!user)return;
+  const user=await requireAdminPermission(req,res,'SUBSCRIPTIONS_VIEW');if(!user)return;
   await ensureCustomPlanRequestColumns();
   const requests=await prisma.planRequest.findMany({where:{status:'PENDING',isCustom:false},include:{business:{include:{members:{where:{role:'OWNER'},include:{user:{select:{name:true,email:true}}}}}},user:{select:{name:true,email:true}}},orderBy:{createdAt:'asc'}});
   const mapped=requests.map(x=>{const owner=x.business.members[0]?.user;return {id:x.id,businessId:x.businessId,businessName:x.business.name,businessType:x.business.type,ownerName:owner?.name||null,ownerEmail:owner?.email||null,requesterName:x.user?.name||null,requesterEmail:x.user?.email||null,planCode:x.planCode,planName:x.planName,price:x.price,billingInterval:x.billingInterval,status:x.status,paymentStatus:x.paymentStatus,createdAt:x.createdAt}});
@@ -2121,7 +2126,7 @@ function install(app){
  }catch(e){next(e)}});
 
  originalPost.call(app,'/api/admin/custom-plan-requests/:requestId/quote',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_APPROVE');if(!user)return;
+  const user=await requireAdminPermission(req,res,'SUBSCRIPTIONS_MANAGE');if(!user)return;
   await prisma.$executeRawUnsafe(`ALTER TABLE "PlanRequest" ADD COLUMN IF NOT EXISTS "isCustom" BOOLEAN NOT NULL DEFAULT FALSE`);
   await prisma.$executeRawUnsafe(`ALTER TABLE "PlanRequest" ADD COLUMN IF NOT EXISTS "customDetails" TEXT`);
   const body=await readAdminJsonBody(req);const planName=String(body?.planName||'').trim();const billingInterval=String(body?.billingInterval||'').trim().toUpperCase();const price=Number(body?.price);const customDetails=String(body?.customDetails||'').trim().slice(0,1500);
@@ -2135,7 +2140,7 @@ function install(app){
  }catch(e){next(e)}});
 
  originalGet.call(app,'/api/admin/custom-plan-requests',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_VIEW');if(!user)return;
+  const user=await requireAdminPermission(req,res,'SUBSCRIPTIONS_VIEW');if(!user)return;
   await prisma.$executeRawUnsafe(`ALTER TABLE "PlanRequest" ADD COLUMN IF NOT EXISTS "isCustom" BOOLEAN NOT NULL DEFAULT FALSE`);
   await prisma.$executeRawUnsafe(`ALTER TABLE "PlanRequest" ADD COLUMN IF NOT EXISTS "customDetails" TEXT`);
   const requests=await prisma.planRequest.findMany({where:{isCustom:true},include:{business:{include:{members:{where:{role:'OWNER'},include:{user:{select:{name:true,email:true}}}}}},user:{select:{name:true,email:true}}},orderBy:{createdAt:'desc'}});
@@ -2144,7 +2149,7 @@ function install(app){
  }catch(e){next(e)}});
 
  originalGet.call(app,'/api/admin/active-subscriptions',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_VIEW');if(!user)return;
+  const user=await requireAdminPermission(req,res,'SUBSCRIPTIONS_VIEW');if(!user)return;
   const subs=await prisma.subscription.findMany({where:{status:'ACTIVE'}});
   const businessIds=[...new Set(subs.map(s=>s.businessId).filter(Boolean))];
   const businesses=businessIds.length?await prisma.business.findMany({where:{id:{in:businessIds}},include:{members:{where:{role:'OWNER'},include:{user:{select:{name:true,email:true}}}}}}):[];
@@ -2155,7 +2160,7 @@ function install(app){
  }catch(e){next(e)}});
 
  originalGet.call(app,'/api/admin/unpaid-bills',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_VIEW');if(!user)return;
+  const user=await requireAdminPermission(req,res,'BILLING_VIEW');if(!user)return;
   const requests=await prisma.planRequest.findMany({
    where:{paymentStatus:{not:'PAID'},status:'APPROVED'},
    include:{business:{include:{members:{where:{role:'OWNER'},include:{user:{select:{name:true,email:true}}}}}},user:{select:{name:true,email:true}}},
@@ -2237,7 +2242,7 @@ function install(app){
   res.json({ok:true,planId:saved.id,features:saved.features});
  }catch(e){next(e)}});
  originalPatch.call(app,'/api/admin/plans/:planId',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_APPROVE');if(!user)return;
+  const user=await requireAdminPermission(req,res,'BILLING_TIERS_MANAGE');if(!user)return;
   const body=await readAdminJsonBody(req);
   const current=await prisma.planCatalog.findUnique({where:{id:req.params.planId}});if(!current)return res.status(404).json({error:'Plan not found'});
   const name=String(body?.name??'').trim().slice(0,100),price=Number(body?.price),billingInterval=String(body?.billingInterval||'').toUpperCase(),description=String(body?.description??'').trim().slice(0,1000);
@@ -2250,7 +2255,7 @@ function install(app){
   res.json({ok:true,plan:updated});
  }catch(e){next(e)}});
  originalPost.call(app,'/api/admin/plans/:planId/delete',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_APPROVE');if(!user)return;
+  const user=await requireAdminPermission(req,res,'BILLING_TIERS_MANAGE');if(!user)return;
   const plan=await prisma.planCatalog.findUnique({where:{id:req.params.planId}});if(!plan)return res.status(404).json({error:'Plan not found'});
   if(!plan.active)return res.json({ok:true,active:false,alreadyInactive:true});
   const updated=await prisma.planCatalog.update({where:{id:plan.id},data:{active:false}});
@@ -2258,14 +2263,14 @@ function install(app){
   res.json({ok:true,active:updated.active,preservedHistory:true});
  }catch(e){next(e)}});
  originalGet.call(app,'/api/admin/plans',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_VIEW');if(!user)return;
+  const user=await requireAdminPermission(req,res,'BILLING_TIERS_VIEW');if(!user)return;
   const plans=await prisma.planCatalog.findMany({orderBy:{price:'asc'}});
   const pending=await prisma.planRequest.count({where:{status:'PENDING'}});
   res.json({plans,pending});
  }catch(e){ next(e); }
  });
  originalGet.call(app,'/api/admin/analytics',async(req,res,next)=>{try{
-  const user=await requireAdminPermission(req,res,'PAYMENTS_VIEW');if(!user)return;
+  const user=await requireAdminPermission(req,res,'PLATFORM_ANALYTICS_VIEW');if(!user)return;
   const now=new Date();
   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
   const istYear=parts.find(x=>x.type==='year').value;

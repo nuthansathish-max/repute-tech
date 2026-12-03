@@ -16,7 +16,7 @@ async function createAdminSessionFromUser(req,res){
   const accessStatus=await getAdminAccessStatusForUser(prisma,s.user.id);
   if(accessStatus&&!accessStatus.isActive)return res.status(403).json({error:'Admin access has been deactivated.'});
   const adminAccess=await getAdminAccessForUser(prisma,s.user.id);
-  if(!adminAccess&&!['ADMIN','SUPER_ADMIN'].includes(s.user.role))return res.status(403).json({error:'Admin access required'});
+  if(!adminAccess)return res.status(403).json({error:'An active Admin access grant is required.'});
   if(adminAccess){
     const twoFactorRows=await prisma.$queryRawUnsafe('SELECT "enabled" FROM "AdminTwoFactor" WHERE "userId"=$1 LIMIT 1',s.user.id).catch(()=>[]);
     if(!twoFactorRows?.[0]?.enabled)return res.status(403).json({error:'Set up two-factor authentication before opening the Admin dashboard.'});

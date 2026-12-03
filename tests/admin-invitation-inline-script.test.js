@@ -11,7 +11,7 @@ test('embedded Admin access management script is valid JavaScript', () => {
   const end = source.indexOf(endMarker, start);
   assert.notEqual(start, -1, 'management script template exists');
   assert.ok(end > start, 'management script template has a closing delimiter');
-  const script = source.slice(start + startMarker.length, end).replace('const keys = ${keys};', 'const keys = [];');
+  const script = source.slice(start + startMarker.length, end).replace('const catalog = ${catalog};', 'const catalog = [];').replace('const templates = ${templates};', 'const templates = {};');
   assert.doesNotThrow(() => new Function(script), 'embedded management script parses');
 });
 

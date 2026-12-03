@@ -128,7 +128,7 @@ async function adminSession(req) {
   const accessStatus = await getAdminAccessStatusForUser(prisma, session.user.id);
   if (accessStatus && !accessStatus.isActive) return null;
   const adminAccess = await getAdminAccessForUser(prisma, session.user.id);
-  if (!adminAccess && !['ADMIN', 'SUPER_ADMIN'].includes(session.user.role)) return null;
+  if (!adminAccess) return null;
   return session.user;
 }
 async function requireAdmin(req, res) {
@@ -256,10 +256,13 @@ function install(app) {
     try {
       const user = await requireAdmin(req, res); if (!user) return;
       await ensureAdminTwoFactorTables();
-      const accessRows = await prisma.$queryRawUnsafe('SELECT "userId","role" FROM "AdminAccess" WHERE "isActive"=TRUE');
+      const currentAccess = await getAdminAccessForUser(prisma, user.id);
+      const accessRows = currentAccess?.role === 'SUPER_ADMIN'
+        ? await prisma.$queryRawUnsafe('SELECT "userId","role" FROM "AdminAccess" WHERE "isActive"=TRUE')
+        : await prisma.$queryRawUnsafe('SELECT "userId","role" FROM "AdminAccess" WHERE "isActive"=TRUE AND "userId"=$1', user.id);
       const accessRoleByUser = new Map((accessRows || []).map(row => [row.userId, row.role]));
       const adminIds = [...accessRoleByUser.keys()];
-      const admins = await prisma.user.findMany({ where: { OR: [{ role: { in: ['ADMIN', 'SUPER_ADMIN'] } }, ...(adminIds.length ? [{ id: { in: adminIds } }] : [])] }, select: { id: true, name: true, email: true, role: true }, orderBy: { name: 'asc' } });
+      const admins = adminIds.length ? await prisma.user.findMany({ where: { id: { in: adminIds } }, select: { id: true, name: true, email: true, role: true }, orderBy: { name: 'asc' } }) : [];
       const ids = admins.map(x => x.id);
       const rows = ids.length ? await prisma.$queryRawUnsafe('SELECT "userId","enabled" FROM "AdminTwoFactor" WHERE "userId" = ANY($1::text[])', ids) : [];
       const map = new Map(rows.map(x => [x.userId, Boolean(x.enabled)]));

@@ -61,3 +61,20 @@ Super Admins receive all permission keys. Ordinary Admins receive no payment per
 - Test invitation, expiry, resend, revocation, existing-owner acceptance, new-account acceptance, 2FA enrollment, permission grants, and permission denial in staging.
 - Confirm the business-owner dashboard and memberships remain unchanged.
 - Deploy only after explicit approval. No production database changes or deployment have been performed by this branch work.
+
+
+## Dashboard-level Admin RBAC
+
+The Admin permission store is extensible and default-deny. Each Admin receives only explicitly stored permission keys in `AdminPermission`; an empty grant means no dashboard access. The Super Admin role resolves to the complete permission catalog. The application does not use the legacy `User.role` value as a fallback grant when an `AdminAccess` record is missing.
+
+The permission catalog is code-defined and grouped by dashboard and action. Each permission is a stable key, for example `TENANTS_VIEW`, `TENANTS_MANAGE`, `PLATFORM_ANALYTICS_VIEW`, or `WEBHOOKS_MANAGE`. New dashboard permissions are not automatically assigned to existing Admins. New or unknown Admin API routes fail closed unless an explicit route-to-permission mapping is added.
+
+Built-in permission templates are Support Admin, Operations Admin, Finance Admin, Technical Admin, Analyst Admin, and Custom Admin. A template is applied as an explicit snapshot of permission keys; Super Admins may then customise individual permissions. Updating a template does not silently change existing Admin grants.
+
+Payment permissions remain a separate group and are not implied by ordinary dashboard access. Payment approval, refund, subscription activation, UPI configuration, and payment export remain individually controlled. Payment permission delegation is Super Admin only.
+
+Platform Settings, Admin Accounts & RBAC, Dangerous Actions, Emergency Kill Switch, and administration of other users' 2FA remain Super Admin-only. An Admin may access their own authenticator enrollment and recovery-code workflows.
+
+The Admin sidebar hides dashboards without view permissions, but this is only a presentation layer. Admin API handlers independently check the corresponding permission on every request. The central Admin Management route map is explicit and denies unknown endpoints. Sensitive destructive workflows retain their existing fresh-password, 2FA, and second-Super-Admin approval requirements.
+
+Existing `User`, `BusinessMember`, business, subscription, and payment records are not migrated or rewritten by this permission design. Existing Admin permission rows remain intact; no dashboard permissions are auto-granted during deployment. Normal business-software access remains scoped to existing `BusinessMember` memberships. The two Super Admin owners retain global platform access only through their explicit active `AdminAccess` grants; a legacy `User.role` label alone never grants global access. Deactivating an Admin grant does not delete the person's business memberships or prevent normal business-account login.

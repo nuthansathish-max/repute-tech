@@ -2,7 +2,7 @@ import express from 'express';
 import crypto from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { getCookie, tokenHash, randomToken, hashPassword, setSessionCookie } from './auth.js';
-import { ADMIN_DELEGABLE_PERMISSION_KEYS, ensureAdminAccessTables, getAdminAccessForUser, getAdminAccessStatusForUser } from './admin-access.js';
+import { ADMIN_DELEGABLE_PERMISSION_KEYS, ADMIN_PERMISSION_CATALOG, ADMIN_PERMISSION_TEMPLATES, ensureAdminAccessTables, getAdminAccessForUser, getAdminAccessStatusForUser } from './admin-access.js';
 
 const prisma = new PrismaClient();
 // Invitation routes are registered before the main app's JSON middleware because
@@ -28,7 +28,7 @@ async function requireSuperAdmin(req, res) {
   const accessStatus = await getAdminAccessStatusForUser(prisma, user.id);
   if (accessStatus && !accessStatus.isActive) { res.status(403).json({ error: 'Admin access has been deactivated.' }); return null; }
   const access = await getAdminAccessForUser(prisma, user.id);
-  if (access ? access.role !== 'SUPER_ADMIN' : user.role !== 'SUPER_ADMIN') {
+  if (!access || access.role !== 'SUPER_ADMIN') {
     res.status(403).json({ error: 'Super Admin permission required.' }); return null;
   }
   return user;
@@ -52,7 +52,7 @@ async function createInvitation(actor, email, name, replaceId) {
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     const existingGrant = await prisma.$queryRawUnsafe('SELECT "id","role","isActive" FROM "AdminAccess" WHERE "userId"=$1 LIMIT 1', existing.id);
-    if (existingGrant?.length || ['ADMIN', 'SUPER_ADMIN'].includes(existing.role)) {
+    if (existingGrant?.length) {
       const e = new Error('This account already has an Admin access record. Review or reactivate the existing account instead of creating another invitation.');
       e.status = 409;
       throw e;
@@ -99,7 +99,8 @@ function invitePage() {
   ].join('');
 }
 function managementPage() {
-  const keys = JSON.stringify(ADMIN_DELEGABLE_PERMISSION_KEYS);
+  const catalog = JSON.stringify(ADMIN_PERMISSION_CATALOG.filter(item => !item.superAdminOnly));
+  const templates = JSON.stringify(ADMIN_PERMISSION_TEMPLATES);
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin Access · reputetechs.in</title>
   <style>
   *{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#182033;font:13px system-ui}.wrap{max-width:1000px;margin:28px auto;padding:0 15px}.panel{background:#fff;border:1px solid #ddd9ff;border-radius:14px;padding:18px;margin-bottom:14px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field{display:grid;gap:6px}input{padding:10px;border:1px solid #d9deea;border-radius:8px;font:inherit}button{padding:9px 12px;border:1px solid #d9deea;border-radius:8px;background:#fff;font-weight:700;cursor:pointer}.primary{background:#5146e5;color:#fff;border-color:#5146e5}.danger{color:#b42318;border-color:#fecaca}.success{color:#087e61;border-color:#a7e6d0}.item{padding:12px 0;border-bottom:1px solid #edf0f5;display:flex;justify-content:space-between;gap:10px;align-items:center}.muted{color:#687386}.permissions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.permissions label{display:flex;gap:7px;align-items:center}.actions{display:flex;gap:7px;flex-wrap:wrap}@media(max-width:650px){.grid{grid-template-columns:1fr}.item{align-items:flex-start;flex-direction:column}}
@@ -111,7 +112,9 @@ function managementPage() {
   <section class="panel"><h2>Admin accounts</h2><div id="admins" class="muted">Loading…</div></section>
   <div id="permissionEditor"></div></main></body></html>`;
   const script = `
-  const keys = ${keys};
+  const catalog = ${catalog};
+  const templates = ${templates};
+  const keys = catalog.map(item=>item.key);
   const status = document.getElementById("status");
   async function api(url,opt={}) {
     const response = await fetch(url,{credentials:"include",headers:{"Content-Type":"application/json"},...opt});
@@ -153,7 +156,7 @@ function managementPage() {
         "<div class=item><div><b>"+esc(item.name)+"</b><div class=muted>"+esc(item.email)+" · Accepted "+new Date(item.acceptedAt).toLocaleString()+"</div></div><div class=actions><button class=success data-approve='"+esc(item.id)+"'>Approve Admin access</button><button class=danger data-reject='"+esc(item.id)+"'>Reject request</button></div></div>"
       ).join("") : "No Admin approval requests.";
       admins.innerHTML = data.admins.length ? data.admins.map(item =>
-        "<div class=item><div><b>"+esc(item.name)+"</b><div class=muted>"+esc(item.email)+" · "+esc(item.role)+" · "+(item.isActive?"Active":"Inactive")+"</div></div><div class=actions><button data-perms='"+esc(item.userId)+"'>Permissions</button><button class=danger data-toggle='"+esc(item.userId)+"' data-active='"+item.isActive+"'>"+(item.isActive?"Deactivate":"Reactivate")+"</button></div></div>"
+        "<div class=item><div><b>"+esc(item.name)+"</b><div class=muted>"+esc(item.email)+" · "+esc(item.role)+" · "+(item.isActive?"Active":"Inactive")+"</div></div><div class=actions>"+(item.role==="SUPER_ADMIN"?"<span class=muted>Owner-protected account</span>":"<button data-perms='"+esc(item.userId)+"'>Configure access</button><button class=danger data-toggle='"+esc(item.userId)+"' data-active='"+item.isActive+"'>"+(item.isActive?"Deactivate":"Reactivate")+"</button>")+"</div></div>"
       ).join("") : "No Admin access records.";
     } catch(error) {
       admins.textContent = invites.textContent = approvals.textContent = "Could not load Admin access: "+error.message;
@@ -197,7 +200,15 @@ function managementPage() {
       } else if(button.dataset.perms){
         const data=await api("/api/admin/access/"+button.dataset.perms+"/permissions");
         const box=document.createElement("section"); box.className="panel";
-        box.innerHTML="<h3>Payment permissions · "+esc(data.email)+"</h3><div class=permissions>"+keys.map(key=>"<label><input type=checkbox value='"+key+"' "+(data.permissions.includes(key)?"checked":"")+">"+key+"</label>").join("")+"</div><button id=savePermissions class=primary>Save permissions</button> <button id=closePermissions>Close</button>";
+        const groups=[...new Set(catalog.map(item=>item.group))];
+        const effectivePermissions=new Set(data.permissions);
+        const impliedViews={TENANTS_MANAGE:'TENANTS_VIEW',TENANTS_EXPORT:'TENANTS_VIEW',USERS_MANAGE:'USERS_VIEW',PLATFORM_ANALYTICS_EXPORT:'PLATFORM_ANALYTICS_VIEW',BUSINESS_HEALTH_MANAGE:'BUSINESS_HEALTH_VIEW',SUBSCRIPTIONS_MANAGE:'SUBSCRIPTIONS_VIEW',BILLING_MANAGE:'BILLING_VIEW',FEATURE_FLAGS_MANAGE:'FEATURE_FLAGS_VIEW',ANNOUNCEMENTS_MANAGE:'ANNOUNCEMENTS_VIEW',REVIEWS_MANAGE:'REVIEWS_VIEW',AI_USAGE_MANAGE:'AI_USAGE_VIEW',GOOGLE_API_MANAGE:'GOOGLE_API_VIEW',WHATSAPP_API_MANAGE:'WHATSAPP_API_VIEW',WEBHOOKS_MANAGE:'WEBHOOKS_VIEW',MENU_QR_MANAGE:'MENU_QR_VIEW',ORDERS_MANAGE:'ORDERS_VIEW',INVOICES_MANAGE:'INVOICES_VIEW',PAYOUTS_MANAGE:'PAYOUTS_VIEW',AUDIT_LOGS_EXPORT:'AUDIT_LOGS_VIEW',BILLING_TIERS_MANAGE:'BILLING_TIERS_VIEW',NOTIFICATIONS_MANAGE:'NOTIFICATIONS_VIEW',PAYMENTS_CONFIGURE_UPI:'PAYMENTS_VIEW',PAYMENTS_VERIFY:'PAYMENTS_VIEW',PAYMENTS_APPROVE:'PAYMENTS_VIEW',PAYMENTS_REFUND:'PAYMENTS_VIEW',SUBSCRIPTIONS_ACTIVATE:'PAYMENTS_VIEW',PAYMENTS_EXPORT:'PAYMENTS_VIEW'};
+        for(const [action,view] of Object.entries(impliedViews))if(effectivePermissions.has(action))effectivePermissions.add(view);
+        box.innerHTML="<h3>Access permissions · "+esc(data.email)+"</h3><p class=muted>Choose a role template, then customise individual dashboard and action permissions. New dashboards are denied by default.</p><label class=field>Permission template<select id=permissionTemplate><option value=\"CUSTOM\">Custom Admin · no permissions</option>"+Object.entries(templates).filter(([key])=>key!=="CUSTOM").map(([key,item])=>"<option value=\""+key+"\">"+esc(item.label)+"</option>").join("")+"</select></label><div id=templateDescription class=muted style=margin:8px 0></div>"+groups.map(group=>"<section style=\"border-top:1px solid #edf0f5;padding-top:10px;margin-top:12px\"><h4 style=\"margin:0 0 8px\">"+esc(group)+"</h4><div class=permissions>"+catalog.filter(item=>item.group===group).map(item=>"<label><input type=checkbox data-permission value=\""+item.key+"\" "+(effectivePermissions.has(item.key)?"checked":"")+"><span>"+esc(item.dashboard)+" — "+esc(item.action)+"</span></label>").join("")+"</div></section>").join("")+"<section style=\"border-top:1px solid #edf0f5;padding-top:10px;margin-top:12px\"><h4>Owner-only areas</h4><p class=muted>Platform Settings, Admin Accounts & RBAC, Dangerous Actions and Emergency Kill Switch remain Super Admin only.</p></section><button id=savePermissions class=primary>Save permissions</button> <button id=closePermissions>Close</button>";
+        const templateSelect=box.querySelector("#permissionTemplate"),templateDescription=box.querySelector("#templateDescription");
+        const updateTemplateDescription=()=>{const item=templates[templateSelect.value];templateDescription.textContent=item?.description||"Customise every permission individually."};
+        templateSelect.addEventListener("change",()=>{const selected=templates[templateSelect.value]?.permissions||[];box.querySelectorAll("[data-permission]").forEach(input=>{input.checked=selected.includes(input.value)});updateTemplateDescription()});
+        updateTemplateDescription();
         const host=document.getElementById("permissionEditor"); host.replaceChildren(box);
         box.querySelector("#closePermissions").onclick=()=>host.replaceChildren();
         box.querySelector("#savePermissions").onclick=async()=>{
@@ -317,10 +328,12 @@ function install(app) {
   originalGet.call(app, '/api/admin/access/:userId/permissions', async (req, res, next) => {
     try {
       const actor = await requireSuperAdmin(req, res); if (!actor) return;
-      const access = await getAdminAccessForUser(prisma, req.params.userId);
-      if (!access) return res.status(404).json({ error: 'Admin account not found.' });
+      const rows = await prisma.$queryRawUnsafe('SELECT "id","role" FROM "AdminAccess" WHERE "userId"=$1 LIMIT 1', req.params.userId);
+      if (!rows?.length) return res.status(404).json({ error: 'Admin account not found.' });
+      if (rows[0].role === 'SUPER_ADMIN') return res.status(409).json({ error: 'Super Admin permissions are controlled by secure owner provisioning.' });
+      const grants = await prisma.$queryRawUnsafe('SELECT "permission" FROM "AdminPermission" WHERE "adminAccessId"=$1', rows[0].id);
       const user = await prisma.user.findUnique({ where: { id: req.params.userId }, select: { email: true } });
-      res.json({ email: user?.email, permissions: access.permissions });
+      res.json({ email: user?.email, permissions: (grants || []).map(row => row.permission).filter(permission => ADMIN_DELEGABLE_PERMISSION_KEYS.includes(permission)) });
     } catch (e) { next(e); }
   });
   originalPatch.call(app, '/api/admin/access/:userId/permissions', parseAdminInvitationJson, async (req, res, next) => {
