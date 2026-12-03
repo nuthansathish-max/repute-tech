@@ -236,7 +236,7 @@ function managementPage() {
   <section class="panel"><h2>Approval requests</h2><div class="muted">People who accepted their secure invitation appear here until a Super Admin approves or rejects access.</div><div id="approvalRequests" class="muted">Loading…</div></section>
   <section class="panel"><h2>Admin accounts</h2><div id="admins" class="muted">Loading…</div></section>
   <div id="permissionEditor"></div></main></body></html>`;
-  return html.replace("</body>", "<script>"+script+"</script></body>");
+  return html.replace("</body>", '<script src="/admin-access-ui.js" defer></script></body>');
 }
 
 function install(app) {
