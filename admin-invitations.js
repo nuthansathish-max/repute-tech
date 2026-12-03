@@ -98,20 +98,7 @@ function invitePage() {
     '<script>const token=new URLSearchParams(location.hash.slice(1)).get("token")||"";document.getElementById("accept").onclick=async()=>{const m=document.getElementById("message"),p=document.getElementById("password").value,c=document.getElementById("confirm").value,b=document.getElementById("accept");m.textContent="";if(p.length&&p.length<12){m.textContent="Use at least 12 characters.";return}if(p!==c){m.textContent="Passwords do not match.";return}b.disabled=true;try{const r=await fetch("/api/admin/invitations/accept",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({token,password:p})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Invitation could not be accepted.");m.style.color="#087e61";m.textContent="Your acceptance is submitted. Admin access is waiting for Super Admin approval. You can sign in after approval.";setTimeout(()=>location.href="/admin-login",2200)}catch(e){m.textContent=e.message;b.disabled=false}};</script></body></html>'
   ].join('');
 }
-function managementPage() {
-  const catalog = JSON.stringify(ADMIN_PERMISSION_CATALOG.filter(item => !item.superAdminOnly));
-  const templates = JSON.stringify(ADMIN_PERMISSION_TEMPLATES);
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin Access · reputetechs.in</title>
-  <style>
-  *{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#182033;font:13px system-ui}.wrap{max-width:1000px;margin:28px auto;padding:0 15px}.panel{background:#fff;border:1px solid #ddd9ff;border-radius:14px;padding:18px;margin-bottom:14px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field{display:grid;gap:6px}input{padding:10px;border:1px solid #d9deea;border-radius:8px;font:inherit}button{padding:9px 12px;border:1px solid #d9deea;border-radius:8px;background:#fff;font-weight:700;cursor:pointer}.primary{background:#5146e5;color:#fff;border-color:#5146e5}.danger{color:#b42318;border-color:#fecaca}.success{color:#087e61;border-color:#a7e6d0}.item{padding:12px 0;border-bottom:1px solid #edf0f5;display:flex;justify-content:space-between;gap:10px;align-items:center}.muted{color:#687386}.permissions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.permissions label{display:flex;gap:7px;align-items:center}.actions{display:flex;gap:7px;flex-wrap:wrap}.back-link{display:inline-block;margin-bottom:12px;color:#5146e5;font-weight:700;text-decoration:none}@media(max-width:650px){.grid{grid-template-columns:1fr}.item{align-items:flex-start;flex-direction:column}}
-  </style></head><body><main class="wrap">
-  <a class="back-link" href="/admin-panel">← Back to Super Admin dashboard</a>
-  <header class="panel"><h1>Admin Access Management</h1><div class="muted">Invite administrators, approve accepted requests and manage individual permissions.</div></header>
-  <section class="panel"><h2>Invite an Admin</h2><div class="grid"><label class="field">Full name<input id="name" maxlength="80" autocomplete="name" required></label><label class="field">Email<input id="email" type="email" maxlength="254" autocomplete="email" required></label></div><p><button class="primary" id="send" type="button">Compose invitation email</button></p><div id="status" class="muted" role="status" aria-live="polite"></div></section>
-  <section class="panel"><h2>Pending invitations</h2><div id="invites" class="muted">Loading…</div></section>
-  <section class="panel"><h2>Approval requests</h2><div class="muted">People who accepted their secure invitation appear here until a Super Admin approves or rejects access.</div><div id="approvalRequests" class="muted">Loading…</div></section>
-  <section class="panel"><h2>Admin accounts</h2><div id="admins" class="muted">Loading…</div></section>
-  <div id="permissionEditor"></div></main></body></html>`;
+function managementScript() {
   const script = `
   (() => {
   const catalog = ${catalog};
@@ -231,6 +218,22 @@ function managementPage() {
   load();
   })();
   `;
+
+  return script;
+}
+
+function managementPage() {
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin Access · reputetechs.in</title>
+  <style>
+  *{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#182033;font:13px system-ui}.wrap{max-width:1000px;margin:28px auto;padding:0 15px}.panel{background:#fff;border:1px solid #ddd9ff;border-radius:14px;padding:18px;margin-bottom:14px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field{display:grid;gap:6px}input{padding:10px;border:1px solid #d9deea;border-radius:8px;font:inherit}button{padding:9px 12px;border:1px solid #d9deea;border-radius:8px;background:#fff;font-weight:700;cursor:pointer}.primary{background:#5146e5;color:#fff;border-color:#5146e5}.danger{color:#b42318;border-color:#fecaca}.success{color:#087e61;border-color:#a7e6d0}.item{padding:12px 0;border-bottom:1px solid #edf0f5;display:flex;justify-content:space-between;gap:10px;align-items:center}.muted{color:#687386}.permissions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.permissions label{display:flex;gap:7px;align-items:center}.actions{display:flex;gap:7px;flex-wrap:wrap}.back-link{display:inline-block;margin-bottom:12px;color:#5146e5;font-weight:700;text-decoration:none}@media(max-width:650px){.grid{grid-template-columns:1fr}.item{align-items:flex-start;flex-direction:column}}
+  </style></head><body><main class="wrap">
+  <a class="back-link" href="/admin-panel">← Back to Super Admin dashboard</a>
+  <header class="panel"><h1>Admin Access Management</h1><div class="muted">Invite administrators, approve accepted requests and manage individual permissions.</div></header>
+  <section class="panel"><h2>Invite an Admin</h2><div class="grid"><label class="field">Full name<input id="name" maxlength="80" autocomplete="name" required></label><label class="field">Email<input id="email" type="email" maxlength="254" autocomplete="email" required></label></div><p><button class="primary" id="send" type="button">Compose invitation email</button></p><div id="status" class="muted" role="status" aria-live="polite"></div></section>
+  <section class="panel"><h2>Pending invitations</h2><div id="invites" class="muted">Loading…</div></section>
+  <section class="panel"><h2>Approval requests</h2><div class="muted">People who accepted their secure invitation appear here until a Super Admin approves or rejects access.</div><div id="approvalRequests" class="muted">Loading…</div></section>
+  <section class="panel"><h2>Admin accounts</h2><div id="admins" class="muted">Loading…</div></section>
+  <div id="permissionEditor"></div></main></body></html>`;
   return html.replace("</body>", "<script>"+script+"</script></body>");
 }
 
@@ -238,6 +241,13 @@ function install(app) {
   if (installed) return;
   installed = true;
   originalGet.call(app, '/admin-invite', (req, res) => { res.set('Cache-Control', 'no-store'); res.set('Referrer-Policy', 'no-referrer'); res.type('html').send(invitePage()); });
+  originalGet.call(app, '/admin-access-ui.js', async (req, res, next) => {
+    try {
+      const actor = await requireSuperAdmin(req, res); if (!actor) return;
+      res.set('Cache-Control', 'no-store');
+      res.type('application/javascript').send(managementScript());
+    } catch (e) { next(e); }
+  });
   originalGet.call(app, '/admin-access', async (req, res, next) => {
     try { const actor = await requireSuperAdmin(req, res); if (!actor) return; res.set('Cache-Control', 'no-store'); res.type('html').send(managementPage()); }
     catch (e) { next(e); }
