@@ -117,10 +117,17 @@ function managementPage() {
   const keys = catalog.map(item=>item.key);
   const status = document.getElementById("status");
   async function api(url,opt={}) {
-    const response = await fetch(url,{credentials:"include",headers:{"Content-Type":"application/json"},...opt});
-    const data = await response.json().catch(()=>({}));
-    if(!response.ok) throw new Error(data.error||"Request failed");
-    return data;
+    const controller = new AbortController();
+    const timeout = setTimeout(()=>controller.abort(),15000);
+    try {
+      const response = await fetch(url,{credentials:"include",headers:{"Content-Type":"application/json"},...opt,signal:controller.signal});
+      const data = await response.json().catch(()=>({}));
+      if(!response.ok) throw new Error(data.error||"Request failed ("+response.status+")");
+      return data;
+    } catch(error) {
+      if(error.name==="AbortError") throw new Error("The Admin access request timed out. Please retry.");
+      throw error;
+    } finally { clearTimeout(timeout); }
   }
   function esc(value) {
     return String(value??"").replace(/[&<>"]/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[char]));
@@ -235,10 +242,14 @@ function install(app) {
   originalGet.call(app, '/api/admin/access', async (req, res, next) => {
     try {
       const actor = await requireSuperAdmin(req, res); if (!actor) return;
-      await ensureAdminAccessTables(prisma);
-      const invitations = await prisma.$queryRawUnsafe('SELECT "id","email","name","expiresAt","createdAt" FROM "AdminInvitation" WHERE "status"=\'PENDING\' AND "expiresAt">CURRENT_TIMESTAMP ORDER BY "createdAt" DESC');
-      const approvalRequests = await prisma.$queryRawUnsafe('SELECT i."id",i."email",i."name",i."acceptedAt",u."id" AS "userId" FROM "AdminInvitation" i JOIN "User" u ON u."id"=i."acceptedUserId" JOIN "AdminAccess" a ON a."userId"=u."id" WHERE i."status"=\'ACCEPTED\' AND a."role"=\'ADMIN\' AND a."isActive"=FALSE ORDER BY i."acceptedAt" DESC');
-      const admins = await prisma.$queryRawUnsafe('SELECT a."userId",a."role",a."isActive",u."name",u."email" FROM "AdminAccess" a JOIN "User" u ON u."id"=a."userId" WHERE NOT (a."role"=\'ADMIN\' AND a."isActive"=FALSE AND EXISTS (SELECT 1 FROM "AdminInvitation" i WHERE i."acceptedUserId"=a."userId" AND i."status"=\'ACCEPTED\')) ORDER BY a."createdAt" DESC');
+      // requireSuperAdmin has already verified the AdminAccess tables. Fetch the
+      // three independent lists concurrently so one slow query does not serialize
+      // the entire Admin Accounts screen.
+      const [invitations, approvalRequests, admins] = await Promise.all([
+        prisma.$queryRawUnsafe('SELECT "id","email","name","expiresAt","createdAt" FROM "AdminInvitation" WHERE "status"=\'PENDING\' AND "expiresAt">CURRENT_TIMESTAMP ORDER BY "createdAt" DESC'),
+        prisma.$queryRawUnsafe('SELECT i."id",i."email",i."name",i."acceptedAt",u."id" AS "userId" FROM "AdminInvitation" i JOIN "User" u ON u."id"=i."acceptedUserId" JOIN "AdminAccess" a ON a."userId"=u."id" WHERE i."status"=\'ACCEPTED\' AND a."role"=\'ADMIN\' AND a."isActive"=FALSE ORDER BY i."acceptedAt" DESC'),
+        prisma.$queryRawUnsafe('SELECT a."userId",a."role",a."isActive",u."name",u."email" FROM "AdminAccess" a JOIN "User" u ON u."id"=a."userId" WHERE NOT (a."role"=\'ADMIN\' AND a."isActive"=FALSE AND EXISTS (SELECT 1 FROM "AdminInvitation" i WHERE i."acceptedUserId"=a."userId" AND i."status"=\'ACCEPTED\')) ORDER BY a."createdAt" DESC')
+      ]);
       res.json({ invitations, approvalRequests, admins });
     } catch (e) { next(e); }
   });
