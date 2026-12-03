@@ -112,6 +112,7 @@ function managementPage() {
   <section class="panel"><h2>Admin accounts</h2><div id="admins" class="muted">Loading…</div></section>
   <div id="permissionEditor"></div></main></body></html>`;
   const script = `
+  (() => {
   const catalog = ${catalog};
   const templates = ${templates};
   const keys = catalog.map(item=>item.key);
@@ -227,6 +228,7 @@ function managementPage() {
     } catch(error) { status.textContent=error.message; }
   });
   load();
+  })();
   `;
   return html.replace("</body>", "<script>"+script+"</script></body>");
 }
