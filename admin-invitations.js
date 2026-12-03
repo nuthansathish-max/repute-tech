@@ -99,6 +99,8 @@ function invitePage() {
   ].join('');
 }
 function managementScript() {
+  const catalog = JSON.stringify(ADMIN_PERMISSION_CATALOG.filter(item => !item.superAdminOnly));
+  const templates = JSON.stringify(ADMIN_PERMISSION_TEMPLATES);
   const script = `
   (() => {
   const catalog = ${catalog};
