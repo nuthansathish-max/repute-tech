@@ -1,5 +1,5 @@
 import express from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from './db.js';
 import { getCookie, tokenHash, hashPassword } from './auth.js';
 import { ADMIN_PERMISSION_CATALOG, getAdminRoutePermission, getAdminAccessForUser, getAdminAccessStatusForUser, hasAdminPermission } from './admin-access.js';
 import { deflateRawSync } from 'node:zlib';
@@ -7,7 +7,6 @@ import crypto from 'node:crypto';
 import { adminPushConfigured, adminPushPublicKey, ensureAdminPushTables, queueAdminPushEvent, dispatchAdminPushQueue } from './admin-push.js';
 import { ensureAnnouncementTable, publishDueAnnouncements } from './announcement-service.js';
 
-const prisma=new PrismaClient();
 const originalGet=express.application.get;
 const originalPost=express.application.post;
 const originalPatch=express.application.patch;
