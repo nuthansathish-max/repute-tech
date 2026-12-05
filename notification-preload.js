@@ -1,11 +1,10 @@
 import './db-pool.js';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from './db.js';
 import { getCookie, tokenHash } from './auth.js';
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-const prisma = new PrismaClient();
 let ready = false;
 let setupPromise = null;
 

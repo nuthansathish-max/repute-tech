@@ -1,10 +1,9 @@
 import express from 'express';
 import crypto from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from './db.js';
 import { getCookie, tokenHash, randomToken, hashPassword, setSessionCookie } from './auth.js';
 import { ADMIN_DELEGABLE_PERMISSION_KEYS, ADMIN_PERMISSION_CATALOG, ADMIN_PERMISSION_TEMPLATES, ensureAdminAccessTables, getAdminAccessForUser, getAdminAccessStatusForUser } from './admin-access.js';
 
-const prisma = new PrismaClient();
 // Invitation routes are registered before the main app's JSON middleware because
 // this module wraps Express route registration. Parse JSON locally on every
 // invitation/permission endpoint that reads req.body.
@@ -227,16 +226,15 @@ function managementScript() {
 function managementPage() {
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin Access · reputetechs.in</title>
   <style>
-  *{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#182033;font:13px system-ui}.wrap{max-width:1000px;margin:28px auto;padding:0 15px}.panel{background:#fff;border:1px solid #ddd9ff;border-radius:14px;padding:18px;margin-bottom:14px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field{display:grid;gap:6px}input{padding:10px;border:1px solid #d9deea;border-radius:8px;font:inherit}button{padding:9px 12px;border:1px solid #d9deea;border-radius:8px;background:#fff;font-weight:700;cursor:pointer}.primary{background:#5146e5;color:#fff;border-color:#5146e5}.danger{color:#b42318;border-color:#fecaca}.success{color:#087e61;border-color:#a7e6d0}.item{padding:12px 0;border-bottom:1px solid #edf0f5;display:flex;justify-content:space-between;gap:10px;align-items:center}.muted{color:#687386}.permissions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.permissions label{display:flex;gap:7px;align-items:center}.actions{display:flex;gap:7px;flex-wrap:wrap}.back-link{display:inline-block;margin-bottom:12px;color:#5146e5;font-weight:700;text-decoration:none}@media(max-width:650px){.grid{grid-template-columns:1fr}.item{align-items:flex-start;flex-direction:column}}
+  *{box-sizing:border-box}body{margin:0;background:transparent;color:#182033;font:13px system-ui}.wrap{width:100%;max-width:none;margin:0;padding:0}.panel{background:#fff;border:1px solid #ddd9ff;border-radius:14px;padding:18px;margin-bottom:14px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field{display:grid;gap:6px}input{padding:10px;border:1px solid #d9deea;border-radius:8px;font:inherit}button{padding:9px 12px;border:1px solid #d9deea;border-radius:8px;background:#fff;font-weight:700;cursor:pointer}.primary{background:#5146e5;color:#fff;border-color:#5146e5}.danger{color:#b42318;border-color:#fecaca}.success{color:#087e61;border-color:#a7e6d0}.item{padding:12px 0;border-bottom:1px solid #edf0f5;display:flex;justify-content:space-between;gap:10px;align-items:center}.muted{color:#687386}.permissions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.permissions label{display:flex;gap:7px;align-items:center}.actions{display:flex;gap:7px;flex-wrap:wrap}@media(max-width:650px){.grid{grid-template-columns:1fr}.item{align-items:flex-start;flex-direction:column}}
   </style></head><body><main class="wrap">
-  <a class="back-link" href="/admin-panel">← Back to Super Admin dashboard</a>
-  <header class="panel"><h1>Admin Access Management</h1><div class="muted">Invite administrators, approve accepted requests and manage individual permissions.</div></header>
+    <header class="panel"><h1>Admin Access Management</h1><div class="muted">Invite administrators, approve accepted requests and manage individual permissions.</div></header>
   <section class="panel"><h2>Invite an Admin</h2><div class="grid"><label class="field">Full name<input id="name" maxlength="80" autocomplete="name" required></label><label class="field">Email<input id="email" type="email" maxlength="254" autocomplete="email" required></label></div><p><button class="primary" id="send" type="button">Compose invitation email</button></p><div id="status" class="muted" role="status" aria-live="polite"></div></section>
   <section class="panel"><h2>Pending invitations</h2><div id="invites" class="muted">Loading…</div></section>
   <section class="panel"><h2>Approval requests</h2><div class="muted">People who accepted their secure invitation appear here until a Super Admin approves or rejects access.</div><div id="approvalRequests" class="muted">Loading…</div></section>
   <section class="panel"><h2>Admin accounts</h2><div id="admins" class="muted">Loading…</div></section>
   <div id="permissionEditor"></div></main></body></html>`;
-  return html.replace("</body>", '<script src="/admin-access-ui.js" defer></script></body>');
+  return html.replace("</body>", '<script src="/admin-access-ui.js" defer onerror="document.getElementById(\'status\').textContent=\'Admin controls could not load. Refresh this section to retry.\';document.querySelectorAll(\'#invites,#approvalRequests,#admins\').forEach(el=>el.textContent=\'Admin controls failed to load. Please refresh.\')"></script></body>');
 }
 
 function install(app) {

@@ -1,11 +1,10 @@
 import express from 'express';
 import crypto from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from './db.js';
 import { getCookie, tokenHash, verifyPassword } from './auth.js';
 import { getAdminTwoFactor } from './admin-two-factor.js';
 import { getAdminAccessForUser, getAdminAccessStatusForUser } from './admin-access.js';
 
-const prisma = new PrismaClient();
 const originalGet = express.application.get;
 const originalPost = express.application.post;
 let installed = false;

@@ -6,7 +6,7 @@ import morgan from 'morgan';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from './db.js';
 import { hashPassword, verifyPassword, randomToken, tokenHash, setSessionCookie, clearSessionCookie, getCookie, encrypt } from './auth.js';
 import { googleAuthUrl, exchangeCode, googleUser, googleAccounts, googleLocations, oauthState } from './google.js';
 import { syncLocationReviews, mockSyncLocationReviews, analyzeAndDraft, publishGoogleReply } from './reviewPipeline.js';
@@ -22,7 +22,6 @@ import { getAdminAccessForUser, getAdminAccessStatusForUser, hasAdminPermission 
 import { publishDueAnnouncements, startAnnouncementScheduler } from './announcement-service.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const prisma = new PrismaClient();
 const app = express();
 import customerJourneyRouter from './customerJourney.js';
 app.use(helmet({contentSecurityPolicy:false}));

@@ -6,7 +6,7 @@ const source = await readFile(new URL('../admin-invitations.js', import.meta.url
 
 test('embedded Admin access management script is valid JavaScript', () => {
   const startMarker = '  const script = `';
-  const endMarker = '\n  `;\n  return html.replace';
+  const endMarker = '\n  `;\n\n  return script;';
   const start = source.indexOf(startMarker);
   const end = source.indexOf(endMarker, start);
   assert.notEqual(start, -1, 'management script template exists');

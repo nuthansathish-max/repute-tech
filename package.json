@@ -13,13 +13,14 @@
     "verify": "node verify.mjs",
     "test:notifications": "node --test tests/admin-notifications.test.js",
     "test:2fa": "node --test tests/admin-two-factor.test.js",
-    "test:admin-access": "node --test tests/admin-access.test.js",
+    "test:admin-access": "node --test tests/admin-access.test.js tests/admin-prisma-singleton.test.js",
     "test:admin-invitation-email": "node --test tests/admin-invitation-email.test.js",
     "admin:bootstrap-super-admins": "node scripts/bootstrap-admin-access.js",
     "test:trial-reminders": "node --test tests/trial-reminders.test.js",
     "test:trial-checkout": "node --test tests/trial-checkout.test.js",
     "test:business-setup": "node --test tests/business-setup.test.js",
-    "test:admin-invitation-body": "node --test tests/admin-invitation-body-parser.test.js"
+    "test:admin-invitation-body": "node --test tests/admin-invitation-body-parser.test.js",
+    "test:admin-prisma-singleton": "node --test tests/admin-prisma-singleton.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
