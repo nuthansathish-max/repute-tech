@@ -16,14 +16,14 @@ const sharedClientFiles = [
 test('main and Admin modules use the single shared Prisma client', async () => {
   for (const path of sharedClientFiles) {
     const source = await readFile(new URL('../' + path, import.meta.url), 'utf8');
-    assert.match(source, /import \\{ prisma \\} from ['"]\\.\\/db\\.js['"]/, path);
-    assert.doesNotMatch(source, /new PrismaClient\\s*\\(/, path);
+    assert.ok(source.includes("import { prisma } from './db.js';"), path);
+    assert.ok(!source.includes('new PrismaClient('), path);
   }
 });
 
 test('embedded Admin Accounts layout fills its dashboard frame and has no return link', async () => {
   const source = await readFile(new URL('../admin-invitations.js', import.meta.url), 'utf8');
-  assert.match(source, /\\.wrap\\{width:100%;max-width:none;margin:0;padding:0\\}/);
-  assert.doesNotMatch(source, /Back to Super Admin dashboard/i);
-  assert.match(source, /Admin controls could not load/);
+  assert.ok(source.includes('.wrap{width:100%;max-width:none;margin:0;padding:0}'));
+  assert.ok(!source.includes('Back to Super Admin dashboard'));
+  assert.ok(source.includes('Admin controls could not load'));
 });
