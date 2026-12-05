@@ -19,7 +19,8 @@
     "test:trial-reminders": "node --test tests/trial-reminders.test.js",
     "test:trial-checkout": "node --test tests/trial-checkout.test.js",
     "test:business-setup": "node --test tests/business-setup.test.js",
-    "test:admin-invitation-body": "node --test tests/admin-invitation-body-parser.test.js"
+    "test:admin-invitation-body": "node --test tests/admin-invitation-body-parser.test.js",
+    "test:admin-prisma-singleton": "node --test tests/admin-prisma-singleton.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
