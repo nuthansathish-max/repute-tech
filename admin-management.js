@@ -30,9 +30,16 @@ function ensureCustomPlanRequestColumns(){
 }
 setTimeout(()=>{ ensureCustomPlanRequestColumns().catch(()=>{}); },1000);
 
+let webhookTablesPromise = null;
 async function ensureWebhookTables(){
- await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminWebhookEndpoint"("id" TEXT PRIMARY KEY,"url" TEXT NOT NULL,"secret" TEXT NOT NULL,"enabled" BOOLEAN NOT NULL DEFAULT true,"lastEventAt" TIMESTAMP(3),"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
- await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminWebhookDelivery"("id" TEXT PRIMARY KEY,"endpointId" TEXT NOT NULL,"auditId" TEXT NOT NULL,"eventType" TEXT NOT NULL,"payload" JSONB NOT NULL,"status" TEXT NOT NULL DEFAULT 'PENDING',"attempts" INTEGER NOT NULL DEFAULT 0,"responseCode" INTEGER,"error" TEXT,"nextAttemptAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"deliveredAt" TIMESTAMP(3),"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE("endpointId","auditId"))`);
+ if(!webhookTablesPromise){
+  webhookTablesPromise=(async()=>{
+   await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminWebhookEndpoint"("id" TEXT PRIMARY KEY,"url" TEXT NOT NULL,"secret" TEXT NOT NULL,"enabled" BOOLEAN NOT NULL DEFAULT true,"lastEventAt" TIMESTAMP(3),"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+   await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminWebhookDelivery"("id" TEXT PRIMARY KEY,"endpointId" TEXT NOT NULL,"auditId" TEXT NOT NULL,"eventType" TEXT NOT NULL,"payload" JSONB NOT NULL,"status" TEXT NOT NULL DEFAULT 'PENDING',"attempts" INTEGER NOT NULL DEFAULT 0,"responseCode" INTEGER,"error" TEXT,"nextAttemptAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"deliveredAt" TIMESTAMP(3),"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE("endpointId","auditId"))`);
+   return true;
+  })().catch(error=>{webhookTablesPromise=null;throw error;});
+ }
+ return webhookTablesPromise;
 }
 function webhookId(){return crypto.randomUUID()}
 function webhookSignature(secret,body){return 'sha256='+crypto.createHmac('sha256',secret).update(body).digest('hex')}
