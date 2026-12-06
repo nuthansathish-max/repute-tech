@@ -106,6 +106,7 @@ function managementScript() {
   const templates = JSON.stringify(ADMIN_PERMISSION_TEMPLATES);
   const script = `
   (() => {
+  window.__adminAccessLoaded = true;
   const catalog = ${catalog};
   const templates = ${templates};
   const keys = catalog.map(item=>item.key);
