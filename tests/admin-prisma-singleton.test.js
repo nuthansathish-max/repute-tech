@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const sharedClientFiles = [
+  'bootstrap.js',
   'server (1).js',
   'admin-auth.js',
   'admin-invitations.js',
