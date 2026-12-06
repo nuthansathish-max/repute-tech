@@ -9,8 +9,13 @@ const originalGet = express.application.get;
 const originalPost = express.application.post;
 let installed = false;
 
-export async function ensureAdminTwoFactorTables() {
-  await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminTwoFactor" (
+const adminTwoFactorTablePromises = new WeakMap();
+
+export async function ensureAdminTwoFactorTables(client = prisma) {
+  let pending = adminTwoFactorTablePromises.get(client);
+  if (!pending) {
+    pending = (async () => {
+  await client.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminTwoFactor" (
     "userId" TEXT PRIMARY KEY,
     "secretEnc" TEXT NOT NULL,
     "enabled" BOOLEAN NOT NULL DEFAULT FALSE,
@@ -26,21 +31,29 @@ export async function ensureAdminTwoFactorTables() {
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`);
-  await prisma.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastUsedStep" BIGINT');
-  await prisma.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "setupSecretFingerprint" TEXT');
-  await prisma.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastAttemptAt" TIMESTAMP(3)');
-  await prisma.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastAttemptCodeLength" INTEGER');
-  await prisma.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastAttemptDigitsOnly" BOOLEAN');
-  await prisma.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastAttemptSecretFingerprintMatches" BOOLEAN');
-  await prisma.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastAttemptTotpMatched" BOOLEAN');
-  await prisma.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastAttemptMatchedStepOffset" INTEGER');
-  await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminTwoFactorChallenge" (
+  await client.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastUsedStep" BIGINT');
+  await client.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "setupSecretFingerprint" TEXT');
+  await client.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastAttemptAt" TIMESTAMP(3)');
+  await client.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastAttemptCodeLength" INTEGER');
+  await client.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastAttemptDigitsOnly" BOOLEAN');
+  await client.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastAttemptSecretFingerprintMatches" BOOLEAN');
+  await client.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastAttemptTotpMatched" BOOLEAN');
+  await client.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastAttemptMatchedStepOffset" INTEGER');
+  await client.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminTwoFactorChallenge" (
     "tokenHash" TEXT PRIMARY KEY,
     "userId" TEXT NOT NULL,
     "attempts" INTEGER NOT NULL DEFAULT 0,
     "expiresAt" TIMESTAMP(3) NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`);
+      return true;
+    })().catch(error => {
+      adminTwoFactorTablePromises.delete(client);
+      throw error;
+    });
+    adminTwoFactorTablePromises.set(client, pending);
+  }
+  return pending;
 }
 
 export async function getAdminTwoFactor(userId) {
