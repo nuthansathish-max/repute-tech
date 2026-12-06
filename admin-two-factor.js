@@ -93,6 +93,20 @@ function totp(secret, timestamp = Date.now()) {
   const binary = digest.readUInt32BE(offset) & 0x7fffffff;
   return String(binary % 1000000).padStart(6, '0');
 }
+function buildAdminTotpUri(secret, email) {
+  // Keep the issuer label simple and identical to the issuer query parameter.
+  // This follows the common Google Authenticator otpauth URI convention.
+  const issuer = 'Repute Tech';
+  const label = encodeURIComponent(issuer + ':' + String(email || '').trim());
+  const params = new URLSearchParams({
+    secret: String(secret),
+    issuer,
+    algorithm: 'SHA1',
+    digits: '6',
+    period: '30'
+  });
+  return 'otpauth://totp/' + label + '?' + params.toString();
+}
 function matchingAdminTotpStep(secret, code) {
   const candidate = String(code || '').replace(/\s/g, '');
   if (!/^\d{6}$/.test(candidate)) return null;
@@ -153,7 +167,8 @@ async function load(){try{const d=await api('/api/admin/two-factor');me=d.curren
 function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 el('refresh').onclick=load;
 el('runDiagnostics').onclick=async()=>{const b=el('runDiagnostics'),out=el('diagnosticsOutput');b.disabled=true;out.style.display='block';out.textContent='Checking your signed-in admin session and authenticator setup…';try{const d=await api('/api/admin/two-factor/diagnostics');out.textContent=JSON.stringify(d,null,2);}catch(e){out.textContent='Diagnostic request failed: '+e.message;}finally{b.disabled=false}};
-el('startSetup').onclick=async()=>{try{const d=await api('/api/admin/two-factor/setup',{});el('qr').src=d.qrDataUrl;el('secret').textContent=d.secret;el('setup').classList.add('show');el('setupMessage').textContent='Scan the code, then confirm with your authenticator app.'}catch(e){el('message').textContent=e.message;el('message').className='error'}};
+el('startSetup').onclick=async()=>{try{const d=await api('/api/admin/two-factor/setup',{});el('qr').src=d.qrDataUrl;el('secret').textContent=d.secret;el('setup').classList.add('show');el('setupMessage').textContent='In Google Authenticator, choose Add a code → Enter a setup key. Enter the key exactly, select Time based, then tap Add.'}catch(e){el('message').textContent=e.message;el('message').className='error'}};
+el('copySecret').onclick=async()=>{try{await navigator.clipboard.writeText(el('secret').textContent);el('setupMessage').textContent='Setup key copied. Paste it into Google Authenticator and choose Time based.'}catch{el('setupMessage').textContent='Copy unavailable. Enter the key exactly as shown, with no spaces.'}};
 const confirmCodeInput=el('confirmCode');
 let latestConfirmCode='';
 const captureConfirmCode=()=>{const current=String(confirmCodeInput.value||'').replace(/\\D/g,'').slice(0,6);if(current)latestConfirmCode=current;};
@@ -172,7 +187,7 @@ const dashboardPage = () => `<!doctype html><html><head><meta charset="utf-8"><m
 <section class="grid"><div class="card"><div class="muted">Platform administrators</div><div class="metric" id="total">—</div></div><div class="card"><div class="muted">2FA enabled</div><div class="metric" id="enabled">—</div></div><div class="card"><div class="muted">Awaiting setup</div><div class="metric" id="pending">—</div></div></section>
 <section class="card"><h2 style="margin:0 0 8px;font-size:17px">Administrator enrollment</h2><p class="muted">Each administrator enrols their own authenticator app. Once enabled, the next login requires a valid authenticator code or an unused recovery code. Existing sessions are revoked when enrollment is enabled.</p><div class="tablewrap"><table><thead><tr><th>Administrator</th><th>Role</th><th>2FA status</th><th>Enrollment</th></tr></thead><tbody id="admins"><tr><td colspan="4">Loading…</td></tr></tbody></table></div></section>
 <section class="card"><h2 style="margin:0 0 8px;font-size:17px">My account security</h2><div id="myStatus" class="muted">Loading account status…</div><div class="actions" style="margin-top:14px"><button class="btn" id="startSetup">Set up authenticator</button><button class="btn danger" id="disable" style="display:none">Disable my 2FA</button></div>
-<div class="setup" id="setup"><p class="muted">1. Scan this QR code with Google Authenticator, Microsoft Authenticator, 1Password, or another TOTP app. If scanning is unavailable, enter the secret manually.</p><img class="qr" id="qr" alt="Authenticator setup QR code"><p><strong>Manual setup key</strong><br><code id="secret" style="overflow-wrap:anywhere"></code></p><p class="muted">2. Enter the current 6-digit code from the app to confirm enrollment.</p><input id="confirmCode" type="text" name="authenticatorCode" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="6" placeholder="Enter all 6 digits" aria-label="Six-digit authenticator code"> <button class="btn" id="confirm" type="button">Confirm and enable 2FA</button><div id="setupMessage" class="notice"></div></div>
+<div class="setup" id="setup"><p class="muted">1. Scan this QR code with Google Authenticator, Microsoft Authenticator, 1Password, or another TOTP app. If scanning is unavailable, enter the secret manually.</p><img class="qr" id="qr" alt="Authenticator setup QR code"><p><strong>Manual setup key</strong><br><code id="secret" style="overflow-wrap:anywhere"></code></p><button class="btn secondary" id="copySecret" type="button">Copy setup key</button><p class="muted">2. Enter the current 6-digit code from the app to confirm enrollment.</p><input id="confirmCode" type="text" name="authenticatorCode" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="6" placeholder="Enter all 6 digits" aria-label="Six-digit authenticator code"> <button class="btn" id="confirm" type="button">Confirm and enable 2FA</button><div id="setupMessage" class="notice"></div></div>
 <div id="recovery" style="display:none;margin-top:18px"><h3 style="font-size:15px">Save your recovery codes</h3><p class="muted">These codes are shown only once. Store them somewhere safe. Each code can be used once if you lose access to your authenticator.</p><div id="codes" class="codes"></div><button class="btn secondary" id="copyCodes" style="margin-top:12px">Copy recovery codes</button><p class="notice">After saving these codes, sign in again. Your existing admin sessions have been revoked to activate 2FA protection.</p></div>
 <div id="disableBox" style="display:none;margin-top:14px"><p class="muted">Confirm your password and enter an authenticator or unused recovery code to disable 2FA.</p><input id="disablePassword" type="password" autocomplete="current-password" placeholder="Current password"><br><br><input id="disableCode" placeholder="Authenticator or recovery code"><br><br><button class="btn danger" id="confirmDisable">Confirm disable</button><div id="disableMessage" class="notice"></div></div>
 </section><section class="card"><h2 style="margin:0 0 8px;font-size:17px">Authenticator diagnostics</h2><p class="muted">Read-only checks only. This does not reveal your authenticator secret or change your security settings.</p><pre id="diagnosticsOutput" style="display:none;white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f4ff;border:1px solid #d8d0ff;border-radius:9px;padding:12px;font-size:12px"></pre></section><div id="message" class="muted" style="margin-top:12px"></div></main><script src="/admin-two-factor-ui.js" defer></script><noscript><p class="error">JavaScript must be enabled to load administrator security status.</p></noscript></body></html>`;
@@ -327,8 +342,7 @@ function install(app) {
          ON CONFLICT ("userId") DO UPDATE SET "secretEnc"=$2,"enabled"=FALSE,"recoveryHashes"='[]'::jsonb,"lastUsedStep"=NULL,"setupSecretFingerprint"=$3,"lastAttemptAt"=NULL,"lastAttemptCodeLength"=NULL,"lastAttemptDigitsOnly"=NULL,"lastAttemptSecretFingerprintMatches"=NULL,"lastAttemptTotpMatched"=NULL,"lastAttemptMatchedStepOffset"=NULL,"updatedAt"=CURRENT_TIMESTAMP`,
         user.id, encrypt(secret), secretFingerprint
       );
-      const label = encodeURIComponent('reputetechs.in:' + user.email);
-      const uri = 'otpauth://totp/' + label + '?secret=' + secret + '&issuer=' + encodeURIComponent('reputetechs.in') + '&algorithm=SHA1&digits=6&period=30';
+      const uri = buildAdminTotpUri(secret, user.email);
       const qrDataUrl = await QRCode.toDataURL(uri, { width: 240, margin: 2 });
       res.set('Cache-Control', 'no-store');
       res.json({ ok: true, secret, qrDataUrl });
@@ -402,4 +416,4 @@ express.application.get = function(path, ...handlers) { install(this); return or
 express.application.post = function(path, ...handlers) { install(this); return originalPost.call(this, path, ...handlers); };
 
 // Export deterministic primitives for RFC 6238 regression tests.
-export { base32Encode, base32Decode, totp };
+export { base32Encode, base32Decode, totp, buildAdminTotpUri };
