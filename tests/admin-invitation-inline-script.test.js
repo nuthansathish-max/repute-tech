@@ -47,8 +47,10 @@ test('approval copy reflects the temporary 2FA pause', () => {
 });
 
 
-test('Admin access management script is embedded in the page and does not depend on a second authenticated asset request', () => {
-  assert.ok(source.includes('<script>${managementScript()}</script>'));
-  assert.ok(!source.includes('src="/admin-access-ui.js" defer'));
+test('Admin access UI asset avoids a second database-backed auth lookup while data APIs remain protected', () => {
+  assert.ok(source.includes('src="/admin-access-ui.js" defer'));
+  assert.ok(source.includes("res.type('application/javascript').send(managementScript())"));
+  assert.ok(source.includes("originalGet.call(app, '/api/admin/access'"));
+  assert.ok(source.includes('const actor = await requireSuperAdmin(req, res); if (!actor) return;'));
   assert.ok(source.includes('window.__adminAccessLoaded = true;'));
 });
