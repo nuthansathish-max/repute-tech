@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { base32Encode, base32Decode, totp, buildAdminTotpUri } from '../admin-two-factor.js';
+import { base32Encode, base32Decode, totp, buildAdminTotpUri, ensureAdminTwoFactorTables } from '../admin-two-factor.js';
 
 // RFC 6238 Appendix B, SHA-1 test secret, represented as Base32.
 // The implementation intentionally returns six digits, so compare the
@@ -37,4 +37,27 @@ test('Google Authenticator enrollment URI uses matching issuer and TOTP paramete
   assert.equal(uri.searchParams.get('algorithm'), 'SHA1');
   assert.equal(uri.searchParams.get('digits'), '6');
   assert.equal(uri.searchParams.get('period'), '30');
+});
+
+
+test('2FA schema initialization is shared across concurrent requests and cached per Prisma client', async () => {
+  const statements = [];
+  const client = { $executeRawUnsafe: async (sql) => { statements.push(sql); return 0; } };
+  await Promise.all([
+    ensureAdminTwoFactorTables(client),
+    ensureAdminTwoFactorTables(client),
+    ensureAdminTwoFactorTables(client)
+  ]);
+  const firstCount = statements.length;
+  assert.equal(firstCount, 10, 'one CREATE, eight additive column checks, and one challenge CREATE');
+  await ensureAdminTwoFactorTables(client);
+  assert.equal(statements.length, firstCount, 'subsequent calls must not rerun DDL');
+});
+
+test('2FA schema initialization can retry after a transient setup failure', async () => {
+  let attempts = 0;
+  const client = { $executeRawUnsafe: async () => { attempts += 1; if (attempts === 1) throw new Error('temporary database error'); return 0; } };
+  await assert.rejects(ensureAdminTwoFactorTables(client), /temporary database error/);
+  await ensureAdminTwoFactorTables(client);
+  assert.equal(attempts, 11, 'failed first statement is retried, then the remaining nine complete');
 });
