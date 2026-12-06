@@ -9,6 +9,9 @@ const originalGet = express.application.get;
 const originalPost = express.application.post;
 let installed = false;
 
+// Temporary production switch: preserve implementation and records while enrollment is paused.
+export const ADMIN_TWO_FACTOR_ENABLED = false;
+
 const adminTwoFactorTablePromises = new WeakMap();
 
 export async function ensureAdminTwoFactorTables(client = prisma) {
@@ -213,12 +216,9 @@ function install(app) {
   // These routes are installed before the app-wide JSON parser in server (1).js.
   // Parse JSON on each 2FA POST route here so req.body is available to handlers.
   const parseJsonBody = express.json({ limit: '1mb' });
-  originalGet.call(app, '/admin-2fa-login', (_req, res) => res.type('html').send(loginPage()));
+  originalGet.call(app, '/admin-2fa-login', (_req, res) => res.redirect('/admin-login'));
   originalGet.call(app, '/admin-two-factor-ui.js', (_req, res) => res.type('application/javascript').set('Cache-Control', 'no-store').send(dashboardScript()));
-  originalGet.call(app, '/admin-two-factor', async (req, res, next) => {
-    try { if (!await adminSession(req)) return res.redirect('/admin-login'); res.set('Cache-Control', 'no-store'); res.type('html').send(dashboardPage()); }
-    catch (e) { next(e); }
-  });
+  originalGet.call(app, '/admin-two-factor', (_req, res) => res.redirect('/admin-panel'));
   originalPost.call(app, '/api/auth/2fa/verify-login', parseJsonBody, async (req, res, next) => {
     try {
       await ensureAdminTwoFactorTables();
