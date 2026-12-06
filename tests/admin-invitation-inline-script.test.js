@@ -45,3 +45,10 @@ test('approval copy reflects the temporary 2FA pause', () => {
   assert.ok(source.includes('They will start with no delegated dashboard or payment permissions.'));
   assert.ok(!source.includes('complete two-factor authentication before entering the Admin dashboard'));
 });
+
+
+test('Admin access management script is embedded in the page and does not depend on a second authenticated asset request', () => {
+  assert.ok(source.includes('<script>${managementScript()}</script>'));
+  assert.ok(!source.includes('src="/admin-access-ui.js" defer'));
+  assert.ok(source.includes('window.__adminAccessLoaded = true;'));
+});
