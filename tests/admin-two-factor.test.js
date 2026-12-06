@@ -31,7 +31,9 @@ test('Google Authenticator enrollment URI uses matching issuer and TOTP paramete
   const uri = new URL(buildAdminTotpUri(secret, 'admin@example.com'));
   assert.equal(uri.protocol, 'otpauth:');
   assert.equal(uri.hostname, 'totp');
+  assert.equal(uri.pathname, '/Repute%20Tech:admin%40example.com');
   assert.equal(decodeURIComponent(uri.pathname.slice(1)), 'Repute Tech:admin@example.com');
+  assert.ok(uri.pathname.includes(':'), 'issuer/account separator must remain a literal colon');
   assert.equal(uri.searchParams.get('secret'), secret);
   assert.equal(uri.searchParams.get('issuer'), 'Repute Tech');
   assert.equal(uri.searchParams.get('algorithm'), 'SHA1');
