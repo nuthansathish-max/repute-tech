@@ -2,7 +2,7 @@ import express from 'express';
 import crypto from 'node:crypto';
 import { prisma } from './db.js';
 import { getCookie, tokenHash, randomToken, hashPassword, setSessionCookie } from './auth.js';
-import { ADMIN_DELEGABLE_PERMISSION_KEYS, ADMIN_PERMISSION_CATALOG, ADMIN_PERMISSION_TEMPLATES, ensureAdminAccessTables, getAdminAccessForUser, getAdminAccessStatusForUser } from './admin-access.js';
+import { ADMIN_DELEGABLE_PERMISSION_KEYS, ADMIN_PERMISSION_CATALOG, ADMIN_PERMISSION_TEMPLATES, ensureAdminAccessTables } from './admin-access.js';
 
 // Invitation routes are registered before the main app's JSON middleware because
 // this module wraps Express route registration. Parse JSON locally on every
@@ -24,9 +24,13 @@ async function getSessionUser(req, cookieName) {
 async function requireSuperAdmin(req, res) {
   const user = await getSessionUser(req, 'rp_admin_session');
   if (!user) { res.status(401).json({ error: 'Admin sign-in required.' }); return null; }
-  const accessStatus = await getAdminAccessStatusForUser(prisma, user.id);
-  if (accessStatus && !accessStatus.isActive) { res.status(403).json({ error: 'Admin access has been deactivated.' }); return null; }
-  const access = await getAdminAccessForUser(prisma, user.id);
+  await ensureAdminAccessTables(prisma);
+  const accessRows = await prisma.$queryRawUnsafe(
+    'SELECT "role","isActive" FROM "AdminAccess" WHERE "userId"=$1 LIMIT 1',
+    user.id
+  );
+  const access = accessRows?.[0];
+  if (access && !access.isActive) { res.status(403).json({ error: 'Admin access has been deactivated.' }); return null; }
   if (!access || access.role !== 'SUPER_ADMIN') {
     res.status(403).json({ error: 'Super Admin permission required.' }); return null;
   }
@@ -102,6 +106,7 @@ function managementScript() {
   const templates = JSON.stringify(ADMIN_PERMISSION_TEMPLATES);
   const script = `
   (() => {
+  window.__adminAccessLoaded = true;
   const catalog = ${catalog};
   const templates = ${templates};
   const keys = catalog.map(item=>item.key);
@@ -184,7 +189,7 @@ function managementScript() {
         const result=await api("/api/admin/invitations/"+button.dataset.resend+"/resend",{method:"POST"});
         openInvitationEmail(result.invitation); await load();
       } else if(button.dataset.approve){
-        if(!confirm("Approve Admin access for this person? They will still need to complete two-factor authentication before entering the Admin dashboard."))return;
+        if(!confirm("Approve Admin access for this person? They will start with no delegated dashboard or payment permissions."))return;
         await api("/api/admin/invitations/"+button.dataset.approve+"/approve",{method:"POST"});
         status.textContent="Admin access approved. Payment permissions remain off until you grant them."; await load();
       } else if(button.dataset.reject){
@@ -234,7 +239,22 @@ function managementPage() {
   <section class="panel"><h2>Approval requests</h2><div class="muted">People who accepted their secure invitation appear here until a Super Admin approves or rejects access.</div><div id="approvalRequests" class="muted">Loading…</div></section>
   <section class="panel"><h2>Admin accounts</h2><div id="admins" class="muted">Loading…</div></section>
   <div id="permissionEditor"></div></main></body></html>`;
-  return html.replace("</body>", '<script src="/admin-access-ui.js" defer onerror="document.getElementById(\'status\').textContent=\'Admin controls could not load. Refresh this section to retry.\';document.querySelectorAll(\'#invites,#approvalRequests,#admins\').forEach(el=>el.textContent=\'Admin controls failed to load. Please refresh.\')"></script></body>');
+  return html.replace("</body>", `<script>
+    window.__adminAccessLoaded=false;
+    setTimeout(function(){
+      if(window.__adminAccessLoaded)return;
+      var status=document.getElementById("status");
+      status.textContent="Admin controls are taking too long to load. Refresh this section to retry.";
+      document.querySelectorAll("#invites,#approvalRequests,#admins").forEach(function(el){el.textContent="Admin data did not load."});
+      var retry=document.createElement("button");retry.type="button";retry.textContent="Retry";retry.onclick=function(){location.reload()};status.appendChild(retry);
+    },20000);
+    window.addEventListener("error",function(event){
+      if(event.target&&event.target.id==="adminAccessUiScript"){
+        document.getElementById("status").textContent="Admin controls could not load. Refresh this section to retry.";
+        document.querySelectorAll("#invites,#approvalRequests,#admins").forEach(function(el){el.textContent="Admin controls failed to load."});
+      }
+    },true);
+  </script><script id="adminAccessUiScript" src="/admin-access-ui.js" defer></script></body>`);
 }
 
 function install(app) {
@@ -258,12 +278,21 @@ function install(app) {
       // requireSuperAdmin has already verified the AdminAccess tables. Fetch the
       // three independent lists concurrently so one slow query does not serialize
       // the entire Admin Accounts screen.
-      const [invitations, approvalRequests, admins] = await Promise.all([
-        prisma.$queryRawUnsafe('SELECT "id","email","name","expiresAt","createdAt" FROM "AdminInvitation" WHERE "status"=\'PENDING\' AND "expiresAt">CURRENT_TIMESTAMP ORDER BY "createdAt" DESC'),
-        prisma.$queryRawUnsafe('SELECT i."id",i."email",i."name",i."acceptedAt",u."id" AS "userId" FROM "AdminInvitation" i JOIN "User" u ON u."id"=i."acceptedUserId" JOIN "AdminAccess" a ON a."userId"=u."id" WHERE i."status"=\'ACCEPTED\' AND a."role"=\'ADMIN\' AND a."isActive"=FALSE ORDER BY i."acceptedAt" DESC'),
-        prisma.$queryRawUnsafe('SELECT a."userId",a."role",a."isActive",u."name",u."email" FROM "AdminAccess" a JOIN "User" u ON u."id"=a."userId" WHERE NOT (a."role"=\'ADMIN\' AND a."isActive"=FALSE AND EXISTS (SELECT 1 FROM "AdminInvitation" i WHERE i."acceptedUserId"=a."userId" AND i."status"=\'ACCEPTED\')) ORDER BY a."createdAt" DESC')
-      ]);
-      res.json({ invitations, approvalRequests, admins });
+      const rows = await prisma.$queryRawUnsafe(`
+        SELECT
+          COALESCE((SELECT json_agg(json_build_object('id',i."id",'email',i."email",'name',i."name",'expiresAt',i."expiresAt",'createdAt',i."createdAt") ORDER BY i."createdAt" DESC)
+            FROM "AdminInvitation" i WHERE i."status"='PENDING' AND i."expiresAt">CURRENT_TIMESTAMP), '[]'::json) AS "invitations",
+          COALESCE((SELECT json_agg(json_build_object('id',i."id",'email',i."email",'name',i."name",'acceptedAt',i."acceptedAt",'userId',u."id") ORDER BY i."acceptedAt" DESC)
+            FROM "AdminInvitation" i JOIN "User" u ON u."id"=i."acceptedUserId" JOIN "AdminAccess" a ON a."userId"=u."id"
+            WHERE i."status"='ACCEPTED' AND a."role"='ADMIN' AND a."isActive"=FALSE), '[]'::json) AS "approvalRequests",
+          COALESCE((SELECT json_agg(json_build_object('userId',a."userId",'role',a."role",'isActive',a."isActive",'name',u."name",'email',u."email") ORDER BY a."createdAt" DESC)
+            FROM "AdminAccess" a JOIN "User" u ON u."id"=a."userId"
+            WHERE NOT (a."role"='ADMIN' AND a."isActive"=FALSE AND EXISTS (
+              SELECT 1 FROM "AdminInvitation" i WHERE i."acceptedUserId"=a."userId" AND i."status"='ACCEPTED'
+            ))), '[]'::json) AS "admins"
+      `);
+      const data = rows?.[0] || {};
+      res.json({ invitations: data.invitations || [], approvalRequests: data.approvalRequests || [], admins: data.admins || [] });
     } catch (e) { next(e); }
   });
   originalPost.call(app, '/api/admin/invitations', parseAdminInvitationJson, async (req, res, next) => {
