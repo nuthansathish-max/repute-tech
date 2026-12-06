@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import fs from 'node:fs/promises';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from './db.js';
 import { hashPassword, randomToken, tokenHash, setSessionCookie, getCookie, encrypt } from './auth.js';
 import { googleAuthUrl, exchangeCode, googleUser, oauthState } from './google.js';
 import { createTenantGuard } from './tenantAuth.js';
@@ -12,7 +12,7 @@ import { businessPermissionMiddleware } from './business-permissions.js';
 import { getAdminAccessForUser, getAdminAccessStatusForUser, hasAdminPermission } from './admin-access.js';
 import { isPlanFeatureEnabled } from './feature-entitlements.js';
 
-const prisma = new PrismaClient();
+
 const originalGet = express.application.get;
 const originalPost = express.application.post;
 const originalPut = express.application.put;
