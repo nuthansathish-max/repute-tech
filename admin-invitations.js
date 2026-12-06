@@ -239,7 +239,22 @@ function managementPage() {
   <section class="panel"><h2>Approval requests</h2><div class="muted">People who accepted their secure invitation appear here until a Super Admin approves or rejects access.</div><div id="approvalRequests" class="muted">Loading…</div></section>
   <section class="panel"><h2>Admin accounts</h2><div id="admins" class="muted">Loading…</div></section>
   <div id="permissionEditor"></div></main></body></html>`;
-  return html.replace("</body>", '<script>window.__adminAccessLoaded=false;setTimeout(function(){if(window.__adminAccessLoaded)return;var status=document.getElementById("status");status.textContent="Admin controls are taking too long to load. Refresh this section to retry.";document.querySelectorAll("#invites,#approvalRequests,#admins").forEach(function(el){el.textContent="Admin data did not load."});var retry=document.createElement("button");retry.type="button";retry.textContent="Retry";retry.onclick=function(){location.reload()};status.appendChild(retry)},20000)</script><script src="/admin-access-ui.js" defer onerror="document.getElementById(\\'status\\').textContent=\\'Admin controls could not load. Refresh this section to retry.\\';document.querySelectorAll(\\'#invites,#approvalRequests,#admins\\').forEach(el=>el.textContent=\\'Admin controls failed to load. Please refresh.\\')"></script></body>');document.querySelectorAll(\'#invites,#approvalRequests,#admins\').forEach(el=>el.textContent=\'Admin controls failed to load. Please refresh.\')"></script></body>');
+  return html.replace("</body>", `<script>
+    window.__adminAccessLoaded=false;
+    setTimeout(function(){
+      if(window.__adminAccessLoaded)return;
+      var status=document.getElementById("status");
+      status.textContent="Admin controls are taking too long to load. Refresh this section to retry.";
+      document.querySelectorAll("#invites,#approvalRequests,#admins").forEach(function(el){el.textContent="Admin data did not load."});
+      var retry=document.createElement("button");retry.type="button";retry.textContent="Retry";retry.onclick=function(){location.reload()};status.appendChild(retry);
+    },20000);
+    window.addEventListener("error",function(event){
+      if(event.target&&event.target.id==="adminAccessUiScript"){
+        document.getElementById("status").textContent="Admin controls could not load. Refresh this section to retry.";
+        document.querySelectorAll("#invites,#approvalRequests,#admins").forEach(function(el){el.textContent="Admin controls failed to load."});
+      }
+    },true);
+  </script><script id="adminAccessUiScript" src="/admin-access-ui.js" defer></script></body>`);
 }
 
 function install(app) {
