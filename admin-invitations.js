@@ -248,19 +248,19 @@ function managementPage() {
       document.querySelectorAll("#invites,#approvalRequests,#admins").forEach(function(el){el.textContent="Admin data did not load."});
       var retry=document.createElement("button");retry.type="button";retry.textContent="Retry";retry.onclick=function(){location.reload()};status.appendChild(retry);
     },20000);
-  </script><script>${managementScript()}</script></body>`);
+  </script><script id="adminAccessUiScript" src="/admin-access-ui.js" defer></script></body>`);
 }
 
 function install(app) {
   if (installed) return;
   installed = true;
   originalGet.call(app, '/admin-invite', (req, res) => { res.set('Cache-Control', 'no-store'); res.set('Referrer-Policy', 'no-referrer'); res.type('html').send(invitePage()); });
-  originalGet.call(app, '/admin-access-ui.js', async (req, res, next) => {
-    try {
-      const actor = await requireSuperAdmin(req, res); if (!actor) return;
-      res.set('Cache-Control', 'no-store');
-      res.type('application/javascript').send(managementScript());
-    } catch (e) { next(e); }
+  // This asset contains UI code only. All data and mutation endpoints below
+  // independently enforce Super Admin authorization, so the script download
+  // must not perform a second database-backed session check.
+  originalGet.call(app, '/admin-access-ui.js', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.type('application/javascript').send(managementScript());
   });
   originalGet.call(app, '/admin-access', async (req, res, next) => {
     try { const actor = await requireSuperAdmin(req, res); if (!actor) return; res.set('Cache-Control', 'no-store'); res.type('html').send(managementPage()); }
