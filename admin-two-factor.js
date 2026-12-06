@@ -46,7 +46,6 @@ export async function ensureAdminTwoFactorTables(client = prisma) {
     "expiresAt" TIMESTAMP(3) NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`);
-}
       return true;
     })().catch(error => {
       adminTwoFactorTablePromises.delete(client);
