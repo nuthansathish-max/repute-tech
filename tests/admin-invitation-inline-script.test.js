@@ -31,3 +31,17 @@ test('acceptance waits for explicit Super Admin approval and new Admins start in
   assert.ok(source.includes('ADMIN_INVITATION_APPROVED'));
   assert.ok(source.includes('ADMIN_INVITATION_REJECTED'));
 });
+
+
+test('Admin access loading uses a single aggregated data query and bounded script-load fallback', () => {
+  assert.ok(source.includes('window.__adminAccessLoaded = true;'));
+  assert.ok(source.includes('},20000)'));
+  assert.ok(source.includes('COALESCE((SELECT json_agg(json_build_object('));
+  assert.ok(!source.includes('getAdminAccessStatusForUser(prisma, user.id)'));
+  assert.ok(!source.includes('getAdminAccessForUser(prisma, user.id)'));
+});
+
+test('approval copy reflects the temporary 2FA pause', () => {
+  assert.ok(source.includes('They will start with no delegated dashboard or payment permissions.'));
+  assert.ok(!source.includes('complete two-factor authentication before entering the Admin dashboard'));
+});
