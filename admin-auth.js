@@ -2,6 +2,7 @@ import express from 'express';
 import { prisma } from './db.js';
 import { getCookie, tokenHash, randomToken } from './auth.js';
 import { getAdminAccessForUser, getAdminAccessStatusForUser } from './admin-access.js';
+import { ADMIN_TWO_FACTOR_ENABLED } from './admin-two-factor.js';
 
 const originalGet=express.application.get;
 const originalPost=express.application.post;
@@ -16,7 +17,7 @@ async function createAdminSessionFromUser(req,res){
   if(accessStatus&&!accessStatus.isActive)return res.status(403).json({error:'Admin access has been deactivated.'});
   const adminAccess=await getAdminAccessForUser(prisma,s.user.id);
   if(!adminAccess)return res.status(403).json({error:'An active Admin access grant is required.'});
-  if(adminAccess){
+  if(ADMIN_TWO_FACTOR_ENABLED && adminAccess){
     const twoFactorRows=await prisma.$queryRawUnsafe('SELECT "enabled" FROM "AdminTwoFactor" WHERE "userId"=$1 LIMIT 1',s.user.id).catch(()=>[]);
     if(!twoFactorRows?.[0]?.enabled)return res.status(403).json({error:'Set up two-factor authentication before opening the Admin dashboard.'});
   }

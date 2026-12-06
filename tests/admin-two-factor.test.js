@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { base32Encode, base32Decode, totp, buildAdminTotpUri, ensureAdminTwoFactorTables } from '../admin-two-factor.js';
+import { ADMIN_TWO_FACTOR_ENABLED, base32Encode, base32Decode, totp, buildAdminTotpUri, ensureAdminTwoFactorTables } from '../admin-two-factor.js';
 
 // RFC 6238 Appendix B, SHA-1 test secret, represented as Base32.
 // The implementation intentionally returns six digits, so compare the
@@ -62,4 +62,8 @@ test('2FA schema initialization can retry after a transient setup failure', asyn
   await assert.rejects(ensureAdminTwoFactorTables(client), /temporary database error/);
   await ensureAdminTwoFactorTables(client);
   assert.equal(attempts, 11, 'failed first statement is retried, then the remaining nine complete');
+});
+
+test('admin 2FA is temporarily disabled without deleting its implementation or records', () => {
+  assert.equal(ADMIN_TWO_FACTOR_ENABLED, false);
 });
