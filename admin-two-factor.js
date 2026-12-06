@@ -110,7 +110,9 @@ function buildAdminTotpUri(secret, email) {
   // Keep the issuer label simple and identical to the issuer query parameter.
   // This follows the common Google Authenticator otpauth URI convention.
   const issuer = 'Repute Tech';
-  const label = encodeURIComponent(issuer + ':' + String(email || '').trim());
+  // The colon is the issuer/account separator in the Key URI label.
+  // Encode each label component independently so the separator stays literal.
+  const label = encodeURIComponent(issuer) + ':' + encodeURIComponent(String(email || '').trim());
   const params = new URLSearchParams({
     secret: String(secret),
     issuer,
