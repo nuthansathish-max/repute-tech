@@ -248,7 +248,7 @@ function managementPage() {
       document.querySelectorAll("#invites,#approvalRequests,#admins").forEach(function(el){el.textContent="Admin data did not load."});
       var retry=document.createElement("button");retry.type="button";retry.textContent="Retry";retry.onclick=function(){location.reload()};status.appendChild(retry);
     },20000);
-  </script><script id="adminAccessUiScript" src="/admin-access-ui.js" defer></script></body>`);
+  </script><script>${managementScript()}</script></body>`);
 }
 
 function install(app) {
