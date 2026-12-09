@@ -248,7 +248,14 @@ function managementPage() {
       document.querySelectorAll("#invites,#approvalRequests,#admins").forEach(function(el){el.textContent="Admin data did not load."});
       var retry=document.createElement("button");retry.type="button";retry.textContent="Retry";retry.onclick=function(){location.reload()};status.appendChild(retry);
     },20000);
-  </script><script>${managementScript()}</script></body>`);
+    window.addEventListener("error",function(event){
+      if(event.target&&event.target.id==="adminAccessUiScript"){
+        var status=document.getElementById("status");
+        status.textContent="Admin controls script failed to download. Check the connection and retry.";
+        document.querySelectorAll("#invites,#approvalRequests,#admins").forEach(function(el){el.textContent="Admin controls failed to load."});
+      }
+    },true);
+  </script><script id="adminAccessUiScript" src="/admin-access-ui.js" defer></script></body>`);
 }
 
 function install(app) {
