@@ -47,10 +47,13 @@ test('approval copy reflects the temporary 2FA pause', () => {
 });
 
 
-test('Admin access page embeds its generated management script and does not depend on a second asset request', () => {
-  assert.ok(source.includes('<script>${managementScript()}</script></body>'));
-  assert.ok(!source.includes('src="/admin-access-ui.js" defer'));
-  assert.ok(source.includes('window.__adminAccessLoaded = true;'));
+test('Admin access page loads the UI from its dedicated static asset while data APIs remain protected', () => {
+  assert.ok(source.includes('src="/admin-access-ui.js" defer'));
+  assert.ok(source.includes('id="adminAccessUiScript"'));
+  assert.ok(source.includes('Admin controls script failed to download'));
+  assert.ok(source.includes("originalGet.call(app, '/admin-access-ui.js'"));
+  assert.ok(source.includes("res.type('application/javascript').send(managementScript())"));
   assert.ok(source.includes("originalGet.call(app, '/api/admin/access'"));
   assert.ok(source.includes('const actor = await requireSuperAdmin(req, res); if (!actor) return;'));
+  assert.ok(source.includes('window.__adminAccessLoaded = true;'));
 });
