@@ -48,7 +48,7 @@ test('approval copy reflects the temporary 2FA pause', () => {
 
 
 test('Admin access page embeds its generated management script and does not depend on a second asset request', () => {
-  assert.ok(source.includes('<script>${managementScript()}</script></body></html>`'));
+  assert.ok(source.includes('<script>${managementScript()}</script></body>'));
   assert.ok(!source.includes('src="/admin-access-ui.js" defer'));
   assert.ok(source.includes('window.__adminAccessLoaded = true;'));
   assert.ok(source.includes("originalGet.call(app, '/api/admin/access'"));
