@@ -1,18 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { Script } from 'node:vm';
 
 const source = await readFile(new URL('../admin-invitations.js', import.meta.url), 'utf8');
 
-test('embedded Admin access management script is valid JavaScript', () => {
+function buildGeneratedManagementScript() {
   const startMarker = '  const script = `';
   const endMarker = '\n  `;\n\n  return script;';
   const start = source.indexOf(startMarker);
   const end = source.indexOf(endMarker, start);
   assert.notEqual(start, -1, 'management script template exists');
   assert.ok(end > start, 'management script template has a closing delimiter');
-  const script = source.slice(start + startMarker.length, end).replace('const catalog = ${catalog};', 'const catalog = [];').replace('const templates = ${templates};', 'const templates = {};');
-  assert.doesNotThrow(() => new Function(script), 'embedded management script parses');
+
+  // Evaluate the same template-literal interpolation that managementScript()
+  // performs at runtime. Parsing only the raw template body misses escaping
+  // errors introduced when JavaScript turns template escapes into output.
+  const template = source.slice(start + startMarker.length, end);
+  return new Function('catalog', 'templates', 'return `' + template + '`;')('[]', '{}');
+}
+
+test('generated Admin access management asset is valid JavaScript after template interpolation', () => {
+  const generatedScript = buildGeneratedManagementScript();
+  assert.match(generatedScript, /window\.__adminAccessLoaded = true;/);
+  assert.ok(generatedScript.includes('box.innerHTML ='), 'permission editor markup is included in the generated asset');
+  try {
+    new Script(generatedScript, { filename: 'generated-admin-access-ui.js' });
+  } catch (error) {
+    assert.fail('Generated browser asset failed to parse: ' + error.stack);
+  }
 });
 
 test('invitation composer sends a server-created, single-use invitation URL through the user email app', () => {
@@ -32,7 +48,6 @@ test('acceptance waits for explicit Super Admin approval and new Admins start in
   assert.ok(source.includes('ADMIN_INVITATION_REJECTED'));
 });
 
-
 test('Admin access loading uses a single aggregated data query and bounded script-load fallback', () => {
   assert.ok(source.includes('window.__adminAccessLoaded = true;'));
   assert.ok(source.includes('},20000)'));
@@ -45,7 +60,6 @@ test('approval copy reflects the temporary 2FA pause', () => {
   assert.ok(source.includes('They will start with no delegated dashboard or payment permissions.'));
   assert.ok(!source.includes('complete two-factor authentication before entering the Admin dashboard'));
 });
-
 
 test('Admin access page loads the UI from its dedicated static asset while data APIs remain protected', () => {
   assert.ok(source.includes('src="/admin-access-ui.js" defer'));
