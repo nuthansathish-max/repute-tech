@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { Script } from 'node:vm';
 
 const source = await readFile(new URL('../admin-invitations.js', import.meta.url), 'utf8');
 
@@ -23,7 +24,7 @@ test('generated Admin access management asset is valid JavaScript after template
   const generatedScript = buildGeneratedManagementScript();
   assert.match(generatedScript, /window\.__adminAccessLoaded = true;/);
   assert.ok(generatedScript.includes('box.innerHTML ='), 'permission editor markup is included in the generated asset');
-  assert.doesNotThrow(() => new Function(generatedScript), 'generated browser asset parses');
+  assert.doesNotThrow(() => new Script(generatedScript), 'generated browser asset parses');
 });
 
 test('invitation composer sends a server-created, single-use invitation URL through the user email app', () => {
