@@ -26,6 +26,6 @@ test('embedded Admin Accounts layout fills its dashboard frame and has no return
   const source = await readFile(new URL('../admin-invitations.js', import.meta.url), 'utf8');
   assert.ok(source.includes('.wrap{width:100%;max-width:none;margin:0;padding:0}'));
   assert.ok(!source.includes('Back to Super Admin dashboard'));
-  assert.ok(source.includes('src="/admin-access-ui.js" defer'));
-  assert.ok(source.includes("res.type('application/javascript').send(managementScript())"));
+  assert.ok(source.includes('<script>${managementScript()}</script></body>'));
+  assert.ok(!source.includes('src="/admin-access-ui.js" defer'));
 });
