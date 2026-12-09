@@ -24,7 +24,11 @@ test('generated Admin access management asset is valid JavaScript after template
   const generatedScript = buildGeneratedManagementScript();
   assert.match(generatedScript, /window\.__adminAccessLoaded = true;/);
   assert.ok(generatedScript.includes('box.innerHTML ='), 'permission editor markup is included in the generated asset');
-  assert.doesNotThrow(() => new Script(generatedScript), 'generated browser asset parses');
+  try {
+    new Script(generatedScript, { filename: 'generated-admin-access-ui.js' });
+  } catch (error) {
+    assert.fail('Generated browser asset failed to parse: ' + error.stack);
+  }
 });
 
 test('invitation composer sends a server-created, single-use invitation URL through the user email app', () => {
