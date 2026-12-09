@@ -22,7 +22,7 @@ function buildGeneratedManagementScript() {
 test('generated Admin access management asset is valid JavaScript after template interpolation', () => {
   const generatedScript = buildGeneratedManagementScript();
   assert.match(generatedScript, /window\.__adminAccessLoaded = true;/);
-  assert.ok(generatedScript.includes('box.innerHTML='), 'permission editor markup is included in the generated asset');
+  assert.ok(generatedScript.includes('box.innerHTML ='), 'permission editor markup is included in the generated asset');
   assert.doesNotThrow(() => new Function(generatedScript), 'generated browser asset parses');
 });
 
