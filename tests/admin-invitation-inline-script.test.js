@@ -17,7 +17,7 @@ function buildGeneratedManagementScript() {
   // performs at runtime. Parsing only the raw template body misses escaping
   // errors introduced when JavaScript turns template escapes into output.
   const template = source.slice(start + startMarker.length, end);
-  return new Function('catalog', 'templates', 'return `' + template + '`;')([], {});
+  return new Function('catalog', 'templates', 'return `' + template + '`;')('[]', '{}');
 }
 
 test('generated Admin access management asset is valid JavaScript after template interpolation', () => {
