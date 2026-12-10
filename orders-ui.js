@@ -45,6 +45,10 @@
   function notify(msg){if(typeof window.toast==='function')window.toast(msg);else alert(msg)}
   let activeOrderView='orders';
   let latestOrders=[];
+  let ordersSignature='';
+  let ordersRequest=null;
+  let ordersInitialized=false;
+  let ordersFeatureEnabled=true;
   function addSection(){
     if($('orders'))return;
     const main=document.querySelector('main.main');if(!main)return;
@@ -118,29 +122,48 @@
     list.innerHTML=visible.map(o=>renderOrderCard(o,activeOrderView)).join('');
   }
   async function loadOrders(){
-    addNav();addSection();const list=$('ordersList');if(!list)return;
-    list.innerHTML='<div class="sub">Loading orders…</div>';
-    try{
-      const businesses=await api('/businesses');
-      const context=Array.isArray(businesses)?businesses[0]:null;
-      if(!context?.id)throw new Error('No business selected');
-      window.reputeBusinessId=context.id;
-      if(context.adminFeatureFlags?.ORDERS===false){
-        latestOrders=[];updateBadge(0);
-        const section=$('orders');
-        if(section){
-          document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
-          section.style.display='';section.classList.add('active');
-          section.innerHTML='<section style="width:min(680px,100%);margin:18px auto;background:#fff;border:1px solid #dbe3f0;border-radius:22px;box-shadow:0 18px 45px rgba(15,23,42,.10);overflow:hidden"><div style="padding:24px;background:linear-gradient(135deg,#7f1d1d,#b91c1c);color:#fff"><div style="display:flex;align-items:center;gap:14px"><div style="width:48px;height:48px;border-radius:14px;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;font-size:23px">🔐</div><div><div style="font-size:20px;font-weight:800">Orders unavailable</div><div style="font-size:13px;color:#d9deea;margin-top:4px">This dashboard is currently disabled for your business</div></div></div></div><div style="padding:24px"><div style="font-size:14px;font-weight:700;color:#334155">This feature has been disabled by the platform administrator.</div><p style="font-size:13px;line-height:1.6;color:#64748b;margin:8px 0 0">Access to Orders is temporarily unavailable for your business. For more details or to request access, please contact customer care.</p><div style="display:inline-flex;margin-top:17px;padding:8px 11px;border-radius:9px;background:#f1f5f9;color:#475569;font-size:12px;font-weight:700">Platform controlled feature</div></div></section>';
-          document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page==='orders'));
-          if($('heading'))$('heading').textContent='Orders';
+    addNav();addSection();
+    const list=$('ordersList');if(!list)return;
+    if(ordersRequest)return ordersRequest;
+    ordersRequest=(async()=>{
+      if(!ordersInitialized&&!latestOrders.length)list.innerHTML='<div class="sub">Loading orders…</div>';
+      try{
+        let businessId=window.reputeBusinessId;
+        if(!businessId){
+          const businesses=await api('/businesses');
+          const context=Array.isArray(businesses)?businesses[0]:null;
+          if(!context?.id)throw new Error('No business selected');
+          businessId=context.id;
+          window.reputeBusinessId=businessId;
+          ordersFeatureEnabled=context.adminFeatureFlags?.ORDERS!==false;
         }
-        return;
+        if(!ordersFeatureEnabled){
+          latestOrders=[];ordersSignature='';updateBadge(0);
+          const section=$('orders');
+          if(section){
+            document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+            section.style.display='';section.classList.add('active');
+            section.innerHTML='<section style="width:min(680px,100%);margin:18px auto;background:#fff;border:1px solid #dbe3f0;border-radius:22px;box-shadow:0 18px 45px rgba(15,23,42,.10);overflow:hidden"><div style="padding:24px;background:linear-gradient(135deg,#7f1d1d,#b91c1c);color:#fff"><div style="display:flex;align-items:center;gap:14px"><div style="width:48px;height:48px;border-radius:14px;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;font-size:23px">🔐</div><div><div style="font-size:20px;font-weight:800">Orders unavailable</div><div style="font-size:13px;color:#d9deea;margin-top:4px">This dashboard is currently disabled for your business</div></div></div></div><div style="padding:24px"><div style="font-size:14px;font-weight:700;color:#334155">This feature has been disabled by the platform administrator.</div><p style="font-size:13px;line-height:1.6;color:#64748b;margin:8px 0 0">Access to Orders is temporarily unavailable for your business. For more details or to request access, please contact customer care.</p><div style="display:inline-flex;margin-top:17px;padding:8px 11px;border-radius:9px;background:#f1f5f9;color:#475569;font-size:12px;font-weight:700">Platform controlled feature</div></div></section>';
+            document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page==='orders'));
+            if($('heading'))$('heading').textContent='Orders';
+          }
+          return;
+        }
+        const orders=await api('/businesses/'+encodeURIComponent(businessId)+'/orders');
+        const nextOrders=Array.isArray(orders)?orders:[];
+        const nextSignature=JSON.stringify(nextOrders);
+        ordersInitialized=true;
+        if(nextSignature!==ordersSignature){
+          latestOrders=nextOrders;
+          ordersSignature=nextSignature;
+          renderOrders();
+        }
+      }catch(e){
+        // Keep the last successful order list visible during a temporary network/API failure.
+        if(!ordersInitialized&&list)list.innerHTML='<div class="sub">'+esc(e.message||'Unable to load orders')+'</div>';
       }
-      const orders=await api('/businesses/'+encodeURIComponent(context.id)+'/orders');
-      latestOrders=Array.isArray(orders)?orders:[];
-      renderOrders();
-    }catch(e){list.innerHTML='<div class="sub">'+esc(e.message)+'</div>'}
+    })();
+    try{return await ordersRequest}finally{ordersRequest=null}
   }
   async function updateOrderStatus(id,status,button){
     if(status==='CANCELLED'&&!confirm(status==='CANCELLED'&&activeOrderView==='kitchen'?'Decline this order? It will be marked as declined in Orders.':'Cancel this order?'))return;
@@ -171,7 +194,7 @@
   async function boot(){
     addNav();addSection();setTimeout(()=>loadOrders(),700);
     setInterval(()=>addNav(),3000);
-    setInterval(()=>{if($('orders')?.classList.contains('active'))loadOrders()},15000);
+    setInterval(()=>{if($('orders')?.classList.contains('active'))loadOrders()},4000);
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();
