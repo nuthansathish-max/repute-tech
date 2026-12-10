@@ -27,7 +27,7 @@
   }
   async function loadAvailability(){
     addAvailability();
-    try{const d=await api('/business/status');renderAvailability(Boolean(d.isOpen));window.reputeBusinessId=d.businessId}catch(e){if($('businessAvailabilityText'))$('businessAvailabilityText').textContent=e.message||'Unable to load business status'}}
+    try{const d=await api('/business/status');renderAvailability(Boolean(d.isOpen));window.reputeBusinessId=d.businessId;ordersFeatureEnabled=d.adminFeatureFlags?.ORDERS!==false}catch(e){if($('businessAvailabilityText'))$('businessAvailabilityText').textContent=e.message||'Unable to load business status'}}
   function renderAvailability(open){
     const text=$('businessAvailabilityText'),btn=$('businessAvailabilityToggle'),card=$('businessAvailability');if(!text||!btn)return;
     text.textContent=open?'OPEN — customers can view your hub and place new orders.':'CLOSED — customers can still view your hub, but new orders are unavailable.';
