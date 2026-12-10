@@ -43,42 +43,94 @@
     finally{btn.disabled=false}
   }
   function notify(msg){if(typeof window.toast==='function')window.toast(msg);else alert(msg)}
-  function addSection(){if($('orders'))return;const main=document.querySelector('main.main');if(!main)return;const s=document.createElement('section');s.id='orders';s.className='page';s.innerHTML='<div class="card"><div class="row" style="justify-content:space-between"><div><div class="section-title">Digital Menu Orders</div><div class="sub">Manage customer orders. Flow: Pending → Accepted → Delivered. Pending and accepted orders can be cancelled.</div></div><button class="btn secondary" id="reloadOrders" type="button">Reload</button></div><div id="orderSummary" class="grid" style="grid-template-columns:repeat(4,1fr);margin:14px 0"></div><div id="ordersList" class="list"></div></div>';main.appendChild(s);$('reloadOrders').addEventListener('click',loadOrders)}
+  let activeOrderView='orders';
+  let latestOrders=[];
+  function addSection(){
+    if($('orders'))return;
+    const main=document.querySelector('main.main');if(!main)return;
+    const s=document.createElement('section');s.id='orders';s.className='page';
+    s.innerHTML='<style>'+
+      '#orders .order-tabs{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0 14px}'+
+      '#orders .order-tab{border:1px solid #d8e2d6;background:#fbfcf8;color:#405747;border-radius:12px;padding:11px 16px;font-weight:800;cursor:pointer;transition:all .18s ease}'+
+      '#orders .order-tab.active{background:#657f69;color:#fff;border-color:#657f69;box-shadow:0 7px 18px rgba(72,101,76,.18)}'+
+      '#orders .order-tab .tab-count{display:inline-flex;min-width:22px;height:22px;align-items:center;justify-content:center;margin-left:7px;padding:0 6px;border-radius:99px;background:rgba(255,255,255,.22);font-size:11px}'+
+      '#orders .order-card{background:#fff;border:1px solid #e5e9e1;border-radius:17px;padding:16px;margin:12px 0;box-shadow:0 7px 22px rgba(35,52,38,.045)}'+
+      '#orders .order-card-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}'+
+      '#orders .order-status{display:inline-flex;align-items:center;border-radius:99px;padding:6px 10px;font-size:11px;font-weight:850;letter-spacing:.02em;background:#f2f4ee;color:#536453}'+
+      '#orders .order-status.pending{background:#fff4d9;color:#8b6418}'+
+      '#orders .order-status.accepted{background:#e7f1e7;color:#45694a}'+
+      '#orders .order-status.delivered{background:#e8f0e8;color:#45694a}'+
+      '#orders .order-status.cancelled{background:#fcebea;color:#a3463d}'+
+      '#orders .order-items{display:grid;gap:7px;margin:14px 0;padding:12px 13px;background:#f8faf6;border-radius:12px;color:#354438;font-size:13px}'+
+      '#orders .order-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}'+
+      '#orders .order-action{border:0;border-radius:11px;padding:10px 14px;font-weight:800;cursor:pointer}'+
+      '#orders .order-action:disabled{opacity:.55;cursor:wait}'+
+      '#orders .order-action.send,#orders .order-action.ready{background:#657f69;color:#fff}'+
+      '#orders .order-action.decline{background:#fff1ef;color:#a3463d;border:1px solid #f0d0cb}'+
+      '#orders .order-empty{padding:30px 18px;text-align:center;background:#f8faf6;border:1px dashed #d5dfd2;border-radius:16px;color:#667568}'+
+      '@media(max-width:640px){#orders .order-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important}}'+
+      '</style><div class="card order-workspace"><div class="row" style="justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap"><div><div class="section-title">Orders &amp; Kitchen</div><div class="sub">Receive customer orders, send them to the kitchen, and track preparation.</div></div><button class="btn secondary" id="reloadOrders" type="button">Reload</button></div><div class="order-tabs" role="tablist" aria-label="Order workspace"><button class="order-tab active" id="ordersTab" type="button" role="tab" aria-selected="true" data-order-view="orders">Orders</button><button class="order-tab" id="kitchenTab" type="button" role="tab" aria-selected="false" data-order-view="kitchen">Kitchen <span class="tab-count" id="kitchenQueueCount">0</span></button></div><div id="orderSummary" class="grid order-summary" style="grid-template-columns:repeat(4,1fr);margin:14px 0"></div><div id="ordersList" class="list"></div></div>';
+    main.appendChild(s);
+    $('reloadOrders').addEventListener('click',loadOrders);
+    s.querySelectorAll('[data-order-view]').forEach(btn=>btn.addEventListener('click',()=>setOrderView(btn.dataset.orderView)));
+    $('ordersList').addEventListener('click',e=>{const btn=e.target.closest('[data-next-status]');if(!btn)return;updateOrderStatus(btn.dataset.orderId,btn.dataset.nextStatus,btn)});
+  }
+  function setOrderView(view){
+    activeOrderView=view==='kitchen'?'kitchen':'orders';
+    $('ordersTab')?.classList.toggle('active',activeOrderView==='orders');
+    $('kitchenTab')?.classList.toggle('active',activeOrderView==='kitchen');
+    $('ordersTab')?.setAttribute('aria-selected',String(activeOrderView==='orders'));
+    $('kitchenTab')?.setAttribute('aria-selected',String(activeOrderView==='kitchen'));
+    renderOrders();
+  }
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
   const money=n=>'₹'+Number(n||0).toFixed(2);
   function updateBadge(n){['ordersBadge','ordersBadgeMobile'].forEach(id=>{const e=$(id);if(e){e.textContent=n;e.style.display=n?'inline-block':'none'}})}
-  function transitionsFor(status){if(status==='PENDING')return ['ACCEPTED','CANCELLED'];if(status==='ACCEPTED')return ['DELIVERED','CANCELLED'];return []}
-  function buttonLabel(status){return status==='ACCEPTED'?'Accept order':status==='CANCELLED'?'Cancel order':status==='DELIVERED'?'Mark delivered':status}
-  function buttonStyle(status){
-    if(status==='ACCEPTED')return 'background:#16a34a;color:#fff;border:1px solid #15803d';
-    if(status==='CANCELLED')return 'background:#dc2626;color:#fff;border:1px solid #b91c1c';
-    if(status==='DELIVERED')return 'background:#2563eb;color:#fff;border:1px solid #1d4ed8';
-    return 'background:var(--p);color:#fff';
+  function statusLabel(status){return status==='PENDING'?'Pending':status==='ACCEPTED'?'In kitchen':status==='DELIVERED'?'Ready':status==='CANCELLED'?'Declined':status}
+  function renderOrderCard(o,view){
+    const status=String(o.status||'PENDING').toUpperCase();
+    const items=(o.items||[]).map(i=>'<div><strong>'+esc(i.itemName)+'</strong><span style="float:right;font-weight:750">'+Number(i.quantity||0)+' × '+money(i.unitPrice)+' <span style="color:#657568">· '+money(i.lineTotal)+'</span></span></div>').join('');
+    const actions=[];
+    if(view==='orders'&&status==='PENDING'){
+      actions.push('<button class="order-action send" type="button" data-order-id="'+esc(o.id)+'" data-next-status="ACCEPTED">Send to Kitchen →</button>');
+      actions.push('<button class="order-action decline" type="button" data-order-id="'+esc(o.id)+'" data-next-status="CANCELLED">Cancel order</button>');
+    }
+    if(view==='kitchen'&&status==='ACCEPTED'){
+      actions.push('<button class="order-action ready" type="button" data-order-id="'+esc(o.id)+'" data-next-status="DELIVERED">✓ Mark Ready</button>');
+      actions.push('<button class="order-action decline" type="button" data-order-id="'+esc(o.id)+'" data-next-status="CANCELLED">Decline order</button>');
+    }
+    const meta=[new Date(o.createdAt).toLocaleString(),o.menu?.name||'',o.notes?'Note: '+o.notes:''].filter(Boolean).map(esc).join(' · ');
+    return '<article class="order-card" data-order-id="'+esc(o.id)+'"><div class="order-card-head"><div><div style="font-size:16px;font-weight:900;color:#293a2d">'+esc(o.orderNumber)+'</div><div class="sub" style="margin-top:5px">'+esc(o.customerName)+(o.customerPhone?' · '+esc(o.customerPhone):'')+'</div></div><span class="order-status '+status.toLowerCase()+'">'+esc(statusLabel(status))+'</span></div><div class="order-items">'+(items||'<div>No item details available.</div>')+'</div><div class="sub" style="line-height:1.6">'+meta+'</div><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px"><span class="sub">Pay at store</span><strong style="font-size:19px;color:#293a2d">'+money(o.total)+'</strong></div>'+(actions.length?'<div class="order-actions">'+actions.join('')+'</div>':'')+'</article>';
   }
-  function renderOrderActions(item,status){
-    const actions=document.createElement('div');actions.style='display:flex;gap:8px;flex-wrap:wrap;margin-top:13px';
-    transitionsFor(status).forEach(st=>{const btn=document.createElement('button');btn.type='button';btn.className='btn';btn.style=buttonStyle(st);btn.textContent=buttonLabel(st);btn.dataset.status=st;btn.onclick=()=>updateOrderStatus(item.dataset.orderId,st);actions.appendChild(btn)});
-    if(!actions.children.length){const done=document.createElement('span');done.className='sub';done.textContent=status==='DELIVERED'?'Order delivered':'Order cancelled';actions.appendChild(done)}
-    return actions;
-  }
-  function replaceOrderActions(item,status){
-    const old=item.querySelector('[data-order-actions]');if(old)old.remove();
-    const actions=renderOrderActions(item,status);actions.dataset.orderActions='true';item.appendChild(actions);
+  function renderOrders(){
+    const list=$('ordersList'),summary=$('orderSummary');if(!list||!summary)return;
+    const counts={PENDING:0,ACCEPTED:0,DELIVERED:0,CANCELLED:0};
+    latestOrders.forEach(o=>{counts[o.status]=(counts[o.status]||0)+1});
+    updateBadge(counts.PENDING);
+    const kitchenCount=counts.ACCEPTED||0;
+    if($('kitchenQueueCount'))$('kitchenQueueCount').textContent=kitchenCount;
+    summary.innerHTML='<div class="card"><div class="label">New orders</div><div class="value">'+counts.PENDING+'</div></div><div class="card"><div class="label">In kitchen</div><div class="value">'+counts.ACCEPTED+'</div></div><div class="card"><div class="label">Ready</div><div class="value">'+counts.DELIVERED+'</div></div><div class="card"><div class="label">Declined</div><div class="value">'+counts.CANCELLED+'</div></div>';
+    const visible=activeOrderView==='kitchen'?latestOrders.filter(o=>o.status==='ACCEPTED'):latestOrders;
+    if(!visible.length){
+      list.innerHTML='<div class="order-empty">'+(activeOrderView==='kitchen'?'<div style="font-size:30px;margin-bottom:8px">🍃</div><strong>Kitchen is all clear</strong><div class="sub" style="margin-top:6px">Orders sent from the Orders tab will appear here.</div>':'<strong>No customer orders yet</strong><div class="sub" style="margin-top:6px">New orders from your published menu will appear here.</div>')+'</div>';
+      return;
+    }
+    list.innerHTML=visible.map(o=>renderOrderCard(o,activeOrderView)).join('');
   }
   async function loadOrders(){
-    addNav();addSection();const list=$('ordersList');if(!list)return;list.innerHTML='<div class="sub">Loading orders…</div>';
+    addNav();addSection();const list=$('ordersList');if(!list)return;
+    list.innerHTML='<div class="sub">Loading orders…</div>';
     try{
       const businesses=await api('/businesses');
       const context=Array.isArray(businesses)?businesses[0]:null;
       if(!context?.id)throw new Error('No business selected');
       window.reputeBusinessId=context.id;
       if(context.adminFeatureFlags?.ORDERS===false){
-        updateBadge(0);
+        latestOrders=[];updateBadge(0);
         const section=$('orders');
         if(section){
           document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
-          section.style.display='';
-          section.classList.add('active');
+          section.style.display='';section.classList.add('active');
           section.innerHTML='<section style="width:min(680px,100%);margin:18px auto;background:#fff;border:1px solid #dbe3f0;border-radius:22px;box-shadow:0 18px 45px rgba(15,23,42,.10);overflow:hidden"><div style="padding:24px;background:linear-gradient(135deg,#7f1d1d,#b91c1c);color:#fff"><div style="display:flex;align-items:center;gap:14px"><div style="width:48px;height:48px;border-radius:14px;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;font-size:23px">🔐</div><div><div style="font-size:20px;font-weight:800">Orders unavailable</div><div style="font-size:13px;color:#d9deea;margin-top:4px">This dashboard is currently disabled for your business</div></div></div></div><div style="padding:24px"><div style="font-size:14px;font-weight:700;color:#334155">This feature has been disabled by the platform administrator.</div><p style="font-size:13px;line-height:1.6;color:#64748b;margin:8px 0 0">Access to Orders is temporarily unavailable for your business. For more details or to request access, please contact customer care.</p><div style="display:inline-flex;margin-top:17px;padding:8px 11px;border-radius:9px;background:#f1f5f9;color:#475569;font-size:12px;font-weight:700">Platform controlled feature</div></div></section>';
           document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page==='orders'));
           if($('heading'))$('heading').textContent='Orders';
@@ -86,36 +138,18 @@
         return;
       }
       const orders=await api('/businesses/'+encodeURIComponent(context.id)+'/orders');
-      const counts={PENDING:0,ACCEPTED:0,DELIVERED:0,CANCELLED:0};orders.forEach(o=>counts[o.status]=(counts[o.status]||0)+1);updateBadge(counts.PENDING);
-      $('orderSummary').innerHTML='<div class="card"><div class="label">Pending</div><div class="value">'+counts.PENDING+'</div></div><div class="card"><div class="label">Accepted</div><div class="value">'+counts.ACCEPTED+'</div></div><div class="card"><div class="label">Delivered</div><div class="value">'+counts.DELIVERED+'</div></div><div class="card"><div class="label">Cancelled</div><div class="value">'+counts.CANCELLED+'</div></div>';
-      if(!orders.length){list.innerHTML='<div class="sub">No orders yet. Orders from the published digital menu will appear here.</div>';return}
-      list.innerHTML='';
-      orders.forEach(o=>{
-        const item=document.createElement('div');item.className='item';item.dataset.orderId=o.id;
-        const head=document.createElement('div');head.innerHTML='<strong>'+esc(o.orderNumber)+'</strong> · <b data-order-status>'+esc(o.status)+'</b><div class="sub" style="margin-top:6px">'+esc(o.customerName)+(o.customerPhone?' · '+esc(o.customerPhone):'')+'</div><div style="margin-top:10px">'+(o.items||[]).map(i=>esc(i.itemName)+' × '+Number(i.quantity||0)+' — '+money(i.lineTotal)).join('<br>')+'</div><div class="sub" style="margin-top:8px">'+new Date(o.createdAt).toLocaleString()+(o.notes?' · '+esc(o.notes):'')+'</div><div style="text-align:right;margin-top:8px"><b style="font-size:20px">'+money(o.total)+'</b><div class="sub">Pay at store</div></div>';
-        item.appendChild(head);
-        const actions=renderOrderActions(item,o.status);actions.dataset.orderActions='true';item.appendChild(actions);list.appendChild(item)
-      });
+      latestOrders=Array.isArray(orders)?orders:[];
+      renderOrders();
     }catch(e){list.innerHTML='<div class="sub">'+esc(e.message)+'</div>'}
   }
-  async function updateOrderStatus(id,status){
-    if(status==='CANCELLED'&&!confirm('Cancel this order? This can be done while the order is pending or accepted.'))return;
-    const item=document.querySelector('[data-order-id="'+CSS.escape(id)+'"]');
-    const buttons=item?[...item.querySelectorAll('[data-status]')]:[];
-    buttons.forEach(b=>{b.disabled=true;b.style.opacity='.65'});
-    if(item){
-      const statusEl=item.querySelector('[data-order-status]');if(statusEl)statusEl.textContent=status;
-      replaceOrderActions(item,status);
-      item.dataset.previousStatus=item.dataset.previousStatus||'';
-    }
+  async function updateOrderStatus(id,status,button){
+    if(status==='CANCELLED'&&!confirm(status==='CANCELLED'&&activeOrderView==='kitchen'?'Decline this order? It will be marked as declined in Orders.':'Cancel this order?'))return;
+    if(button){button.disabled=true;button.textContent=status==='ACCEPTED'?'Sending…':status==='DELIVERED'?'Updating…':'Declining…'}
     try{
       await api('/orders/'+encodeURIComponent(id)+'/status',{method:'PATCH',body:JSON.stringify({status})});
-      if(item){item.dataset.previousStatus='';}
-      const pending=[...document.querySelectorAll('[data-order-status]')].filter(e=>e.textContent==='PENDING').length;updateBadge(pending);
-    }catch(e){
-      notify(e.message);
+      notify(status==='ACCEPTED'?'Order sent to kitchen.':status==='DELIVERED'?'Order marked ready.':'Order declined.');
       await loadOrders();
-    }
+    }catch(e){notify(e.message||'Unable to update order');await loadOrders()}
   }
   function showOrders(){addNav();addSection();document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));const section=$('orders');if(section){section.style.display='';section.classList.add('active');section.querySelectorAll(':scope > *').forEach(el=>el.style.display='')}document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page==='orders'));if($('heading'))$('heading').textContent='Orders';loadOrders()}
   window.showOrders=showOrders;window.updateOrderStatus=updateOrderStatus;window.reputeOrdersBoot=boot;
