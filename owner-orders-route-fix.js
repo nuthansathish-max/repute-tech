@@ -77,10 +77,12 @@ function register(app){
       if(!['ADMIN','SUPER_ADMIN'].includes(String(a.user.role||'').toUpperCase()) && !(await isPlanFeatureEnabled(order.businessId,'ORDERS'))){
         return res.status(403).json({error:'Orders is disabled by the platform administrator or your subscription plan.',feature:'ORDERS',featureDisabled:true});
       }
-      const status=String(req.body?.status||'');
-      if(!['PENDING','ACCEPTED','CANCELLED'].includes(status))return res.status(400).json({error:'Invalid order status. Use PENDING, ACCEPTED or CANCELLED.'});
-      if(status==='ACCEPTED'&&order.status==='CANCELLED')return res.status(400).json({error:'Cancelled orders cannot be accepted'});
-      if(status==='CANCELLED'&&order.status==='ACCEPTED')return res.status(400).json({error:'Accepted orders cannot be cancelled'});
+      const status=String(req.body?.status||'').toUpperCase();
+      const transitions={PENDING:['ACCEPTED','CANCELLED'],ACCEPTED:['DELIVERED','CANCELLED'],DELIVERED:[],CANCELLED:[]};
+      if(!Object.prototype.hasOwnProperty.call(transitions,order.status)||!transitions[order.status].includes(status)){
+        if(status===order.status)return res.json({ok:true,order});
+        return res.status(400).json({error:'This order can no longer move from '+order.status+' to '+status+'.'});
+      }
       const updated=await prisma.order.update({where:{id:order.id},data:{status},include:{items:true}});
       return res.json({ok:true,order:updated});
     }catch(e){next(e)}
