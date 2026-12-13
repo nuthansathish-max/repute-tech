@@ -208,11 +208,11 @@ function managementScript() {
         for(const [action,view] of Object.entries(impliedViews))if(effectivePermissions.has(action))effectivePermissions.add(view);
         box.innerHTML = '<h3>Access permissions · ' + esc(data.email) + '</h3><p class=muted>Choose a role template, then customise individual dashboard and action permissions. New dashboards are denied by default.</p><label class=field>Permission template<select id="permissionTemplate"><option value="CUSTOM">Custom Admin · no permissions</option>' +
           Object.entries(templates).filter(([key])=>key!=="CUSTOM").map(([key,item])=>'<option value="' + key + '">' + esc(item.label) + '</option>').join('') +
-          '</select></label><div id="templateDescription" class=muted style="margin:8px 0"></div>' +
+          '</select></label><div id="templateDescription" class=muted style="margin:8px 0"></div><div class=permission-actions><button id="savePermissions" class=primary type=button>Save permissions</button><button id="closePermissions" type=button>Close</button><span id="permissionSaveStatus" class=muted role=status aria-live=polite></span></div>' +
           groups.map(group=>'<section style="border-top:1px solid #edf0f5;padding-top:10px;margin-top:12px"><h4 style="margin:0 0 8px">' + esc(group) + '</h4><div class=permissions>' +
             catalog.filter(item=>item.group===group).map(item=>'<label><input type=checkbox data-permission value="' + item.key + '" ' + (effectivePermissions.has(item.key)?"checked":"") + '><span>' + esc(item.dashboard) + ' — ' + esc(item.action) + '</span></label>').join('') +
           '</div></section>').join('') +
-          '<section style="border-top:1px solid #edf0f5;padding-top:10px;margin-top:12px"><h4>Owner-only areas</h4><p class=muted>Platform Settings, Admin Accounts & RBAC, Dangerous Actions and Emergency Kill Switch remain Super Admin only.</p></section><button id="savePermissions" class=primary>Save permissions</button> <button id="closePermissions">Close</button>';
+          '<section style="border-top:1px solid #edf0f5;padding-top:10px;margin-top:12px"><h4>Owner-only areas</h4><p class=muted>Platform Settings, Admin Accounts & RBAC, Dangerous Actions and Emergency Kill Switch remain Super Admin only.</p></section>';
         const templateSelect=box.querySelector("#permissionTemplate"),templateDescription=box.querySelector("#templateDescription");
         const updateTemplateDescription=()=>{const item=templates[templateSelect.value];templateDescription.textContent=item?.description||"Customise every permission individually."};
         templateSelect.addEventListener("change",()=>{const selected=templates[templateSelect.value]?.permissions||[];box.querySelectorAll("[data-permission]").forEach(input=>{input.checked=selected.includes(input.value)});updateTemplateDescription()});
@@ -220,9 +220,26 @@ function managementScript() {
         const host=document.getElementById("permissionEditor"); host.replaceChildren(box);
         box.querySelector("#closePermissions").onclick=()=>host.replaceChildren();
         box.querySelector("#savePermissions").onclick=async()=>{
-          const permissions=[...box.querySelectorAll("input:checked")].map(input=>input.value);
-          await api("/api/admin/access/"+button.dataset.perms+"/permissions",{method:"PATCH",body:JSON.stringify({permissions})});
-          host.replaceChildren(); status.textContent="Permissions saved."; await load();
+          const saveButton=box.querySelector("#savePermissions");
+          const saveStatus=box.querySelector("#permissionSaveStatus");
+          const permissions=[...box.querySelectorAll("[data-permission]:checked")].map(input=>input.value);
+          saveButton.disabled=true;
+          saveButton.textContent="Saving…";
+          saveStatus.textContent="Saving permissions…";
+          try {
+            const result=await api("/api/admin/access/"+button.dataset.perms+"/permissions",{method:"PATCH",body:JSON.stringify({permissions})});
+            if(!result?.ok)throw new Error("The server did not confirm the permission update.");
+            const verified=await api("/api/admin/access/"+button.dataset.perms+"/permissions");
+            const saved=new Set(verified.permissions||[]);
+            if(saved.size!==new Set(permissions).size||permissions.some(permission=>!saved.has(permission)))throw new Error("The saved permissions could not be verified. Please retry.");
+            host.replaceChildren();
+            status.textContent="Permissions saved and verified.";
+            await load();
+          } catch(error) {
+            saveStatus.textContent="Save failed: "+error.message;
+            saveButton.disabled=false;
+            saveButton.textContent="Save permissions";
+          }
         };
       }
     } catch(error) { status.textContent=error.message; }
@@ -237,7 +254,7 @@ function managementScript() {
 function managementPage() {
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin Access · reputetechs.in</title>
   <style>
-  *{box-sizing:border-box}body{margin:0;background:transparent;color:#182033;font:13px system-ui}.wrap{width:100%;max-width:none;margin:0;padding:0}.panel{background:#fff;border:1px solid #ddd9ff;border-radius:14px;padding:18px;margin-bottom:14px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field{display:grid;gap:6px}input{padding:10px;border:1px solid #d9deea;border-radius:8px;font:inherit}button{padding:9px 12px;border:1px solid #d9deea;border-radius:8px;background:#fff;font-weight:700;cursor:pointer}.primary{background:#5146e5;color:#fff;border-color:#5146e5}.danger{color:#b42318;border-color:#fecaca}.success{color:#087e61;border-color:#a7e6d0}.item{padding:12px 0;border-bottom:1px solid #edf0f5;display:flex;justify-content:space-between;gap:10px;align-items:center}.muted{color:#687386}.permissions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.permissions label{display:flex;gap:7px;align-items:center}.actions{display:flex;gap:7px;flex-wrap:wrap}@media(max-width:650px){.grid{grid-template-columns:1fr}.item{align-items:flex-start;flex-direction:column}}
+  *{box-sizing:border-box}body{margin:0;background:transparent;color:#182033;font:13px system-ui}.wrap{width:100%;max-width:none;margin:0;padding:0}.panel{background:#fff;border:1px solid #ddd9ff;border-radius:14px;padding:18px;margin-bottom:14px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field{display:grid;gap:6px}input{padding:10px;border:1px solid #d9deea;border-radius:8px;font:inherit}button{padding:9px 12px;border:1px solid #d9deea;border-radius:8px;background:#fff;font-weight:700;cursor:pointer}.primary{background:#5146e5;color:#fff;border-color:#5146e5}.danger{color:#b42318;border-color:#fecaca}.success{color:#087e61;border-color:#a7e6d0}.item{padding:12px 0;border-bottom:1px solid #edf0f5;display:flex;justify-content:space-between;gap:10px;align-items:center}.muted{color:#687386}.permissions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.permissions label{display:flex;gap:7px;align-items:center}.permission-actions{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0;background:#fff;border-bottom:1px solid #e8ebf2}.permission-actions #permissionSaveStatus{font-size:12px}.permission-actions button:disabled{opacity:.65;cursor:wait}.actions{display:flex;gap:7px;flex-wrap:wrap}@media(max-width:650px){.grid{grid-template-columns:1fr}.item{align-items:flex-start;flex-direction:column}}
   </style></head><body><main class="wrap">
     <header class="panel"><h1>Admin Access Management</h1><div class="muted">Invite administrators, approve accepted requests and manage individual permissions.</div></header>
   <section class="panel"><h2>Invite an Admin</h2><div class="grid"><label class="field">Full name<input id="name" maxlength="80" autocomplete="name" required></label><label class="field">Email<input id="email" type="email" maxlength="254" autocomplete="email" required></label></div><p><button class="primary" id="send" type="button">Compose invitation email</button></p><div id="status" class="muted" role="status" aria-live="polite"></div></section>
