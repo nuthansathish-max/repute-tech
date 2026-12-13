@@ -31,6 +31,16 @@ test('generated Admin access management asset is valid JavaScript after template
   }
 });
 
+
+test('permission editor keeps save controls visible and verifies persisted grants before closing', () => {
+  assert.ok(source.includes('class=permission-actions'));
+  assert.ok(source.includes('position:sticky;top:0'));
+  assert.ok(source.includes('Saving permissions…'));
+  assert.ok(source.includes('const verified=await api("/api/admin/access/"+button.dataset.perms+"/permissions")'));
+  assert.ok(source.includes('Save failed: "+error.message'));
+  assert.ok(source.includes('Permissions saved and verified.'));
+});
+
 test('invitation composer sends a server-created, single-use invitation URL through the user email app', () => {
   assert.ok(source.includes('function invitationMailto(invitation)'));
   assert.ok(source.includes('invitation.inviteUrl'));
