@@ -161,6 +161,9 @@ async function load(){
     // Page data requests are independent and already handle their own errors.
     // Do not hold the entire dashboard startup open while any one section loads.
     Promise.allSettled(jobs).catch(()=>{});
+    // Restore the section the user was viewing when they pressed the global Refresh button.
+    let refreshPage=null;try{refreshPage=sessionStorage.getItem('repute_refresh_active_page');sessionStorage.removeItem('repute_refresh_active_page')}catch{}
+    if(refreshPage&&$(refreshPage))showPage(refreshPage);
   }catch(e){$('businessName').textContent='Setup needed: '+e.message}
 }
 function openAnalytics(){if(!businessId){toast('Please wait for your business to load, then open Analytics again.');return}location.href='/analytics?businessId='+encodeURIComponent(businessId)}
@@ -172,7 +175,7 @@ $('createMenu').onclick=async()=>{try{await post(`/businesses/${businessId}/menu
 $('addItem').onclick=async()=>{try{await post(`/menus/${$('menuSelect').value}/items`,{name:$('itemName').value,price:Number($('itemPrice').value||0),category:$('itemCategory').value,description:$('itemDescription').value});toast('Menu item added');await loadMenus()}catch(e){toast(e.message)}};
 $('createCampaign').onclick=async()=>{try{await post(`/businesses/${businessId}/campaigns`,{name:$('campName').value,message:$('campMessage').value});toast('Campaign created');await loadCampaigns()}catch(e){toast(e.message)}};
 $('aiGenerate').onclick=async()=>{try{const d=await post('/reviews/ai-reply',{text:$('aiText').value});$('aiOutput').style.display='block';$('aiOutput').textContent=d.reply||d.text||'No suggestion';}catch(e){$('aiOutput').style.display='block';$('aiOutput').textContent=e.message}};
-$('syncGoogle').onclick=async()=>{try{await post(`/businesses/${businessId}/reviews/sync`,{});toast('Google review sync started');await load()}catch(e){toast(e.message)}};$('refresh').onclick=()=>load();$('loadReviews').onclick=()=>loadReviews();
+$('syncGoogle').onclick=async()=>{try{await post(`/businesses/${businessId}/reviews/sync`,{});toast('Google review sync started');await load()}catch(e){toast(e.message)}};$('refresh').onclick=()=>{const activePage=document.querySelector('.page.active')?.id||'dashboard';try{sessionStorage.setItem('repute_refresh_active_page',activePage)}catch{};window.location.reload()};$('loadReviews').onclick=()=>loadReviews();
 function continueAfterTrial(){if(!businessId){toast('Your business could not be identified. Please refresh and try again.');return}showPage('pricing')}
 function showPage(page){
   if(trialExpired&&!['trialEnded','pricing','subscriptionPayment','settings'].includes(page))page='trialEnded';
