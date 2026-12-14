@@ -95,7 +95,7 @@
     const status=String(o.status||'PENDING').toUpperCase();
     const kitchen=view==='kitchen';
     const items=(o.items||[]).map(i=>{
-      if(kitchen)return '<div><strong>'+esc(i.itemName)+'</strong><span style="float:right;font-weight:800">'+Number(i.quantity||0)+' ×</span></div>';
+      if(kitchen)return '<div><strong>'+esc(i.itemName)+'</strong><span style="float:right;font-weight:800">'+Number(i.quantity||0)+'</span></div>';
       return '<div><strong>'+esc(i.itemName)+'</strong><span style="float:right;font-weight:750">'+Number(i.quantity||0)+' × '+money(i.unitPrice)+' <span style="color:#657568">· '+money(i.lineTotal)+'</span></span></div>';
     }).join('');
     const actions=[];
