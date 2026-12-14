@@ -93,17 +93,28 @@
   function statusLabel(status){return status==='PENDING'?'Pending':status==='ACCEPTED'?'In kitchen':status==='DELIVERED'?'Ready':status==='CANCELLED'?'Declined':status}
   function renderOrderCard(o,view){
     const status=String(o.status||'PENDING').toUpperCase();
-    const items=(o.items||[]).map(i=>'<div><strong>'+esc(i.itemName)+'</strong><span style="float:right;font-weight:750">'+Number(i.quantity||0)+' × '+money(i.unitPrice)+' <span style="color:#657568">· '+money(i.lineTotal)+'</span></span></div>').join('');
+    const kitchen=view==='kitchen';
+    const items=(o.items||[]).map(i=>{
+      if(kitchen)return '<div><strong>'+esc(i.itemName)+'</strong><span style="float:right;font-weight:800">'+Number(i.quantity||0)+' ×</span></div>';
+      return '<div><strong>'+esc(i.itemName)+'</strong><span style="float:right;font-weight:750">'+Number(i.quantity||0)+' × '+money(i.unitPrice)+' <span style="color:#657568">· '+money(i.lineTotal)+'</span></span></div>';
+    }).join('');
     const actions=[];
     if(view==='orders'&&status==='PENDING'){
       actions.push('<button class="order-action send" type="button" data-order-id="'+esc(o.id)+'" data-next-status="ACCEPTED">Send to Kitchen →</button>');
       actions.push('<button class="order-action decline" type="button" data-order-id="'+esc(o.id)+'" data-next-status="CANCELLED">Cancel order</button>');
     }
-    if(view==='kitchen'&&status==='ACCEPTED'){
+    if(kitchen&&status==='ACCEPTED'){
       actions.push('<button class="order-action ready" type="button" data-order-id="'+esc(o.id)+'" data-next-status="DELIVERED">✓ Mark Ready</button>');
       actions.push('<button class="order-action decline" type="button" data-order-id="'+esc(o.id)+'" data-next-status="CANCELLED">Decline order</button>');
     }
-    const meta=[new Date(o.createdAt).toLocaleString(),o.menu?.name||'',o.notes?'Note: '+o.notes:''].filter(Boolean).map(esc).join(' · ');
+    const created=new Date(o.createdAt);
+    const dateTime=kitchen
+      ? [created.toLocaleDateString(),created.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})].join(' · ')
+      : created.toLocaleString();
+    const meta=[dateTime,o.menu?.name||'',!kitchen&&o.notes?'Note: '+o.notes:''].filter(Boolean).map(esc).join(' · ');
+    if(kitchen){
+      return '<article class="order-card" data-order-id="'+esc(o.id)+'"><div class="order-card-head"><div style="font-size:16px;font-weight:900;color:#293a2d">'+esc(o.orderNumber)+'</div></div><div class="order-items">'+(items||'<div>No item details available.</div>')+'</div><div class="sub" style="line-height:1.6">'+meta+'</div>'+(actions.length?'<div class="order-actions">'+actions.join('')+'</div>':'')+'</article>';
+    }
     return '<article class="order-card" data-order-id="'+esc(o.id)+'"><div class="order-card-head"><div><div style="font-size:16px;font-weight:900;color:#293a2d">'+esc(o.orderNumber)+'</div><div class="sub" style="margin-top:5px">'+esc(o.customerName)+(o.customerPhone?' · '+esc(o.customerPhone):'')+'</div></div><span class="order-status '+status.toLowerCase()+'">'+esc(statusLabel(status))+'</span></div><div class="order-items">'+(items||'<div>No item details available.</div>')+'</div><div class="sub" style="line-height:1.6">'+meta+'</div><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px"><span class="sub">Pay at store</span><strong style="font-size:19px;color:#293a2d">'+money(o.total)+'</strong></div>'+(actions.length?'<div class="order-actions">'+actions.join('')+'</div>':'')+'</article>';
   }
   function renderOrders(){
