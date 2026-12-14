@@ -120,27 +120,6 @@ async function load(){
       if(feature&&window.planFeatureEntitlements?.[feature]===false&&!isPlatformAdmin)return false;
       return owner||window.businessPermissions[k]===true;
     };
-    if(can('DASHBOARD')){
-      try{
-        const d=await get(`/businesses/${businessId}/dashboard`);
-        window.planFeatureEntitlements=d.featureEntitlements||{};
-        $('rating').textContent=`${d.metrics.averageRating} ★`;
-        $('reviewCount').textContent=d.metrics.reviewCount;
-        $('qrScans').textContent=d.metrics.qrScans;
-        $('customers').textContent=d.metrics.customers;
-        $('positiveRate').textContent=`${d.metrics.positiveRate}%`;
-        $('messages').textContent=d.metrics.messagesDelivered||0;
-        $('plan').textContent=d.business.subscription?.plan||'—';
-        $('aReviews').textContent=d.metrics.reviewCount;
-        $('aQr').textContent=d.metrics.qrScans;
-        $('aDelivered').textContent=d.metrics.messagesDelivered||0;
-        $('positiveBar').style.width=`${d.metrics.positiveRate}%`;
-        $('adminBusinesses').textContent=bs.length;
-        $('adminPlan').textContent=d.business.subscription?.plan||'—';
-        renderRecent(d.recentReviews);
-      }catch{}
-    }
-
     const jobs=[];
     if(can('REVIEWS'))jobs.push(loadReviews());
     if(can('QR'))jobs.push(loadQr());
@@ -149,7 +128,40 @@ async function load(){
     if(can('WHATSAPP'))jobs.push(loadCampaigns());
     if(can('PRICING'))jobs.push(loadPricing(),loadPlanRequests());
     if(['ADMIN','SUPER_ADMIN'].includes(String(window.currentUser?.role||'').toUpperCase()))jobs.push(loadAdminPlans(),loadAdminPlanRequests());
-    await Promise.allSettled(jobs);
+
+    // Start the dashboard metrics request independently. A slow overview endpoint
+    // must never prevent Reviews, QR, Menu, Customers, or other sections from loading.
+    if(can('DASHBOARD')){
+      (async()=>{
+        try{
+          const d=await get(`/businesses/${encodeURIComponent(businessId)}/dashboard`);
+          window.planFeatureEntitlements=d.featureEntitlements||{};
+          const m=d.metrics||{};
+          $('rating').textContent=`${m.averageRating??'—'} ★`;
+          $('reviewCount').textContent=m.reviewCount??0;
+          $('qrScans').textContent=m.qrScans??0;
+          $('customers').textContent=m.customers??0;
+          $('positiveRate').textContent=`${m.positiveRate??0}%`;
+          $('messages').textContent=m.messagesDelivered||0;
+          $('plan').textContent=d.business?.subscription?.plan||'—';
+          $('aReviews').textContent=m.reviewCount??0;
+          $('aQr').textContent=m.qrScans??0;
+          $('aDelivered').textContent=m.messagesDelivered||0;
+          $('positiveBar').style.width=`${m.positiveRate??0}%`;
+          $('adminBusinesses').textContent=bs.length;
+          $('adminPlan').textContent=d.business?.subscription?.plan||'—';
+          renderRecent(Array.isArray(d.recentReviews)?d.recentReviews:[]);
+        }catch(e){
+          console.warn('Dashboard overview could not be refreshed:',e);
+        }finally{
+          const activePage=document.querySelector('.page.active');
+          if(activePage)showPage(activePage.id);
+        }
+      })();
+    }
+    // Page data requests are independent and already handle their own errors.
+    // Do not hold the entire dashboard startup open while any one section loads.
+    Promise.allSettled(jobs).catch(()=>{});
   }catch(e){$('businessName').textContent='Setup needed: '+e.message}
 }
 function useReview(id){const r=cache.reviews.find(x=>x.id===id);if(!r)return;$('aiText').value=r.text||'';showPage('ai')}
