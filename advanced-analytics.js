@@ -62,13 +62,22 @@ function install(app){if(installed)return;installed=true;
     const user=await sessionUser(req);if(!user)return res.status(401).json({error:'Authentication required'});const business=await allowedBusiness(user,req.params.businessId);if(!business)return res.status(404).json({error:'Business not found'});
     if(!(await isPlanFeatureEnabled(business.id,'ADVANCEDANALYTICS',{failClosed:true})))return res.status(403).json({error:'Advanced Analytics is not included in your current subscription plan. Please upgrade your plan to access this dashboard.',feature:'ADVANCEDANALYTICS',featureDisabled:true});
     const range=['day','week','month'].includes(String(req.query.range))?String(req.query.range):'month';const start=rangeStart(range);const days=range==='day'?1:range==='week'?7:30;const businessId=business.id;
-    const [orders,reviews,scans,totalQr,allCustomerOrders]=await Promise.all([
+    const [orders,reviews,scans,totalQr]=await Promise.all([
       prisma.order.findMany({where:{businessId,createdAt:{gte:start}},select:{id:true,total:true,createdAt:true,customerId:true,customerPhone:true,items:{select:{itemName:true,quantity:true,lineTotal:true}}},orderBy:{createdAt:'asc'}}),
       prisma.review.findMany({where:{businessId,createdAt:{gte:start}},select:{rating:true,createdAt:true,sentiment:true}}),
       prisma.qrScan.findMany({where:{qr:{businessId},scannedAt:{gte:start}},select:{scannedAt:true}}),
-      prisma.smartQr.aggregate({where:{businessId},_sum:{scanCount:true}}),
-      (async()=>{const customerIds=[...new Set(orders.map(o=>o.customerId).filter(Boolean))];const customerPhones=[...new Set(orders.filter(o=>!o.customerId&&o.customerPhone).map(o=>o.customerPhone))];const clauses=[];if(customerIds.length)clauses.push({customerId:{in:customerIds}});if(customerPhones.length)clauses.push({customerPhone:{in:customerPhones}});if(!clauses.length)return [];return prisma.order.findMany({where:{businessId,createdAt:{lt:start},OR:clauses},select:{customerId:true,customerPhone:true,createdAt:true}})})()
+      prisma.smartQr.aggregate({where:{businessId},_sum:{scanCount:true}})
     ]);
+    // Use the completed period orders to target the historical lookup.
+    const customerIds=[...new Set(orders.map(o=>o.customerId).filter(Boolean))];
+    const customerPhones=[...new Set(orders.filter(o=>!o.customerId&&o.customerPhone).map(o=>o.customerPhone))];
+    const clauses=[];
+    if(customerIds.length)clauses.push({customerId:{in:customerIds}});
+    if(customerPhones.length)clauses.push({customerPhone:{in:customerPhones}});
+    const allCustomerOrders=clauses.length?await prisma.order.findMany({
+      where:{businessId,createdAt:{lt:start},OR:clauses},
+      select:{customerId:true,customerPhone:true,createdAt:true}
+    }):[];
     const revenue=orders.reduce((s,o)=>s+Number(o.total||0),0);const avgOrder=orders.length?revenue/orders.length:0;const avgRating=reviews.length?reviews.reduce((s,r)=>s+r.rating,0)/reviews.length:0;const positive=reviews.filter(r=>r.rating>=4).length;const neutral=reviews.filter(r=>r.rating===3).length;const negative=reviews.filter(r=>r.rating<=2).length;
     const firstSeen=new Map();for(const o of [...allCustomerOrders,...orders]){const key=customerKey(o);if(key&&!firstSeen.has(key))firstSeen.set(key,o.createdAt)}
     const periodCounts=new Map();for(const o of orders){const key=customerKey(o);if(key)periodCounts.set(key,(periodCounts.get(key)||0)+1)}
