@@ -76,21 +76,32 @@ async function loadAdminPlanRequests(){try{const d=await get('/admin/plan-reques
 async function load(){
   try{
     const requestedBusinessId=new URLSearchParams(window.location.search).get('businessId')||'';
-    const bs=await get(requestedBusinessId?'/businesses?businessId='+encodeURIComponent(requestedBusinessId):'/businesses');
-    if(!bs.length)throw new Error('No business found. Complete onboarding first.');
     const rememberedBusinessId=requestedBusinessId||localStorage.getItem('rp_selected_business_id')||'';
+    const bs=await get(rememberedBusinessId?'/businesses?businessId='+encodeURIComponent(rememberedBusinessId):'/businesses');
+    if(!Array.isArray(bs)||!bs.length)throw new Error('No business found. Complete onboarding first.');
     const selectedBusiness=bs.find(b=>String(b.id)===String(rememberedBusinessId))||bs[0];
     businessId=selectedBusiness.id;
     localStorage.setItem('rp_selected_business_id',businessId);
     window.businessId=businessId;
-    try{await post('/businesses/select',{businessId})}catch(selectionError){/* Keep the page usable if selection persistence is unavailable. */}
+    // Persist the selected workspace without blocking the first dashboard paint.
+    post('/businesses/select',{businessId}).catch(()=>{});
     window.adminFeatureFlags=selectedBusiness.adminFeatureFlags||{};
     window.planFeatureEntitlements={};
     $('businessName').textContent=`${selectedBusiness.name} · ${selectedBusiness.type||'Business'}`;
-    try{window.currentBusinessOwner=await get(`/businesses/${encodeURIComponent(businessId)}/owner-profile`);setAccountFields(window.currentBusinessOwner)}catch(ownerError){window.currentBusinessOwner=null;setAccountFields()}
 
-    let access={role:window.currentUser?.role||'STAFF',permissions:{}};
-    try{access=await get(`/businesses/${businessId}/permissions/me`)}catch{}
+    // These requests are independent; run them together instead of serially.
+    const [ownerResult,accessResult]=await Promise.allSettled([
+      get(`/businesses/${encodeURIComponent(businessId)}/owner-profile`),
+      get(`/businesses/${businessId}/permissions/me`)
+    ]);
+    if(ownerResult.status==='fulfilled'){
+      window.currentBusinessOwner=ownerResult.value;
+      setAccountFields(window.currentBusinessOwner);
+    }else{
+      window.currentBusinessOwner=null;
+      setAccountFields();
+    }
+    const access=accessResult.status==='fulfilled'?accessResult.value:{role:window.currentUser?.role||'STAFF',permissions:{}};
     window.businessPermissions=access.permissions||{};
     window.businessRole=access.role||window.currentUser?.role||'STAFF';
     if(window.reputeApplyPermissions) await window.reputeApplyPermissions();
