@@ -60,6 +60,33 @@ body{background:var(--bg);color:var(--ink)}
 .checkout-field label{color:#52694f}
 .checkout-field input{border-color:#dce4d5;background:#fffefa}
 .checkout-back{color:#52694f}
+
+/* Keep the onboarding wizard in the same sage palette */
+.kyc-banner{background:linear-gradient(110deg,#52694f,#71866c 68%,#a9b89e);color:#fff}
+.kyc-banner p{color:#edf3e9}
+.kyc-eyebrow{color:#e4eadc}
+.kyc-stepbar{background:#f6f8f2;border-bottom-color:#e1e8dc}
+.kyc-stepbar button{border-color:#dce4d5;color:#66745f}
+.kyc-stepbar button i{background:#e8eee4;color:#52694f}
+.kyc-stepbar button.active{border-color:#71866c;background:#e8eee4;color:#52694f;box-shadow:0 4px 12px rgba(82,105,79,.10)}
+.kyc-stepbar button.active i,.kyc-stepbar button.complete i{background:#52694f;color:#fff}
+.kyc-stepbar button.complete{border-color:#b8c9b1;color:#52694f}
+.kyc-panel-head h3,.kyc-review-row b{color:#52694f}
+.kyc-panel-head p,.kyc-review-row span,.kyc-loading{color:#77796f}
+.kyc-option{border-color:#dfe6d8;background:linear-gradient(155deg,#fffefa,#f7f8f2);color:#292b25}
+.kyc-option strong{color:#52694f}
+.kyc-option.selected{border-color:#71866c;background:linear-gradient(145deg,#e8eee4,#fffefa);box-shadow:0 7px 18px rgba(82,105,79,.10)}
+.kyc-cat-icon{background:#e8eee4;color:#52694f}
+.kyc-custom{background:#f6f3e9;border-color:#e1e4d8}
+.kyc-custom label,.kyc-form-grid label{color:#52694f}
+.kyc-custom textarea,.kyc-custom input,.kyc-form-grid input,.kyc-form-grid textarea{border-color:#dce4d5;background:#fffefa}
+.kyc-custom textarea:focus,.kyc-custom input:focus,.kyc-form-grid input:focus,.kyc-form-grid textarea:focus{border-color:#71866c;box-shadow:0 0 0 3px rgba(113,134,108,.14)}
+.kyc-preserve,.kyc-safe-note{background:#e8eee4;border-color:#d5e1ce;color:#52694f}
+.kyc-footer{border-top-color:#e1e8dc;background:#fbfcf7}
+.kyc-actions .btn{background:linear-gradient(100deg,#71866c,#52694f)}
+.kyc-actions .btn.secondary{background:#fffefa;color:#52694f;border-color:#dce4d5}
+.kyc-message{color:#52694f}
+.kyc-tag{background:#f2f0e4;color:#8a6b3c}
 </style></head>
 <body>
 <div id="authOverlay" style="position:fixed;inset:0;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;z-index:9999"><div class="card" style="width:min(420px,92vw);padding:28px"><div class="section-title" style="font-size:20px">Welcome to reputetechs.in</div><p class="sub">Sign in to your workspace.</p><div class="form"><input id="authName" placeholder="Name" style="display:none"><input id="authEmail" type="email" placeholder="Email"><input id="authPassword" type="password" placeholder="Password"><button class="btn" id="authSubmit">Sign in</button><button class="btn secondary" id="googleBtn">Continue with Google</button><button class="btn secondary" id="toggleAuth">Create account</button><div id="authMsg" class="sub"></div></div></div></div>
