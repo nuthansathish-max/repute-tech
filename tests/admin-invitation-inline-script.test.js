@@ -81,3 +81,10 @@ test('Admin access page loads the UI from its dedicated static asset while data 
   assert.ok(source.includes('const actor = await requireSuperAdmin(req, res); if (!actor) return;'));
   assert.ok(source.includes('window.__adminAccessLoaded = true;'));
 });
+
+
+test('custom permission template label reflects saved grants and manual checkbox edits', () => {
+  assert.ok(source.includes("effectivePermissions.size ? 'customised permissions' : 'no permissions'"));
+  assert.ok(source.includes('const updateCustomTemplateLabel=()=>'));
+  assert.ok(source.includes('templateSelect.value="CUSTOM"'));
+});
