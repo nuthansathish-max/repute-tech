@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import {
   ADMIN_PERMISSION_KEYS,
   ADMIN_DELEGABLE_PERMISSION_KEYS,
@@ -88,4 +89,16 @@ test('manage and export grants also allow the matching dashboard to be viewed', 
   assert.equal(hasAdminPermission(access, 'TENANTS_VIEW'), true);
   assert.equal(hasAdminPermission(access, 'PAYMENTS_VIEW'), true);
   assert.equal(hasAdminPermission(access, 'WEBHOOKS_VIEW'), true);
+});
+
+
+test('restricted Admin dashboards render a consistent blocked screen instead of blank content', async () => {
+  const page = await readFile(new URL('../admin-management.js', import.meta.url), 'utf8');
+  assert.ok(page.includes("if(section.dataset.adminBlocked==='true')return;"));
+  assert.ok(page.includes("const renderBlockedDashboard=(view)=>"));
+  assert.ok(page.includes("section.dataset.adminBlocked='true'"));
+  assert.ok(page.includes("section.replaceChildren(wrap)"));
+  assert.ok(page.includes("Dashboard blocked by owner"));
+  assert.ok(page.includes("Please contact the Repute Tech owner or customer care"));
+  assert.ok(page.includes("section.hidden=false;if(allowed){delete section.dataset.adminBlocked;}else{renderBlockedDashboard(view);}"));
 });
