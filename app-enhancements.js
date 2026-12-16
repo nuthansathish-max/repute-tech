@@ -191,24 +191,36 @@
 
   async function enhanceQR(){
     const btn=$('createQr'),list=$('qrList');if(!btn||!list)return;
-    async function render(){
-      const b=await getBusiness();
-      const rows=await req(`/businesses/${encodeURIComponent(b.id)}/qr`);
-      list.innerHTML=rows.map(q=>{
-        const destination=q.destination?.url||`${location.origin}/public/qr/${encodeURIComponent(q.slug)}`;
-        const img=`https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=${encodeURIComponent(destination)}`;
+    let activeBusinessId='';
+    let cachedRows=[];
+    function renderRows(rows){
+      const unique=new Map();
+      rows.forEach(q=>{if(q?.id)unique.set(q.id,q)});
+      cachedRows=Array.from(unique.values());
+      list.innerHTML=cachedRows.map(q=>{
+        const destination=q.destination?.url||q.qrUrl||`${location.origin}/q/${encodeURIComponent(q.slug)}`;
+        const img=q.qrImageUrl||`https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=${encodeURIComponent(destination)}`;
         const hub=q.qrUrl||destination;
-        return `<div class="item"><b>${esc(q.name)}</b><div class="sub">${esc(q.slug)} · ${q.scanCount||0} scans</div><img src="${img}" alt="QR code" style="width:180px;height:180px;border:1px solid #e6e8ef;border-radius:8px;margin-top:10px"><div class="row" style="margin-top:8px;flex-wrap:wrap"><a class="btn secondary" href="${img}" download="${esc(q.slug)}-qr.png">Download QR</a><a class="btn secondary" href="${hub}" target="_blank" rel="noopener">Customer Hub</a></div></div>`
+        return `<div class="item" data-qr-id="${esc(q.id)}"><b>${esc(q.name)}</b><div class="sub">${esc(q.slug)} · ${q.scanCount||0} scans</div><img src="${img}" alt="QR code" style="width:180px;height:180px;border:1px solid #e6e8ef;border-radius:8px;margin-top:10px"><div class="row" style="margin-top:8px;flex-wrap:wrap"><a class="btn secondary" href="${img}" download="${esc(q.slug)}-qr.png">Download QR</a><a class="btn secondary" href="${hub}" target="_blank" rel="noopener">Customer Hub</a></div></div>`
       }).join('')||'<div class="sub">No QR codes yet.</div>';
+    }
+    async function render(newlyCreated=[]){
+      const b=await getBusiness();
+      activeBusinessId=String(window.businessId||b.id);
+      const rows=await req(`/businesses/${encodeURIComponent(activeBusinessId)}/qr?refresh=${Date.now()}`);
+      renderRows([...newlyCreated,...rows]);
     }
     btn.onclick=async()=>{btn.disabled=true;btn.textContent='Creating…';try{
       const b=await getBusiness();
+      const business=String(window.businessId||b.id);
       const name=$('qrName').value.trim();const slug=$('qrSlug').value.trim().toLowerCase();
       if(!name||!slug)throw new Error('Enter a QR name and slug');
-      await post(`/businesses/${encodeURIComponent(b.id)}/qr`,{name,slug});
+      const created=await post(`/businesses/${encodeURIComponent(business)}/qr`,{name,slug});
+      if(!created?.id)throw new Error('The server did not confirm that this QR was saved. Please try again.');
       $('qrName').value='';$('qrSlug').value='';
+      renderRows([created,...cachedRows]);
       notify('QR created successfully');
-      await render();
+      try{await render([created])}catch(refreshError){renderRows([created,...cachedRows]);notify('QR saved. The list refresh failed, but the new QR is shown.')}
     }catch(e){notify(e.message||'Unable to create QR')}finally{btn.disabled=false;btn.textContent='Create QR'}};
     try{await render()}catch(e){list.innerHTML=`<div class="sub">${esc(e.message)}</div>`}
   }
