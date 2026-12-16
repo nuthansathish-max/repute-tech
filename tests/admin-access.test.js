@@ -103,3 +103,22 @@ test('restricted Admin dashboards render a consistent blocked screen instead of 
   assert.ok(page.includes("section.hidden=false;if(allowed){delete section.dataset.adminBlocked;}else{renderBlockedDashboard(view);}"));
   assert.ok(!page.includes('Admin access is not configured yet'));
 });
+
+
+test('blocked Admin dashboard sections stay hidden until selected, preventing stacked blocked cards', async () => {
+  const page = await readFile(new URL('../admin-management.js', import.meta.url), 'utf8');
+  assert.ok(page.includes("section.dataset.adminBlocked='true';section.hidden=true;section.classList.add('hidden')"));
+  assert.ok(page.includes("if(section.querySelector('.access-blocked-wrap'))return"));
+  assert.ok(page.includes("if(allowed){delete section.dataset.adminBlocked;section.hidden=false;}else{renderBlockedDashboard(view);}"));
+});
+
+test('blocked dashboard navigation still updates the active sidebar item and heading before returning', async () => {
+  const page = await readFile(new URL('../admin-management.js', import.meta.url), 'utf8');
+  const showStart = page.indexOf('async function show(view)');
+  const blockedReturn = page.indexOf("if(section.dataset.adminBlocked==='true')return;", showStart);
+  const activeUpdate = page.indexOf("btn.classList.toggle('active',btn.dataset.view===view)", showStart);
+  const titleUpdate = page.indexOf("$('title').textContent=titles[view]?.[0]||view;", showStart);
+  assert.ok(showStart >= 0 && blockedReturn > showStart);
+  assert.ok(activeUpdate > showStart && activeUpdate < blockedReturn);
+  assert.ok(titleUpdate > showStart && titleUpdate < blockedReturn);
+});
