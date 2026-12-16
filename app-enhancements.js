@@ -206,17 +206,18 @@
     }
     async function render(newlyCreated=[]){
       const b=await getBusiness();
-      activeBusinessId=String(window.businessId||b.id);
+      activeBusinessId=String(b.id);window.businessId=activeBusinessId;
       const rows=await req(`/businesses/${encodeURIComponent(activeBusinessId)}/qr?refresh=${Date.now()}`);
-      renderRows([...newlyCreated,...rows]);
+      renderRows([...rows,...newlyCreated]);
     }
     btn.onclick=async()=>{btn.disabled=true;btn.textContent='Creating…';try{
       const b=await getBusiness();
-      const business=String(window.businessId||b.id);
+      const business=String(b.id);window.businessId=business;
       const name=$('qrName').value.trim();const slug=$('qrSlug').value.trim().toLowerCase();
       if(!name||!slug)throw new Error('Enter a QR name and slug');
       const created=await post(`/businesses/${encodeURIComponent(business)}/qr`,{name,slug});
       if(!created?.id)throw new Error('The server did not confirm that this QR was saved. Please try again.');
+      window.__reputeQrLastMutationAt=Date.now();
       $('qrName').value='';$('qrSlug').value='';
       renderRows([created,...cachedRows]);
       notify('QR created successfully');
