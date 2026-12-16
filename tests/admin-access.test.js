@@ -101,4 +101,5 @@ test('restricted Admin dashboards render a consistent blocked screen instead of 
   assert.ok(page.includes("Dashboard blocked by owner"));
   assert.ok(page.includes("Please contact the Repute Tech owner or customer care"));
   assert.ok(page.includes("section.hidden=false;if(allowed){delete section.dataset.adminBlocked;}else{renderBlockedDashboard(view);}"));
+  assert.ok(!page.includes('Admin access is not configured yet'));
 });
