@@ -8,33 +8,6 @@ const originalPost = express.application.post;
 express.application.post = function patchedPost(path, ...handlers) {
   const result = originalPost.call(this, path, ...handlers);
 
-  // Legacy frontend route -> canonical POST /api/qr.
-  if (path === '/api/qr') {
-    const authHandler = handlers[0];
-    const routeHandlers = handlers.slice(1);
-    originalPost.call(
-      this,
-      '/api/businesses/:businessId/qr',
-      authHandler,
-      (req, _res, next) => {
-        const name = String(req.body?.name || '').trim();
-        const slug = String(req.body?.slug || '').trim().toLowerCase();
-        if (!name || !slug) return next(Object.assign(new Error('QR name and slug are required'), { status: 400 }));
-        req.body = {
-          businessId: req.params.businessId,
-          name,
-          slug,
-          destination: {
-            type: 'CUSTOMER_HUB',
-            url: `${req.protocol}://${req.get('host')}/public/qr/${encodeURIComponent(slug)}`
-          }
-        };
-        return next();
-      },
-      ...routeHandlers
-    );
-  }
-
   // Legacy standalone AI assistant route. It generates a reply without creating a fake review record.
   if (path === '/api/reviews/:id/ai-reply') {
     const authHandler = handlers[0];
