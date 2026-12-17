@@ -8,19 +8,36 @@ const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
 test('login and signup provide animated red and green inline feedback',()=>{
   assert.match(html,/#authMsg\.auth-error/);
   assert.match(html,/#authMsg\.auth-success/);
-  assert.match(html,/max-height \.22s ease/);
+  assert.match(html,/max-height \.28s ease/);
   assert.match(html,/showAuthFeedback\(e\.message\|\|/);
   assert.match(html,/Password correct\. Signed in successfully\./);
 });
 
 test('signup shows live password strength without replacing the existing UI theme',()=>{
   assert.match(html,/authPasswordFeedback/);
-  assert.match(html,/Strong password\. Good to go\./);
-  assert.match(html,/Weak password/);
+  assert.match(html,/Strong\. Long beats clever\./);
+  assert.match(html,/Keep going/);
   assert.match(html,/--bg:#f6f3e9/);
   assert.match(html,/--p:#71866c/);
 });
 
+
+test('signup password strength uses animated underline, glowing tick and created state',()=>{
+  assert.match(html,/auth-strength-track/);
+  assert.match(html,/auth-strength-check/);
+  assert.match(html,/Strong\. Long beats clever\./);
+  assert.match(html,/@keyframes authCheckPop/);
+  assert.match(html,/showSignupCreated\(\)/);
+  assert.match(html,/setTimeout\(\(\)=>\{location\.href=d\.onboardingUrl\|\|'\/business-setup';\},850\)/);
+});
+
+test('Admin password feedback animates its red and green input states',()=>{
+  const adminAuth=fs.readFileSync(new URL('../admin-auth.js',import.meta.url),'utf8');
+  assert.match(adminAuth,/@keyframes feedbackSlide/);
+  assert.match(adminAuth,/@keyframes feedbackPop/);
+  assert.match(adminAuth,/feedback-check/);
+  assert.match(adminAuth,/input\.classList\.add\(type==="success"\?"auth-success":"auth-error"\)/);
+});
 test('auth requests prevent duplicate clicks and expose immediate loading state',()=>{
   assert.match(html,/if\(authRequestPending\)return/);
   assert.match(html,/button\.disabled=true/);
