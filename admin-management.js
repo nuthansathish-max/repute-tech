@@ -1270,9 +1270,13 @@ async function loadPlans(){const d=await api('/admin/plans');$('planCount').text
   const deliveries=d.recentDeliveries||[];$('webhookDeliveries').innerHTML=deliveries.length?'<div class="row" style="grid-template-columns:1.3fr 1fr 70px 70px 1.5fr 150px;min-width:900px;font-weight:700"><div>Event</div><div>Status</div><div>Attempts</div><div>HTTP</div><div>Error</div><div>Time</div></div>'+deliveries.map(x=>'<div class="row" data-webhook-status="'+esc(x.status||'').toUpperCase()+'" style="grid-template-columns:1.3fr 1fr 70px 70px 1.5fr 150px;min-width:900px"><div><b>'+esc(x.eventType||'Event')+'</b></div><div>'+esc(x.status||'—')+'</div><div>'+Number(x.attempts||0)+'</div><div>'+esc(x.responseCode||'—')+'</div><div>'+esc(x.error||'—')+'</div><div>'+esc(x.createdAt?new Date(x.createdAt).toLocaleString('en-IN'):'—')+'</div></div>').join(''):'<div class="empty">No webhook deliveries yet.</div>';
   const events=d.recentEvents||[];$('webhookEvents').innerHTML=events.length?'<div class="row" style="grid-template-columns:1.35fr 1fr 1fr 150px;min-width:720px;font-weight:700"><div>Event</div><div>Entity</div><div>Actor</div><div>Time</div></div>'+events.map(x=>'<div class="row" data-webhook-event="'+esc(x.action||'')+'" style="grid-template-columns:1.35fr 1fr 1fr 150px"><div><b>'+esc(x.action||'Event')+'</b></div><div>'+esc(x.entity||'Platform')+(x.entityId?'<div class="sub">'+esc(x.entityId)+'</div>':'')+'</div><div>'+esc(x.actor||'System')+'</div><div>'+esc(x.createdAt?new Date(x.createdAt).toLocaleString('en-IN'):'—')+'</div></div>').join(''):'<div class="empty">No verified platform events recorded yet.</div>';
  } async function loadSystem(){const d=await api('/admin/system');$('ovDb').textContent=d.database?'ONLINE':'ERROR';$('ovDb').style.color=d.database?'var(--good)':'var(--bad)'}
- async function loadOverviewInsights(){
+ async function loadOverviewInsights(businessesReady){
   try{
-   const [u,o,r,a]=await Promise.all([api('/admin/users'),api('/admin/orders'),api('/admin/reviews'),api('/admin/audit')]);
+   // Kick off the independent insight requests immediately, alongside the
+   // other Overview loaders. Wait for businesses only before using its rows.
+   const insightsPromise=Promise.all([api('/admin/users'),api('/admin/orders'),api('/admin/reviews'),api('/admin/audit')]);
+   if(businessesReady)await businessesReady;
+   const [u,o,r,a]=await insightsPromise;
    users=u.users||[];
    const logs=a.logs||[];
    $('ovUsers').textContent=users.length;
@@ -1516,8 +1520,8 @@ async function loadPlans(){const d=await api('/admin/plans');$('planCount').text
     // Start independent requests together so dashboard navigation does not
     // serialize unrelated API round-trips behind the slowest endpoint.
     if(view==='overview'){
-     await Promise.all([loadBusinesses(),loadIntegrations(),loadSystem()]);
-     await loadOverviewInsights(); // Uses the business rows loaded above.
+     const businessesReady=loadBusinesses();
+     await Promise.all([businessesReady,loadIntegrations(),loadSystem(),loadOverviewInsights(businessesReady)]);
     }else if(view==='analytics'){
      await Promise.all([loadBusinesses(),loadAnalytics()]);
     }else if(view==='featureflags'){
