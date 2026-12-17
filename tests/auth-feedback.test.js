@@ -41,7 +41,7 @@ test('Admin password feedback animates its red and green input states',()=>{
   assert.match(adminAuth,/@keyframes feedbackSlide/);
   assert.match(adminAuth,/@keyframes feedbackPop/);
   assert.match(adminAuth,/feedback-check/);
-  assert.match(adminAuth,/el\\.innerHTML='<span class=\\"feedback-line\\"/);
+  assert.match(adminAuth,/el\\.replaceChildren\\(\\)/);
   assert.match(adminAuth,/input\.classList\.add\(type==="success"\?"auth-success":"auth-error"\)/);
 });
 test('auth requests prevent duplicate clicks and expose immediate loading state',()=>{
