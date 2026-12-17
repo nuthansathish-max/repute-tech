@@ -1817,8 +1817,8 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  }catch(e){next(e)}});
  originalGet.call(app,'/api/admin/businesses',async(req,res,next)=>{try{
   const user=await requireAdmin(req,res);if(!user)return;
-  const businesses=await prisma.business.findMany({include:{subscription:true,members:{include:{user:{select:{id:true,name:true,email:true,role:true}}}}},orderBy:{createdAt:'desc'}});
-  const mapped=businesses.map(b=>{const owner=b.members.find(m=>m.role==='OWNER');return {id:b.id,name:b.name,type:b.type,slug:b.slug,isOpen:b.isOpen,createdAt:b.createdAt,memberCount:b.members.length,ownerName:owner?.user?.name||null,ownerEmail:owner?.user?.email||null,featureFlags:b.adminFeatureFlags||{},subscription:b.subscription?{plan:b.subscription.plan,status:b.subscription.status,billingInterval:b.subscription.billingInterval,monthlyPrice:b.subscription.monthlyPrice,currentPeriodEnd:b.subscription.currentPeriodEnd}:null}});
+  const businesses=await prisma.business.findMany({select:{id:true,name:true,type:true,slug:true,isOpen:true,createdAt:true,adminFeatureFlags:true,subscription:{select:{plan:true,status:true,billingInterval:true,monthlyPrice:true,currentPeriodEnd:true}},members:{where:{role:'OWNER'},take:1,select:{user:{select:{name:true,email:true}}}},_count:{select:{members:true}}},orderBy:{createdAt:'desc'}});
+  const mapped=businesses.map(b=>{const owner=b.members[0]?.user;return {id:b.id,name:b.name,type:b.type,slug:b.slug,isOpen:b.isOpen,createdAt:b.createdAt,memberCount:b._count.members,ownerName:owner?.name||null,ownerEmail:owner?.email||null,featureFlags:b.adminFeatureFlags||{},subscription:b.subscription?{plan:b.subscription.plan,status:b.subscription.status,billingInterval:b.subscription.billingInterval,monthlyPrice:b.subscription.monthlyPrice,currentPeriodEnd:b.subscription.currentPeriodEnd}:null}});
   const pendingPlanRequests=await prisma.planRequest.count({where:{status:'PENDING'}});
   res.json({businesses:mapped,pendingPlanRequests,adminRole:user.role});
  }catch(e){next(e)}});
@@ -2303,38 +2303,47 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
   const istMidnightUtc=Date.UTC(Number(istYear),Number(istMonth)-1,Number(istDay));
   const istWeekday=new Date(istMidnightUtc).getUTCDay();
   const weekStart=new Date(istMidnightUtc-((istWeekday+6)%7)*86400000-330*60000);
-  const [businesses,activeSubscriptions,trialSubscriptions,pendingRequests,users,paidOrderAgg,monthOrderAgg,yearOrderAgg,paidSubscriptionAgg,weekSubscriptionAgg,monthSubscriptionAgg,yearSubscriptionAgg,paidSubscriptionRequests]=await Promise.all([
-   prisma.business.count(),
-   prisma.subscription.count({where:{status:'ACTIVE'}}),
-   prisma.subscription.count({where:{status:'TRIAL'}}),
-   prisma.planRequest.count({where:{status:'PENDING'}}),
-   prisma.user.count(),
-   prisma.order.aggregate({where:{paymentStatus:'PAID'},_sum:{total:true},_count:{_all:true}}),
-   prisma.order.aggregate({where:{paymentStatus:'PAID',createdAt:{gte:monthStart}},_sum:{total:true}}),
-   prisma.order.aggregate({where:{paymentStatus:'PAID',createdAt:{gte:yearStart}},_sum:{total:true}}),
-   prisma.planRequest.aggregate({where:{status:'APPROVED',paymentStatus:'PAID'},_sum:{price:true}}),
-   prisma.planRequest.aggregate({where:{status:'APPROVED',paymentStatus:'PAID',OR:[{paidAt:{gte:weekStart}},{paidAt:null,createdAt:{gte:weekStart}}]},_sum:{price:true}}),
-   prisma.planRequest.aggregate({where:{status:'APPROVED',paymentStatus:'PAID',OR:[{paidAt:{gte:monthStart}},{paidAt:null,createdAt:{gte:monthStart}}]},_sum:{price:true}}),
-   prisma.planRequest.aggregate({where:{status:'APPROVED',paymentStatus:'PAID',OR:[{paidAt:{gte:yearStart}},{paidAt:null,createdAt:{gte:yearStart}}]},_sum:{price:true}}),
-   prisma.planRequest.findMany({where:{status:'APPROVED',paymentStatus:'PAID'},select:{planCode:true,planName:true,billingInterval:true,price:true}})
+  // Keep the dashboard's existing figures, but aggregate them in two SQL
+  // round-trips instead of queuing 13 Prisma operations on the small DB pool.
+  const [statsRows,planRows]=await Promise.all([
+   prisma.$queryRawUnsafe(`SELECT
+    (SELECT COUNT(*) FROM "Business") AS "businesses",
+    (SELECT COUNT(*) FROM "Subscription" WHERE "status"='ACTIVE') AS "activeSubscriptions",
+    (SELECT COUNT(*) FROM "Subscription" WHERE "status"='TRIAL') AS "trialSubscriptions",
+    (SELECT COUNT(*) FROM "PlanRequest" WHERE "status"='PENDING') AS "pendingRequests",
+    (SELECT COUNT(*) FROM "User") AS "users",
+    (SELECT COUNT(*) FROM "Order" WHERE "paymentStatus"='PAID') AS "paidOrders",
+    (SELECT COALESCE(SUM("total"),0) FROM "Order" WHERE "paymentStatus"='PAID') AS "paidOrderRevenue",
+    (SELECT COALESCE(SUM("total"),0) FROM "Order" WHERE "paymentStatus"='PAID' AND "createdAt">=$2) AS "thisMonthOrderRevenue",
+    (SELECT COALESCE(SUM("total"),0) FROM "Order" WHERE "paymentStatus"='PAID' AND "createdAt">=$3) AS "thisYearOrderRevenue",
+    (SELECT COALESCE(SUM("price"),0) FROM "PlanRequest" WHERE "status"='APPROVED' AND "paymentStatus"='PAID') AS "paidSubscriptionRevenue",
+    (SELECT COALESCE(SUM("price"),0) FROM "PlanRequest" WHERE "status"='APPROVED' AND "paymentStatus"='PAID' AND ("paidAt">=$1 OR ("paidAt" IS NULL AND "createdAt">=$1))) AS "thisWeekSubscriptionRevenue",
+    (SELECT COALESCE(SUM("price"),0) FROM "PlanRequest" WHERE "status"='APPROVED' AND "paymentStatus"='PAID' AND ("paidAt">=$2 OR ("paidAt" IS NULL AND "createdAt">=$2))) AS "thisMonthSubscriptionRevenue",
+    (SELECT COALESCE(SUM("price"),0) FROM "PlanRequest" WHERE "status"='APPROVED' AND "paymentStatus"='PAID' AND ("paidAt">=$3 OR ("paidAt" IS NULL AND "createdAt">=$3))) AS "thisYearSubscriptionRevenue"`,
+    weekStart,monthStart,yearStart),
+   prisma.$queryRawUnsafe(`SELECT COALESCE("planName","planCode",'Unknown') AS "plan",
+    COALESCE(SUM("price"),0) AS "revenue",COUNT(*) AS "count",
+    COALESCE(SUM("price") FILTER (WHERE "billingInterval"='MONTH'),0) AS "monthlyRevenue",
+    COALESCE(SUM("price") FILTER (WHERE "billingInterval"='YEAR'),0) AS "yearlyRevenue"
+    FROM "PlanRequest" WHERE "status"='APPROVED' AND "paymentStatus"='PAID'
+    GROUP BY COALESCE("planName","planCode",'Unknown')`)
   ]);
-  const paidOrders=paidOrderAgg._count._all;
-  const paidOrderRevenue=Number(paidOrderAgg._sum.total||0);
-  const paidSubscriptionRevenue=Number(paidSubscriptionAgg._sum.price||0);
-  const thisWeekSubscriptionRevenue=Number(weekSubscriptionAgg._sum.price||0);
-  const thisMonthOrderRevenue=Number(monthOrderAgg._sum.total||0);
-  const thisMonthSubscriptionRevenue=Number(monthSubscriptionAgg._sum.price||0);
-  const thisYearOrderRevenue=Number(yearOrderAgg._sum.total||0);
-  const thisYearSubscriptionRevenue=Number(yearSubscriptionAgg._sum.price||0);
-  const monthlyRevenue=paidSubscriptionRequests.filter(x=>x.billingInterval==='MONTH').reduce((sum,x)=>sum+Number(x.price||0),0);
-  const yearlyRevenue=paidSubscriptionRequests.filter(x=>x.billingInterval==='YEAR').reduce((sum,x)=>sum+Number(x.price||0),0);
-  const byPlan={};
-  paidSubscriptionRequests.forEach(x=>{
-   const key=x.planName||x.planCode||'Unknown';
-   if(!byPlan[key])byPlan[key]={plan:key,revenue:0,count:0};
-   byPlan[key].revenue+=Number(x.price||0);byPlan[key].count++;
-  });
-  res.json({businesses,activeSubscriptions,trialSubscriptions,pendingRequests,users,orders:paidOrders,paidOrders,paidOrderRevenue,paidSubscriptionRevenue,thisWeekSubscriptionRevenue,thisMonthSubscriptionRevenue,thisYearSubscriptionRevenue,totalRevenue:paidOrderRevenue+paidSubscriptionRevenue,thisMonthRevenue:thisMonthOrderRevenue+thisMonthSubscriptionRevenue,thisYearRevenue:thisYearOrderRevenue+thisYearSubscriptionRevenue,monthlyRevenue,yearlyRevenue,byPlan:Object.values(byPlan).sort((a,b)=>b.revenue-a.revenue)});
+  const stats=statsRows[0]||{};
+  const businesses=Number(stats.businesses||0);
+  const activeSubscriptions=Number(stats.activeSubscriptions||0);
+  const trialSubscriptions=Number(stats.trialSubscriptions||0);
+  const pendingRequests=Number(stats.pendingRequests||0);
+  const users=Number(stats.users||0);
+  const paidOrders=Number(stats.paidOrders||0);
+  const paidOrderRevenue=Number(stats.paidOrderRevenue||0);
+  const paidSubscriptionRevenue=Number(stats.paidSubscriptionRevenue||0);
+  const thisWeekSubscriptionRevenue=Number(stats.thisWeekSubscriptionRevenue||0);
+  const thisMonthRevenue=Number(stats.thisMonthOrderRevenue||0)+Number(stats.thisMonthSubscriptionRevenue||0);
+  const thisYearRevenue=Number(stats.thisYearOrderRevenue||0)+Number(stats.thisYearSubscriptionRevenue||0);
+  const monthlyRevenue=planRows.reduce((sum,x)=>sum+Number(x.monthlyRevenue||0),0);
+  const yearlyRevenue=planRows.reduce((sum,x)=>sum+Number(x.yearlyRevenue||0),0);
+  const byPlan=planRows.map(x=>({plan:x.plan,revenue:Number(x.revenue||0),count:Number(x.count||0)})).sort((a,b)=>b.revenue-a.revenue);
+  res.json({businesses,activeSubscriptions,trialSubscriptions,pendingRequests,users,orders:paidOrders,paidOrders,paidOrderRevenue,paidSubscriptionRevenue,thisWeekSubscriptionRevenue,thisMonthRevenue,thisYearRevenue,totalRevenue:paidOrderRevenue+paidSubscriptionRevenue,monthlyRevenue,yearlyRevenue,byPlan});
  }catch(e){next(e);}});
  originalGet.call(app,'/api/admin/orders',async(req,res,next)=>{try{
   const user=await requireAdmin(req,res);if(!user)return;
