@@ -6,6 +6,8 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'index.html'
+      - 'tests/auth-feedback.test.js'
       - 'admin-access.js'
       - 'business-permissions.js'
       - 'db-pool.js'
@@ -64,3 +66,4 @@ jobs:
           node --test tests/db-pool.test.js
           node --test tests/admin-invitation-inline-script.test.js
           node --test tests/admin-rbac.test.js
+          node --test tests/auth-feedback.test.js
