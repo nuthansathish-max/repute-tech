@@ -104,7 +104,7 @@ body{background:var(--bg);color:var(--ink)}
 #authSubmit:disabled{opacity:.72;cursor:wait}
 #authPasswordFeedback.visible{max-height:104px;opacity:1;transform:translateY(0);margin-top:5px;overflow:visible}
 #authPasswordFeedback .auth-strength-track{display:block;height:3px;position:relative;overflow:hidden;background:#e9ece5;border-radius:99px;margin:1px 0 9px}
-#authPasswordFeedback .auth-strength-fill{display:block;height:100%;width:0;border-radius:99px;background:#c94a43;animation:authStrengthFill .42s cubic-bezier(.2,.7,.2,1) both}
+#authPasswordFeedback .auth-strength-fill{display:block;height:100%;width:0;border-radius:99px;background:#c94a43;transition:width .34s cubic-bezier(.2,.7,.2,1);animation:authStrengthFill .42s cubic-bezier(.2,.7,.2,1) both}
 #authPasswordFeedback.weak .auth-strength-fill{width:42%}
 #authPasswordFeedback.strong .auth-strength-fill{width:100%;background:#71866c}
 #authPasswordFeedback .auth-strength-status{display:flex;align-items:center;gap:8px;min-height:28px}
