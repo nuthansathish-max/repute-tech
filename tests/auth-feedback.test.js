@@ -16,7 +16,7 @@ test('login and signup provide animated red and green inline feedback',()=>{
 test('signup shows live password strength without replacing the existing UI theme',()=>{
   assert.match(html,/authPasswordFeedback/);
   assert.match(html,/Strong\. Long beats clever\./);
-  assert.match(html,/Weak password/);
+  assert.match(html,/Keep going/);
   assert.match(html,/--bg:#f6f3e9/);
   assert.match(html,/--p:#71866c/);
 });
