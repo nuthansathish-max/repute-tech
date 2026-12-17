@@ -21,6 +21,23 @@ test('signup shows live password strength without replacing the existing UI them
   assert.match(html,/--p:#71866c/);
 });
 
+
+test('signup password strength uses animated underline, glowing tick and created state',()=>{
+  assert.match(html,/auth-strength-track/);
+  assert.match(html,/auth-strength-check/);
+  assert.match(html,/Strong\\. Long beats clever\\./);
+  assert.match(html,/@keyframes authCheckPop/);
+  assert.match(html,/showSignupCreated\\(\\)/);
+  assert.match(html,/setTimeout\\(\\(\\)=>\\{location\\.href=d\\.onboardingUrl\\|\\|'\\/business-setup';\\},850\\)/);
+});
+
+test('Admin password feedback animates its red and green input states',()=>{
+  const adminAuth=fs.readFileSync(new URL('../admin-auth.js',import.meta.url),'utf8');
+  assert.match(adminAuth,/@keyframes feedbackSlide/);
+  assert.match(adminAuth,/@keyframes feedbackPop/);
+  assert.match(adminAuth,/feedback-check/);
+  assert.match(adminAuth,/input\\.classList\\.add\\(type==="success"\\?"auth-success":"auth-error"\\)/);
+});
 test('auth requests prevent duplicate clicks and expose immediate loading state',()=>{
   assert.match(html,/if\(authRequestPending\)return/);
   assert.match(html,/button\.disabled=true/);
