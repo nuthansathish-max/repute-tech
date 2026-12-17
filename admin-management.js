@@ -1513,24 +1513,37 @@ async function loadPlans(){const d=await api('/admin/plans');$('planCount').text
    loading.innerHTML='<span class="admin-view-loading-spinner" aria-hidden="true"></span><span>Loading '+esc(titles[view]?.[0]||'dashboard')+'…</span>';
    section.prepend(loading);
    try{
-    if(view==='analytics')await Promise.all([loadBusinesses(),loadAnalytics()]);
-    else if(view==='overview'||view==='tenants'||view==='featureflags')await loadBusinesses();
-    if(view==='featureflags'){renderFeatureFlags();await loadFeaturePlanDefaults();}
-    if(view==='notifications')await loadNotifications();
-    if(view==='health')await loadHealth();
-    if(view==='users')await loadUsers();
-    if(view==='subscriptions'||view==='billing')await loadPlans();if(view==='subscriptions')await loadFeaturePlanDefaults();
-    if(view==='subscriptions')await loadCustomPlanRequests();
-    if(view==='subscriptions')await loadUnpaidBills();
-    if(view==='payouts')await loadPayoutLedger();
-    if(view==='orders'||view==='revenue')await loadOrders();
-    if(view==='reviews')await loadReviews();
-    if(view==='ai')await loadAiUsage();
-    if(view==='google'){await loadIntegrations();await loadGoogleReviewSync()}else if(view==='whatsapp'||view==='overview')await loadIntegrations();
-    if(view==='webhooks')await loadWebhooks();if(view==='settings')await loadPlatformSettings();
-    if(view==='audit')await loadAudit();
-    if(view==='overview'){await loadSystem();await loadOverviewInsights();}
-    if(view==='tenants')closeBusiness();
+    // Start independent requests together so dashboard navigation does not
+    // serialize unrelated API round-trips behind the slowest endpoint.
+    if(view==='overview'){
+     await Promise.all([loadBusinesses(),loadIntegrations(),loadSystem()]);
+     await loadOverviewInsights(); // Uses the business rows loaded above.
+    }else if(view==='analytics'){
+     await Promise.all([loadBusinesses(),loadAnalytics()]);
+    }else if(view==='featureflags'){
+     await Promise.all([loadBusinesses(),loadFeaturePlanDefaults()]);
+     renderFeatureFlags();
+    }else if(view==='tenants'){
+     await loadBusinesses();
+     closeBusiness();
+    }else if(view==='subscriptions'){
+     await Promise.all([loadPlans(),loadFeaturePlanDefaults(),loadCustomPlanRequests(),loadUnpaidBills()]);
+    }else if(view==='billing'){
+     await loadPlans();
+    }else if(view==='google'){
+     await Promise.all([loadIntegrations(),loadGoogleReviewSync()]);
+    }else if(view==='whatsapp'){
+     await loadIntegrations();
+    }else if(view==='settings'){
+     await loadPlatformSettings();
+    }else{
+     const loaders={
+      notifications:loadNotifications,health:loadHealth,users:loadUsers,
+      payouts:loadPayoutLedger,orders:loadOrders,revenue:loadOrders,
+      reviews:loadReviews,ai:loadAiUsage,webhooks:loadWebhooks,audit:loadAudit
+     };
+     if(loaders[view])await loaders[view]();
+    }
    }catch(e){
     const existing=section.querySelector('.admin-load-error');
     if(!existing){
