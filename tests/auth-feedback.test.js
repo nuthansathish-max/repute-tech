@@ -35,19 +35,19 @@ test('inline scripts in the login page parse successfully',()=>{
   for(const source of scripts)assert.doesNotThrow(()=>new vm.Script(source));
 });
 
-test('admin login uses the same inline animated feedback without changing its purple theme',async()=>{
+test('admin login uses animated inline feedback and preserves its purple theme',()=>{
   const adminAuth=fs.readFileSync(new URL('../admin-auth.js',import.meta.url),'utf8');
-  assert.match(adminAuth,/#passwordFeedback\\.error/);
-  assert.match(adminAuth,/#passwordFeedback\\.success/);
-  assert.match(adminAuth,/showPasswordFeedback\\(e\\.message/);
-  assert.match(adminAuth,/✓ Password correct\\. Signed in successfully\\./);
-  assert.match(adminAuth,/background:#5146e5/);
-  assert.match(adminAuth,/setTimeout\\(resolve,300\\)/);
-  const page=adminAuth.match(/function loginPage\\(\\)\\{[\\s\\S]*?\\n\\}/)?.[0];
-  assert.ok(page,'admin login page function exists');
-  const script=page.match(/<script>([\\s\\S]*?)<\\/script>/)?.[1];
-  assert.ok(script,'admin login inline script exists');
-  assert.doesNotThrow(()=>new vm.Script(script));
+  assert.ok(adminAuth.includes('#passwordFeedback.error'));
+  assert.ok(adminAuth.includes('#passwordFeedback.success'));
+  assert.ok(adminAuth.includes('showPasswordFeedback(e.message'));
+  assert.ok(adminAuth.includes('✓ Password correct. Signed in successfully.'));
+  assert.ok(adminAuth.includes('background:#5146e5'));
+  assert.ok(adminAuth.includes('setTimeout(resolve,300)'));
+  const start=adminAuth.indexOf('function loginPage(){');
+  const scriptStart=adminAuth.indexOf('<script>',start)+8;
+  const scriptEnd=adminAuth.indexOf('</script>',scriptStart);
+  assert.ok(start>=0&&scriptStart>=8&&scriptEnd>scriptStart);
+  assert.doesNotThrow(()=>new vm.Script(adminAuth.slice(scriptStart,scriptEnd)));
 });
 
 test('business login feedback is positioned immediately after the password field',()=>{
