@@ -124,20 +124,20 @@ test('blocked dashboard navigation still updates the active sidebar item and hea
 });
 
 
-test('Admin dashboard navigation shows a loading state and loads Analytics data concurrently', async () => {
+test('Admin dashboard navigation shows loading state and starts independent Analytics requests together', async () => {
   const page = await readFile(new URL('../admin-management.js', import.meta.url), 'utf8');
   const showStart = page.indexOf('async function show(view)');
   const loadingStart = page.indexOf("loading.className='admin-view-loading'", showStart);
   const firstTry = page.indexOf('try{', loadingStart);
-  const parallelLoad = page.indexOf("if(view==='analytics')await Promise.all([loadBusinesses(),loadAnalytics()]);", firstTry);
+  const parallelLoad = page.indexOf("}else if(view==='analytics'){", firstTry);
   const finallyStart = page.indexOf('}finally{', parallelLoad);
   const loadingRemove = page.indexOf('loading.remove();', finallyStart);
   assert.ok(showStart >= 0 && loadingStart > showStart);
   assert.ok(firstTry > loadingStart && parallelLoad > firstTry);
   assert.ok(finallyStart > parallelLoad && loadingRemove > finallyStart);
+  assert.ok(page.includes("await Promise.all([loadBusinesses(),loadAnalytics()])"));
   assert.ok(page.includes('.admin-view-loading{display:flex;'));
 });
-
 
 test('Admin Analytics uses bounded aggregate queries and the businesses list selects only required owner data', async () => {
   const page = await readFile(new URL('../admin-management.js', import.meta.url), 'utf8');
