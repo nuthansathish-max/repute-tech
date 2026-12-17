@@ -137,3 +137,23 @@ test('Admin dashboard navigation shows a loading state and loads Analytics data 
   assert.ok(finallyStart > parallelLoad && loadingRemove > finallyStart);
   assert.ok(page.includes('.admin-view-loading{display:flex;'));
 });
+
+
+test('Admin Analytics uses bounded aggregate queries and the businesses list selects only required owner data', async () => {
+  const page = await readFile(new URL('../admin-management.js', import.meta.url), 'utf8');
+  const analyticsStart = page.indexOf("originalGet.call(app,'/api/admin/analytics'");
+  const analyticsEnd = page.indexOf("originalGet.call(app,'/api/admin/orders'", analyticsStart);
+  const analytics = page.slice(analyticsStart, analyticsEnd);
+  assert.ok(analytics.includes('const [statsRows,planRows]=await Promise.all(['));
+  assert.equal((analytics.match(/prisma\.\$queryRawUnsafe\(/g)||[]).length, 2);
+  assert.ok(analytics.includes('"thisWeekSubscriptionRevenue"'));
+  assert.ok(analytics.includes('"thisMonthOrderRevenue"'));
+  assert.ok(analytics.includes('"thisYearOrderRevenue"'));
+  assert.ok(analytics.includes('GROUP BY COALESCE("planName","planCode",\'Unknown\')'));
+  const businessesStart = page.indexOf("originalGet.call(app,'/api/admin/businesses'");
+  const businessesEnd = page.indexOf("originalGet.call(app,'/api/admin/businesses/:businessId'", businessesStart);
+  const businesses = page.slice(businessesStart, businessesEnd);
+  assert.ok(businesses.includes("members:{where:{role:'OWNER'},take:1"));
+  assert.ok(businesses.includes('_count:{select:{members:true}}'));
+  assert.ok(!businesses.includes('members:{include:{user:'));
+});
