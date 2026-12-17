@@ -80,3 +80,26 @@ test('business login feedback is positioned immediately after the password field
   assert.ok(password>=0&&feedback>password&&submit>feedback);
   assert.ok(html.indexOf('id="toggleAuth"')>submit);
 });
+
+
+test('signup strength meter progresses with password length and character variety',()=>{
+  assert.match(html,/const lengthProgress=Math\.min\(value\.length\/12,1\)\*55/);
+  assert.match(html,/const varietyProgress=\(variety\/4\)\*45/);
+  assert.match(html,/fill\.style\.width=\(strong\?100:strengthScore\)\+'%'/);
+  assert.match(html,/const strong=value\.length>=8&&variety>=3/);
+  assert.match(html,/transition:width \.34s cubic-bezier/);
+});
+
+test('admin feedback collapses and reflows before replaying each animation',()=>{
+  const adminAuth=fs.readFileSync(new URL('../admin-auth.js',import.meta.url),'utf8');
+  assert.match(adminAuth,/el\.className="";el\.replaceChildren\(\)/);
+  assert.match(adminAuth,/void el\.offsetWidth;el\.className="visible \"\+type/);
+});
+
+
+test('business login feedback slides below password and shows a success tick',()=>{
+  assert.match(html,/#authMsg \.auth-feedback-line/);
+  assert.match(html,/#authMsg\.auth-success \.auth-feedback-check/);
+  assert.match(html,/function showAuthFeedback\(message,type\).*el\.replaceChildren\(\)/);
+  assert.match(html,/void el\.offsetWidth;el\.className='sub auth-visible '/);
+});
