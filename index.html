@@ -96,13 +96,6 @@ body{background:var(--bg);color:var(--ink)}
 #authPassword.auth-strong{border-color:#52694f;box-shadow:0 0 0 2px rgba(82,105,79,.09)}
 #authPasswordFeedback{display:block;max-height:0;overflow:hidden;opacity:0;transform:translateY(-6px);margin:0;padding:0 3px;font-size:12px;line-height:1.45;transition:max-height .3s ease,opacity .24s ease,transform .3s ease,margin .3s ease}
 #authPasswordFeedback.visible{max-height:78px;opacity:1;transform:translateY(0);margin-top:1px}
-#authPasswordFeedback .auth-strength-track{height:3px;position:relative;overflow:visible;background:#e9ece5;border-radius:99px;margin:0 0 9px}
-#authPasswordFeedback .auth-strength-track:before{content:"";position:absolute;left:0;top:0;height:3px;width:0;border-radius:99px;background:#c94a43;transition:width .35s ease,background .25s ease}
-#authPasswordFeedback.weak .auth-strength-track:before{width:42%;background:#c94a43}
-#authPasswordFeedback.strong .auth-strength-track:before{width:100%;background:#71866c}
-#authPasswordFeedback .auth-strength-check{display:none;width:26px;height:26px;margin:-23px auto 5px;position:relative;z-index:1;border-radius:50%;align-items:center;justify-content:center;background:#25d366;color:white;font-size:16px;font-weight:800;box-shadow:0 0 0 5px rgba(37,211,102,.12),0 0 20px rgba(37,211,102,.5);animation:authCheckPop .38s cubic-bezier(.2,.8,.2,1) both}
-#authPasswordFeedback.strong .auth-strength-check{display:flex}
-#authPasswordFeedback .auth-strength-copy{display:block;padding-top:1px}
 #authPasswordFeedback.weak{color:#c94a43}
 #authPasswordFeedback.strong{color:#52694f}
 #authPasswordFeedback.created .auth-strength-copy{font-weight:700}
