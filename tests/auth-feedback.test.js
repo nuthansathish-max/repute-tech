@@ -29,7 +29,7 @@ test('auth requests prevent duplicate clicks and expose immediate loading state'
 });
 
 test('inline scripts in the login page parse successfully',()=>{
-  const scripts=[...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)]
+  const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
     .map(match=>match[1]).filter(source=>source.trim());
   assert.ok(scripts.length>0,'expected inline scripts');
   for(const source of scripts)assert.doesNotThrow(()=>new vm.Script(source));
