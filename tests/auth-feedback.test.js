@@ -34,3 +34,26 @@ test('inline scripts in the login page parse successfully',()=>{
   assert.ok(scripts.length>0,'expected inline scripts');
   for(const source of scripts)assert.doesNotThrow(()=>new vm.Script(source));
 });
+
+test('admin login uses the same inline animated feedback without changing its purple theme',async()=>{
+  const adminAuth=fs.readFileSync(new URL('../admin-auth.js',import.meta.url),'utf8');
+  assert.match(adminAuth,/#passwordFeedback\\.error/);
+  assert.match(adminAuth,/#passwordFeedback\\.success/);
+  assert.match(adminAuth,/showPasswordFeedback\\(e\\.message/);
+  assert.match(adminAuth,/✓ Password correct\\. Signed in successfully\\./);
+  assert.match(adminAuth,/background:#5146e5/);
+  assert.match(adminAuth,/setTimeout\\(resolve,300\\)/);
+  const page=adminAuth.match(/function loginPage\\(\\)\\{[\\s\\S]*?\\n\\}/)?.[0];
+  assert.ok(page,'admin login page function exists');
+  const script=page.match(/<script>([\\s\\S]*?)<\\/script>/)?.[1];
+  assert.ok(script,'admin login inline script exists');
+  assert.doesNotThrow(()=>new vm.Script(script));
+});
+
+test('business login feedback is positioned immediately after the password field',()=>{
+  const password=html.indexOf('id="authPassword"');
+  const feedback=html.indexOf('id="authMsg"');
+  const submit=html.indexOf('id="authSubmit"');
+  assert.ok(password>=0&&feedback>password&&submit>feedback);
+  assert.ok(html.indexOf('id="toggleAuth"')>submit);
+});
