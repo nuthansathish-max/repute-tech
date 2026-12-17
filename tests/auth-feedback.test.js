@@ -8,8 +8,9 @@ const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
 test('login and signup provide animated red and green inline feedback',()=>{
   assert.match(html,/#authMsg\.auth-error/);
   assert.match(html,/#authMsg\.auth-success/);
-  assert.match(html,/max-height \.28s ease/);
+  assert.match(html,/max-height \.3s ease/);
   assert.match(html,/showAuthFeedback\(e\.message\|\|/);
+  assert.match(html,/void el\.offsetWidth/);
   assert.match(html,/Password correct\. Signed in successfully\./);
 });
 
@@ -25,6 +26,10 @@ test('signup shows live password strength without replacing the existing UI them
 test('signup password strength uses animated underline, glowing tick and created state',()=>{
   assert.match(html,/auth-strength-track/);
   assert.match(html,/auth-strength-check/);
+  assert.match(html,/auth-strength-fill/);
+  assert.match(html,/auth-strength-status/);
+  assert.ok(html.includes("#authPasswordFeedback.visible{max-height:104px;"));
+  assert.doesNotMatch(html,/margin:-23px auto/);
   assert.match(html,/Strong\. Long beats clever\./);
   assert.match(html,/@keyframes authCheckPop/);
   assert.match(html,/showSignupCreated\(\)/);
@@ -36,6 +41,7 @@ test('Admin password feedback animates its red and green input states',()=>{
   assert.match(adminAuth,/@keyframes feedbackSlide/);
   assert.match(adminAuth,/@keyframes feedbackPop/);
   assert.match(adminAuth,/feedback-check/);
+  assert.ok(adminAuth.includes("el.replaceChildren()"));
   assert.match(adminAuth,/input\.classList\.add\(type==="success"\?"auth-success":"auth-error"\)/);
 });
 test('auth requests prevent duplicate clicks and expose immediate loading state',()=>{

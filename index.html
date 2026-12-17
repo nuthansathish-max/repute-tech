@@ -94,21 +94,30 @@ body{background:var(--bg);color:var(--ink)}
 #authMsg.auth-success{background:#edf7ed;border:1px solid #c9e2c7;color:#28633a}
 #authPassword.auth-weak{border-color:#c94a43;box-shadow:0 0 0 2px rgba(201,74,67,.08)}
 #authPassword.auth-strong{border-color:#52694f;box-shadow:0 0 0 2px rgba(82,105,79,.09)}
-#authPasswordFeedback{display:block;max-height:0;overflow:hidden;opacity:0;transform:translateY(-6px);margin:0;padding:0 2px;font-size:12px;line-height:1.45;transition:max-height .28s ease,opacity .24s ease,transform .28s ease,margin .28s ease}
+#authPasswordFeedback{display:block;max-height:0;overflow:hidden;opacity:0;transform:translateY(-6px);margin:0;padding:0 3px;font-size:12px;line-height:1.45;transition:max-height .3s ease,opacity .24s ease,transform .3s ease,margin .3s ease}
 #authPasswordFeedback.visible{max-height:78px;opacity:1;transform:translateY(0);margin-top:1px}
-#authPasswordFeedback .auth-strength-track{height:3px;position:relative;overflow:visible;background:#e9ece5;border-radius:99px;margin:0 0 9px}
-#authPasswordFeedback .auth-strength-track:before{content:"";position:absolute;left:0;top:0;height:3px;width:0;border-radius:99px;background:#c94a43;transition:width .35s ease,background .25s ease}
-#authPasswordFeedback.weak .auth-strength-track:before{width:42%;background:#c94a43}
-#authPasswordFeedback.strong .auth-strength-track:before{width:100%;background:#71866c}
-#authPasswordFeedback .auth-strength-check{display:none;width:26px;height:26px;margin:-23px auto 5px;position:relative;z-index:1;border-radius:50%;align-items:center;justify-content:center;background:#25d366;color:white;font-size:16px;font-weight:800;box-shadow:0 0 0 5px rgba(37,211,102,.12),0 0 20px rgba(37,211,102,.5);animation:authCheckPop .38s cubic-bezier(.2,.8,.2,1) both}
-#authPasswordFeedback.strong .auth-strength-check{display:flex}
-#authPasswordFeedback .auth-strength-copy{display:block;padding-top:1px}
 #authPasswordFeedback.weak{color:#c94a43}
 #authPasswordFeedback.strong{color:#52694f}
 #authPasswordFeedback.created .auth-strength-copy{font-weight:700}
 #authPassword.auth-weak{border-color:#c94a43;box-shadow:inset 0 -2px 0 #c94a43}
 #authPassword.auth-strong{border-color:#71866c;box-shadow:inset 0 -2px 0 #71866c}
 #authSubmit:disabled{opacity:.72;cursor:wait}
+#authPasswordFeedback.visible{max-height:104px;opacity:1;transform:translateY(0);margin-top:5px;overflow:visible}
+#authPasswordFeedback .auth-strength-track{display:block;height:3px;position:relative;overflow:hidden;background:#e9ece5;border-radius:99px;margin:1px 0 9px}
+#authPasswordFeedback .auth-strength-fill{display:block;height:100%;width:0;border-radius:99px;background:#c94a43;animation:authStrengthFill .42s cubic-bezier(.2,.7,.2,1) both}
+#authPasswordFeedback.weak .auth-strength-fill{width:42%}
+#authPasswordFeedback.strong .auth-strength-fill{width:100%;background:#71866c}
+#authPasswordFeedback .auth-strength-status{display:flex;align-items:center;gap:8px;min-height:28px}
+#authPasswordFeedback .auth-strength-check{flex:0 0 24px;width:24px;height:24px;display:none;align-items:center;justify-content:center;box-sizing:border-box;border-radius:50%;background:#25d366;color:#fff;font-size:15px;line-height:1;font-weight:800;box-shadow:0 0 0 4px rgba(37,211,102,.12),0 0 16px rgba(37,211,102,.42);animation:authCheckPop .38s cubic-bezier(.2,.8,.2,1) both}
+#authPasswordFeedback.strong .auth-strength-check{display:inline-flex}
+#authPasswordFeedback .auth-strength-copy{display:block;min-width:0}
+#authPasswordFeedback.weak{color:#c94a43}
+#authPasswordFeedback.strong{color:#52694f}
+#authPasswordFeedback.created .auth-strength-copy{font-weight:700}
+#authPassword.auth-weak{border-color:#c94a43;box-shadow:inset 0 -2px 0 #c94a43}
+#authPassword.auth-strong{border-color:#71866c;box-shadow:inset 0 -2px 0 #71866c}
+#authSubmit:disabled{opacity:.72;cursor:wait}
+@keyframes authStrengthFill{from{width:0;opacity:.55}to{opacity:1}}
 @keyframes authCheckPop{0%{transform:scale(.45);opacity:0}70%{transform:scale(1.16)}100%{transform:scale(1);opacity:1}}
 #authPasswordFeedback.visible{display:block}
 #authPasswordFeedback.weak{color:#c94a43}
@@ -155,9 +164,9 @@ async function req(path,opts={}){const r=await fetch(API+path,{credentials:'incl
 async function get(path){return req(path)}async function post(path,body){return req(path,{method:'POST',body:JSON.stringify(body)})}
 async function initAuth(){try{const d=await req('/auth/me');$('authOverlay').style.display='none';window.currentUser=d.user;clearAccountFieldsUntilBusinessLoads();await load()}catch{}}
 let authRequestPending=false;
-function showAuthFeedback(message,type){const el=$('authMsg');el.textContent=message;el.className='sub auth-visible '+(type==='success'?'auth-success':'auth-error');}
-function updateAuthPasswordStrength(){const input=$('authPassword'),feedback=$('authPasswordFeedback');if(!input||!feedback)return;const value=input.value;const checks=[value.length>=8,/[a-z]/.test(value),/[A-Z]/.test(value),/[0-9]/.test(value),/[^A-Za-z0-9]/.test(value)];const strong=checks.filter(Boolean).length>=4&&checks[0];if(authMode!=='signup'||!value){feedback.className='';feedback.textContent='';input.classList.remove('auth-weak','auth-strong');return;}feedback.className='visible '+(strong?'strong':'weak');feedback.innerHTML='<span class="auth-strength-track"></span><span class="auth-strength-check" aria-hidden="true">✓</span><span class="auth-strength-copy"></span>';feedback.querySelector('.auth-strength-copy').textContent=strong?'Strong. Long beats clever.':'Keep going — use 8+ characters with a mix of letters, numbers or symbols.';input.classList.toggle('auth-strong',strong);input.classList.toggle('auth-weak',!strong);}
-function showSignupCreated(){const input=$('authPassword'),feedback=$('authPasswordFeedback'),button=$('authSubmit');if(feedback){feedback.className='visible strong created';feedback.innerHTML='<span class="auth-strength-track"></span><span class="auth-strength-check" aria-hidden="true">✓</span><span class="auth-strength-copy">Strong. Long beats clever.</span>';}if(input)input.classList.add('auth-strong');if(button)button.textContent='✓ Account created';}
+function showAuthFeedback(message,type){const el=$('authMsg');el.className='sub';el.textContent=message;void el.offsetWidth;el.className='sub auth-visible '+(type==='success'?'auth-success':'auth-error');}
+function updateAuthPasswordStrength(){const input=$('authPassword'),feedback=$('authPasswordFeedback');if(!input||!feedback)return;const value=input.value;const checks=[value.length>=8,/[a-z]/.test(value),/[A-Z]/.test(value),/[0-9]/.test(value),/[^A-Za-z0-9]/.test(value)];const strong=checks.filter(Boolean).length>=4&&checks[0];if(authMode!=='signup'||!value){feedback.className='';feedback.textContent='';input.classList.remove('auth-weak','auth-strong');return;}feedback.className='visible '+(strong?'strong':'weak');feedback.innerHTML='<span class="auth-strength-track"><span class="auth-strength-fill"></span></span><span class="auth-strength-status"><span class="auth-strength-check" aria-hidden="true">✓</span><span class="auth-strength-copy"></span></span>';feedback.querySelector('.auth-strength-copy').textContent=strong?'Strong. Long beats clever.':'Keep going — use 8+ characters with a mix of letters, numbers or symbols.';input.classList.toggle('auth-strong',strong);input.classList.toggle('auth-weak',!strong);}
+function showSignupCreated(){const input=$('authPassword'),feedback=$('authPasswordFeedback'),button=$('authSubmit');if(feedback){feedback.className='visible strong created';feedback.innerHTML='<span class="auth-strength-track"><span class="auth-strength-fill"></span></span><span class="auth-strength-status"><span class="auth-strength-check" aria-hidden="true">✓</span><span class="auth-strength-copy">Strong. Long beats clever.</span></span>';}if(input)input.classList.add('auth-strong');if(button)button.textContent='✓ Account created';}
 $('authMsg').insertAdjacentHTML('afterend','<div id="authPasswordFeedback" aria-live="polite"></div>');
 $('authPassword').addEventListener('input',updateAuthPasswordStrength);
 $('authSubmit').onclick=async()=>{if(authRequestPending)return;const button=$('authSubmit'),isSignup=authMode==='signup',password=$('authPassword').value;if(!password){showAuthFeedback('Please enter your password.','error');$('authPassword').focus();return;}authRequestPending=true;button.disabled=true;button.innerHTML='<span class="auth-spinner" aria-hidden="true"></span>'+(isSignup?'Creating account…':'Signing in…');$('authMsg').className='sub';$('authMsg').textContent='';try{const endpoint=isSignup?'/auth/signup':'/auth/login';const body=isSignup?{name:$('authName').value,email:$('authEmail').value,password}:{email:$('authEmail').value,password};const d=await req(endpoint,{method:'POST',body:JSON.stringify(body)});if(isSignup&&d.onboardingRequired){showSignupCreated();showAuthFeedback('✓ Account created successfully. Opening setup…','success');setTimeout(()=>{location.href=d.onboardingUrl||'/business-setup';},850);return;}if(d.twoFactorRequired){location.href='/admin-2fa-login';return;}if(isSignup)showSignupCreated();showAuthFeedback('✓ '+(isSignup?'Account created successfully.':'Password correct. Signed in successfully.'),'success');window.currentUser=d.user;clearAccountFieldsUntilBusinessLoads();await load();$('authOverlay').style.display='none';}catch(e){showAuthFeedback(e.message||'Unable to sign in. Please try again.','error');}finally{authRequestPending=false;button.disabled=false;button.textContent=authMode==='login'?'Sign in':'Create account';}};
