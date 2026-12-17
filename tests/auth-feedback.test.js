@@ -8,7 +8,7 @@ const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
 test('login and signup provide animated red and green inline feedback',()=>{
   assert.match(html,/#authMsg\.auth-error/);
   assert.match(html,/#authMsg\.auth-success/);
-  assert.match(html,/max-height \.28s ease/);
+  assert.match(html,/max-height \.3s ease/);
   assert.match(html,/showAuthFeedback\(e\.message\|\|/);
   assert.match(html,/void el\.offsetWidth/);
   assert.match(html,/Password correct\. Signed in successfully\./);
