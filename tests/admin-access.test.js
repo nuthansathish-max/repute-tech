@@ -164,9 +164,16 @@ test('Admin dashboard navigation runs independent view requests concurrently', a
   const start = page.indexOf('async function show(view)');
   const end = page.indexOf('async function refreshCurrent()', start);
   const show = page.slice(start, end);
-  assert.ok(show.includes("await Promise.all([loadBusinesses(),loadIntegrations(),loadSystem()])"));
+  assert.ok(show.includes("const businessesReady=loadBusinesses();"));
+  assert.ok(show.includes("await Promise.all([businessesReady,loadIntegrations(),loadSystem(),loadOverviewInsights(businessesReady)])"));
   assert.ok(show.includes("await Promise.all([loadPlans(),loadFeaturePlanDefaults(),loadCustomPlanRequests(),loadUnpaidBills()])"));
   assert.ok(show.includes("await Promise.all([loadIntegrations(),loadGoogleReviewSync()])"));
-  assert.ok(show.includes("await loadOverviewInsights(); // Uses the business rows loaded above."));
+  assert.ok(!show.includes("await loadOverviewInsights();"));
+  const insightsStart=page.indexOf("async function loadOverviewInsights(businessesReady)");
+  const insightsPromise=page.indexOf("const insightsPromise=Promise.all(",insightsStart);
+  const businessWait=page.indexOf("if(businessesReady)await businessesReady;",insightsStart);
+  const insightsAwait=page.indexOf("const [u,o,r,a]=await insightsPromise;",insightsStart);
+  assert.ok(insightsStart>=0 && insightsPromise>insightsStart);
+  assert.ok(businessWait>insightsPromise && insightsAwait>businessWait);
   assert.ok(!show.includes("if(view==='overview'){await loadSystem();await loadOverviewInsights();}"));
 });
