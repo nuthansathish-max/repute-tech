@@ -80,3 +80,6 @@ test('business login feedback is positioned immediately after the password field
   assert.ok(password>=0&&feedback>password&&submit>feedback);
   assert.ok(html.indexOf('id="toggleAuth"')>submit);
 });
+
+
+test('signup strength meter progresses with password length and character variety',()=>{\n  assert.match(html,/const lengthProgress=Math\.min\(value\.length\/12,1\)\*55/);\n  assert.match(html,/const varietyProgress=\(variety\/4\)\*45/);\n  assert.match(html,/fill\.style\.width=\(strong\?100:strengthScore\)\+'%'/);\n  assert.match(html,/const strong=value\.length>=8&&variety>=3/);\n  assert.match(html,/transition:width \.34s cubic-bezier/);\n});\n\ntest('admin feedback collapses and reflows before replaying each animation',()=>{\n  const adminAuth=fs.readFileSync(new URL('../admin-auth.js',import.meta.url),'utf8');\n  assert.match(adminAuth,/el\.className="";el\.replaceChildren\(\)/);\n  assert.match(adminAuth,/void el\.offsetWidth;el\.className="visible \"\+type/);\n});\n
