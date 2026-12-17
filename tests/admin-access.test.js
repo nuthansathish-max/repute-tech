@@ -157,3 +157,16 @@ test('Admin Analytics uses bounded aggregate queries and the businesses list sel
   assert.ok(businesses.includes('_count:{select:{members:true}}'));
   assert.ok(!businesses.includes('members:{include:{user:'));
 });
+
+
+test('Admin dashboard navigation runs independent view requests concurrently', async () => {
+  const page = await readFile(new URL('../admin-management.js', import.meta.url), 'utf8');
+  const start = page.indexOf('async function show(view)');
+  const end = page.indexOf('async function refreshCurrent()', start);
+  const show = page.slice(start, end);
+  assert.ok(show.includes("await Promise.all([loadBusinesses(),loadIntegrations(),loadSystem()])"));
+  assert.ok(show.includes("await Promise.all([loadPlans(),loadFeaturePlanDefaults(),loadCustomPlanRequests(),loadUnpaidBills()])"));
+  assert.ok(show.includes("await Promise.all([loadIntegrations(),loadGoogleReviewSync()])"));
+  assert.ok(show.includes("await loadOverviewInsights(); // Uses the business rows loaded above."));
+  assert.ok(!show.includes("if(view==='overview'){await loadSystem();await loadOverviewInsights();}"));
+});
