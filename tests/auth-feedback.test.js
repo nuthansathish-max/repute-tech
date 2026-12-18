@@ -132,3 +132,6 @@ test('both login feedback panels slide down as complete panels and delay success
   assert.match(adminAuth,/#passwordFeedback\.success \.feedback-check\{display:inline-flex;animation:feedbackPop \.38s \.48s/);
   assert.match(adminAuth,/setTimeout\(resolve,1100\)/);
 });
+
+
+test('business and admin feedback panels use measured-height slide animations instead of max-height-only effects',()=>{\n  assert.match(html,/el\.animate\(\[\{height:'0px',opacity:0,transform:'translateY\(-12px\)'\}/);\n  assert.match(html,/const targetHeight=el\.scrollHeight/);\n  assert.match(html,/panel\.onfinish=\(\)=>\{el\.style\.height='auto';\}/);\n  const adminAuth=fs.readFileSync(new URL('../admin-auth.js',import.meta.url),'utf8');\n  assert.match(adminAuth,/el\.animate\(\[\{height:"0px",opacity:0,transform:"translateY\(-12px\)"\}/);\n  assert.match(adminAuth,/const targetHeight=el\.scrollHeight/);\n  assert.match(adminAuth,/panel\.onfinish=\(\)=>\{el\.style\.height="auto";\}/);\n  assert.match(html,/auth-feedback-line/);\n  assert.match(adminAuth,/feedback-check/);\n});\n
