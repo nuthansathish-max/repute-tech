@@ -103,3 +103,19 @@ test('business login feedback slides below password and shows a success tick',()
   assert.match(html,/function showAuthFeedback\(message,type\).*el\.replaceChildren\(\)/);
   assert.match(html,/void el\.offsetWidth;el\.className='sub auth-visible '/);
 });
+
+
+test('business login feedback CSS is valid and its animated line is rendered',()=>{
+  const style=html.slice(html.indexOf('<style>'),html.indexOf('</style>'));
+  assert.doesNotMatch(style,/\\\\n\\s*#authMsg/);
+  assert.match(style,/#authMsg \.auth-feedback-line\{display:block/);
+  assert.match(style,/@keyframes authFeedbackSlide/);
+  assert.match(style,/@keyframes authCheckPop/);
+});
+
+test('admin login feedback line has a visible block box for its animation',()=>{
+  const adminAuth=fs.readFileSync(new URL('../admin-auth.js',import.meta.url),'utf8');
+  assert.match(adminAuth,/#passwordFeedback \.feedback-line\{display:block;width:100%;height:3px/);
+  assert.match(adminAuth,/@keyframes feedbackSlide/);
+  assert.match(adminAuth,/@keyframes feedbackPop/);
+});
