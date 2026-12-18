@@ -65,7 +65,7 @@ test('admin login uses animated inline feedback and preserves its purple theme',
   assert.ok(adminAuth.includes('showPasswordFeedback(e.message'));
   assert.ok(adminAuth.includes('✓ Password correct. Signed in successfully.'));
   assert.ok(adminAuth.includes('background:#5146e5'));
-  assert.ok(adminAuth.includes('setTimeout(resolve,300)'));
+  assert.ok(adminAuth.includes('setTimeout(resolve,1100)'));
   const start=adminAuth.indexOf('function loginPage(){');
   const scriptStart=adminAuth.indexOf('<script>',start)+8;
   const scriptEnd=adminAuth.indexOf('</script>',scriptStart);
@@ -118,4 +118,17 @@ test('admin login feedback line has a visible block box for its animation',()=>{
   assert.match(adminAuth,/#passwordFeedback \.feedback-line\{display:block;width:100%;height:3px/);
   assert.match(adminAuth,/@keyframes feedbackSlide/);
   assert.match(adminAuth,/@keyframes feedbackPop/);
+});
+
+
+test('both login feedback panels slide down as complete panels and delay success navigation for the tick',()=>{
+  assert.match(html,/#authMsg\.auth-visible\{[^}]*animation:authFeedbackDrop \.52s/);
+  assert.match(html,/@keyframes authFeedbackDrop/);
+  assert.match(html,/#authMsg\.auth-success \.auth-feedback-check\{display:inline-flex;animation:authCheckPop \.38s \.48s/);
+  assert.match(html,/if\(d\.twoFactorRequired\)\{showAuthFeedback\([\s\S]*?setTimeout\(resolve,1100\)/);
+  const adminAuth=fs.readFileSync(new URL('../admin-auth.js',import.meta.url),'utf8');
+  assert.match(adminAuth,/#passwordFeedback\.visible\{[^}]*animation:adminFeedbackDrop \.52s/);
+  assert.match(adminAuth,/@keyframes adminFeedbackDrop/);
+  assert.match(adminAuth,/#passwordFeedback\.success \.feedback-check\{display:inline-flex;animation:feedbackPop \.38s \.48s/);
+  assert.match(adminAuth,/setTimeout\(resolve,1100\)/);
 });
