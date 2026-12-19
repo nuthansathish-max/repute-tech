@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { createRateLimiter } from '../security-middleware.js';
+import { createRateLimiter, isAllowedFrontendAssetPath } from '../security-middleware.js';
 
 function responseRecorder() {
   return {
@@ -63,4 +63,40 @@ test('CORS uses an explicit allowlist and auth endpoints have separate rate limi
   assert.ok(server.includes("name: 'auth-login', windowMs: 15 * 60 * 1000, max: 10"));
   assert.ok(server.includes("name: 'auth-signup', windowMs: 60 * 60 * 1000, max: 5"));
   assert.ok(server.includes("name: 'auth-two-factor', windowMs: 10 * 60 * 1000, max: 8"));
+});
+
+
+test('frontend static serving is restricted to explicitly approved browser assets', async () => {
+  for (const asset of [
+    '/index.html',
+    '/app-enhancements.js',
+    '/orders-ui.js',
+    '/auth-enhancements.js',
+    '/reliability-enhancements.js',
+    '/manual-subscription-upi-owner.js',
+    '/subscription-kyc-wizard.js',
+    '/stable-action-controls.js',
+    '/review-action-finalizer.js',
+    '/runtime-stability-fix.js',
+    '/review-sync-fix.js'
+  ]) assert.equal(isAllowedFrontendAssetPath(asset), true, asset);
+
+  for (const privatePath of [
+    '/auth.js',
+    '/db.js',
+    '/server (1).js',
+    '/production.js',
+    '/schema.prisma',
+    '/package.json',
+    '/.env',
+    '/security-middleware.js',
+    '/../auth.js',
+    '/index.html/../../auth.js',
+    '/'
+  ]) assert.equal(isAllowedFrontendAssetPath(privatePath), false, privatePath);
+
+  const server = await readFile(new URL('../server (1).js', import.meta.url), 'utf8');
+  assert.ok(server.includes('if(!isAllowedFrontendAssetPath(req.path)) return next();'));
+  assert.ok(server.includes('if(path.extname(req.path)) return res.sendStatus(404);'));
+  assert.ok(!server.includes('app.use(express.static(frontend));'));
 });
