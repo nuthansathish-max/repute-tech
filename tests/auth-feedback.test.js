@@ -6,27 +6,27 @@ import vm from 'node:vm';
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const adminAuth = fs.readFileSync(new URL('../admin-auth.js', import.meta.url), 'utf8');
 
-test('Business login feedback uses a measured-height slide-down animation', () => {
+test('Business login feedback is revealed from a collapsed state on the next animation frame', () => {
+  assert.match(html, /#authMsg\{[^}]*max-height:0[^}]*transition:max-height 560ms/);
+  assert.match(html, /#authMsg\.auth-visible\{[^}]*max-height:140px/);
   assert.match(html, /function showAuthFeedback\(message,type\)/);
-  assert.match(html, /el\.getAnimations\(\)\.forEach\(animation=>animation\.cancel\(\)\)/);
-  assert.match(html, /const targetHeight=el\.scrollHeight/);
-  assert.match(html, /el\.animate\(\[\{height:'0px',opacity:0,transform:'translateY\(-12px\)'\}/);
-  assert.match(html, /panel\.onfinish=\(\)=>\{el\.style\.height='auto';\}/);
+  assert.match(html, /void el\.offsetHeight;requestAnimationFrame\(\(\)=>\{/);
   assert.match(html, /auth-feedback-line/);
   assert.match(html, /auth-feedback-check/);
+  assert.doesNotMatch(html, /el\.animate\(\[\{height:/);
 });
 
-test('Admin login feedback uses the same measured-height slide-down animation', () => {
+test('Admin login feedback uses the same CSS transition and forced layout before reveal', () => {
+  assert.match(adminAuth, /#passwordFeedback\{[^}]*max-height:0[^}]*transition:max-height 560ms/);
+  assert.match(adminAuth, /#passwordFeedback\.visible\{[^}]*max-height:140px/);
   assert.match(adminAuth, /function showPasswordFeedback\(message,type\)/);
-  assert.match(adminAuth, /el\.getAnimations\(\)\.forEach\(animation=>animation\.cancel\(\)\)/);
-  assert.match(adminAuth, /const targetHeight=el\.scrollHeight/);
-  assert.match(adminAuth, /el\.animate\(\[\{height:"0px",opacity:0,transform:"translateY\(-12px\)"\}/);
-  assert.match(adminAuth, /panel\.onfinish=\(\)=>\{el\.style\.height="auto";\}/);
+  assert.match(adminAuth, /void el\.offsetHeight;requestAnimationFrame\(\(\)=>\{/);
   assert.match(adminAuth, /feedback-line/);
   assert.match(adminAuth, /feedback-check/);
+  assert.doesNotMatch(adminAuth, /el\.animate\(\[\{height:/);
 });
 
-test('both login flows show red errors and green success feedback', () => {
+test('both login flows retain red error and green success feedback', () => {
   assert.match(html, /auth-error/);
   assert.match(html, /auth-success/);
   assert.match(html, /type==='success'\?'auth-success':'auth-error'/);
@@ -42,7 +42,7 @@ test('successful login keeps the success tick visible before navigation', () => 
   assert.match(adminAuth, /check\.textContent="✓"/);
 });
 
-test('signup password-strength meter remains live and unchanged', () => {
+test('signup password-strength meter remains unchanged', () => {
   assert.match(html, /function updateAuthPasswordStrength\(\)/);
   assert.match(html, /const lengthProgress=Math\.min\(value\.length\/12,1\)\*55/);
   assert.match(html, /const varietyProgress=\(variety\/4\)\*45/);
