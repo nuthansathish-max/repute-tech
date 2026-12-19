@@ -20,7 +20,7 @@ import { queueAdminPushEvent } from './admin-push.js';
 import { ADMIN_TWO_FACTOR_ENABLED, getAdminTwoFactor, startAdminTwoFactorChallenge } from './admin-two-factor.js';
 import { getAdminAccessForUser, getAdminAccessStatusForUser, hasAdminPermission } from './admin-access.js';
 import { publishDueAnnouncements, startAnnouncementScheduler } from './announcement-service.js';
-import { createRateLimiter } from './security-middleware.js';
+import { createRateLimiter, isAllowedFrontendAssetPath } from './security-middleware.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -446,8 +446,20 @@ app.post('/api/admin/plan-requests/:id/publish',auth,async(req,res,next)=>{try{
 app.use('/api/customer', customerJourneyRouter);
 
 // Final middleware and server startup must be registered after every route.
+// The application currently keeps its browser assets beside server modules. Serve
+// only the reviewed browser-file allowlist; never expose the repository directory.
 const frontend=__dirname;
-app.use(express.static(frontend));
+const serveApprovedFrontendAsset=express.static(frontend,{dotfiles:'deny',index:false,fallthrough:true});
+app.use((req,res,next)=>{
+  if(!isAllowedFrontendAssetPath(req.path)) return next();
+  return serveApprovedFrontendAsset(req,res,next);
+});
+// Requests for unapproved files (including backend .js/.json/.prisma files) must
+// return 404 rather than falling through to the single-page application shell.
+app.use((req,res,next)=>{
+  if(path.extname(req.path)||req.path.split('/').some(segment=>segment.startsWith('.'))) return res.sendStatus(404);
+  return next();
+});
 app.get('/{*splat}',(req,res,next)=>req.path.startsWith('/api/')?next():res.sendFile(path.join(frontend,'index.html')));
 app.use((err,_req,res,_next)=>{console.error(err);res.status(500).json({error:err.message||'Internal server error'})});
 
