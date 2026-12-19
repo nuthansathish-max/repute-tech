@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 
-const secret = process.env.SESSION_SECRET || 'dev-only-change-me';
+const secret = process.env.SESSION_SECRET || (process.env.NODE_ENV === 'production' ? (() => { throw new Error('SESSION_SECRET must be configured in production'); })() : 'dev-only-change-me');
 export const SESSION_DAYS = 14;
 
 export function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
@@ -20,7 +20,7 @@ export function setSessionCookie(res, token, maxAgeDays=SESSION_DAYS) {
   if (process.env.NODE_ENV==='production') parts.push('Secure');
   res.setHeader('Set-Cookie',parts.join('; '));
 }
-export function clearSessionCookie(res){res.setHeader('Set-Cookie','rp_session=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax');}
+export function clearSessionCookie(res){const parts=['rp_session=','Max-Age=0','Path=/','HttpOnly','SameSite=Lax'];if(process.env.NODE_ENV==='production')parts.push('Secure');res.setHeader('Set-Cookie',parts.join('; '));}
 export function getCookie(req,name){const raw=req.headers.cookie||'';for(const p of raw.split(';')){const [k,...v]=p.trim().split('=');if(k===name)return decodeURIComponent(v.join('='));}return null;}
 export function requireEnv(name){if(!process.env[name]) throw new Error(`${name} is not configured`);return process.env[name];}
 
