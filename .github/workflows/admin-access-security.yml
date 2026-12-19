@@ -18,6 +18,8 @@ on:
       - 'admin-two-factor.js'
       - 'server.js'
       - 'server (1).js'
+      - 'security-middleware.js'
+      - 'tests/security-hardening.test.js'
       - 'scripts/bootstrap-admin-access.js'
       - 'tests/admin-access.test.js'
       - 'tests/admin-rbac.test.js'
@@ -57,6 +59,8 @@ jobs:
           node --check admin-two-factor.js
           node --check server.js
           node --check "server (1).js"
+          node --check security-middleware.js
+          node --check tests/security-hardening.test.js
           node --check scripts/bootstrap-admin-access.js
       - name: Run Admin access and invitation tests
         run: |
@@ -67,3 +71,4 @@ jobs:
           node --test tests/admin-invitation-inline-script.test.js
           node --test tests/admin-rbac.test.js
           node --test tests/auth-feedback.test.js
+          npm run test:security
