@@ -41,3 +41,24 @@ export function createRateLimiter({ windowMs, max, name = 'default', message = '
     return next();
   };
 }
+
+
+// Only explicitly reviewed browser assets may be served from the repository root.
+// Backend modules, configuration, schemas and project metadata remain private.
+const PUBLIC_FRONTEND_ASSETS = new Set([
+  '/index.html',
+  '/app-enhancements.js',
+  '/orders-ui.js',
+  '/auth-enhancements.js',
+  '/reliability-enhancements.js',
+  '/manual-subscription-upi-owner.js',
+  '/subscription-kyc-wizard.js',
+  '/stable-action-controls.js',
+  '/review-action-finalizer.js',
+  '/runtime-stability-fix.js',
+  '/review-sync-fix.js'
+]);
+
+export function isAllowedFrontendAssetPath(requestPath) {
+  return typeof requestPath === 'string' && PUBLIC_FRONTEND_ASSETS.has(requestPath);
+}
