@@ -1,6 +1,6 @@
 const buckets = new Map();
 
-export function createRateLimiter({ windowMs, max, message = 'Too many requests. Please try again later.' }) {
+export function createRateLimiter({ windowMs, max, name = 'default', message = 'Too many requests. Please try again later.' }) {
   if (!Number.isFinite(windowMs) || windowMs <= 0 || !Number.isInteger(max) || max <= 0) {
     throw new TypeError('A positive windowMs and positive integer max are required');
   }
@@ -8,7 +8,7 @@ export function createRateLimiter({ windowMs, max, message = 'Too many requests.
   let requestsSinceCleanup = 0;
   return function rateLimit(req, res, next) {
     const clientIp = req.ip || req.socket?.remoteAddress || 'unknown';
-    const key = clientIp;
+    const key = `${name}:${clientIp}`;
     const now = Date.now();
     let bucket = buckets.get(key);
 
