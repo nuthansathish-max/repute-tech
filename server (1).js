@@ -457,7 +457,7 @@ app.use((req,res,next)=>{
 // Requests for unapproved files (including backend .js/.json/.prisma files) must
 // return 404 rather than falling through to the single-page application shell.
 app.use((req,res,next)=>{
-  if(path.extname(req.path)) return res.sendStatus(404);
+  if(path.extname(req.path)||req.path.split('/').some(segment=>segment.startsWith('.'))) return res.sendStatus(404);
   return next();
 });
 app.get('/{*splat}',(req,res,next)=>req.path.startsWith('/api/')?next():res.sendFile(path.join(frontend,'index.html')));
