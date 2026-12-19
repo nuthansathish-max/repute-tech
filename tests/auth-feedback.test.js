@@ -20,7 +20,7 @@ test('Admin login feedback uses the replayable keyframe reveal', () => {
   assert.match(adminAuth, /#passwordFeedback\{[^}]*max-height:0/);
   assert.match(adminAuth, /#passwordFeedback\.enter\{animation:adminFeedbackReveal \.52s/);
   assert.match(adminAuth, /function showPasswordFeedback\(message,type\)/);
-  assert.match(adminAuth, /void el\.offsetWidth;el\.className="visible enter "+type/);
+  assert.match(adminAuth, /void el\.offsetWidth;el\.className="visible enter "\\+type/);
   assert.match(adminAuth, /feedback-line/);
   assert.match(adminAuth, /feedback-check/);
   assert.match(adminAuth, /@keyframes adminFeedbackReveal/);
