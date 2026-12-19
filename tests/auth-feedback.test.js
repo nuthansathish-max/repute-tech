@@ -6,24 +6,24 @@ import vm from 'node:vm';
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const adminAuth = fs.readFileSync(new URL('../admin-auth.js', import.meta.url), 'utf8');
 
-test('Business login feedback is revealed from a collapsed state on the next animation frame', () => {
-  assert.match(html, /#authMsg\{[^}]*max-height:0[^}]*transition:max-height 560ms/);
-  assert.match(html, /#authMsg\.auth-visible\{[^}]*max-height:140px/);
+test('Business login feedback uses a replayable keyframe reveal', () => {
+  assert.match(html, /#authMsg\{[^}]*max-height:0/);
+  assert.match(html, /#authMsg\.auth-feedback-enter\{animation:authFeedbackReveal \.52s/);
   assert.match(html, /function showAuthFeedback\(message,type\)/);
-  assert.match(html, /void el\.offsetHeight;requestAnimationFrame\(\(\)=>\{/);
+  assert.match(html, /void el\.offsetWidth;el\.className='sub auth-visible auth-feedback-enter/);
   assert.match(html, /auth-feedback-line/);
   assert.match(html, /auth-feedback-check/);
-  assert.doesNotMatch(html, /el\.animate\(\[\{height:/);
+  assert.match(html, /@keyframes authFeedbackReveal/);
 });
 
-test('Admin login feedback uses the same CSS transition and forced layout before reveal', () => {
-  assert.match(adminAuth, /#passwordFeedback\{[^}]*max-height:0[^}]*transition:max-height 560ms/);
-  assert.match(adminAuth, /#passwordFeedback\.visible\{[^}]*max-height:140px/);
+test('Admin login feedback uses the replayable keyframe reveal', () => {
+  assert.match(adminAuth, /#passwordFeedback\{[^}]*max-height:0/);
+  assert.match(adminAuth, /#passwordFeedback\.enter\{animation:adminFeedbackReveal \.52s/);
   assert.match(adminAuth, /function showPasswordFeedback\(message,type\)/);
-  assert.match(adminAuth, /void el\.offsetHeight;requestAnimationFrame\(\(\)=>\{/);
+  assert.match(adminAuth, /void el\.offsetWidth;el\.className="visible enter "+type/);
   assert.match(adminAuth, /feedback-line/);
   assert.match(adminAuth, /feedback-check/);
-  assert.doesNotMatch(adminAuth, /el\.animate\(\[\{height:/);
+  assert.match(adminAuth, /@keyframes adminFeedbackReveal/);
 });
 
 test('both login flows retain red error and green success feedback', () => {
