@@ -20,12 +20,67 @@ import { queueAdminPushEvent } from './admin-push.js';
 import { ADMIN_TWO_FACTOR_ENABLED, getAdminTwoFactor, startAdminTwoFactorChallenge } from './admin-two-factor.js';
 import { getAdminAccessForUser, getAdminAccessStatusForUser, hasAdminPermission } from './admin-access.js';
 import { publishDueAnnouncements, startAnnouncementScheduler } from './announcement-service.js';
+import { createRateLimiter } from './security-middleware.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 import customerJourneyRouter from './customerJourney.js';
-app.use(helmet({contentSecurityPolicy:false}));
-app.use(cors({origin:process.env.FRONTEND_ORIGIN||true,credentials:true}));
+
+// Render terminates TLS at its edge proxy. Trust only the nearest proxy so
+// Express rate limits use the originating client IP rather than the proxy IP.
+app.set('trust proxy', 1);
+
+const configuredFrontendOrigins = String(process.env.FRONTEND_ORIGIN || '')
+  .split(',')
+  .map(value => value.trim())
+  .filter(Boolean)
+  .map(value => {
+    try { return new URL(value).origin; } catch { return null; }
+  })
+  .filter(Boolean);
+const allowedFrontendOrigins = new Set([
+  'https://reputetechs.in',
+  'https://www.reputetechs.in',
+  'https://repute-tech-in.onrender.com',
+  ...configuredFrontendOrigins
+]);
+if (process.env.NODE_ENV !== 'production') {
+  allowedFrontendOrigins.add('http://localhost:3000');
+  allowedFrontendOrigins.add('http://localhost:5173');
+  allowedFrontendOrigins.add('http://127.0.0.1:3000');
+}
+
+app.use(helmet({ contentSecurityPolicy: false }));
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedFrontendOrigins.has(origin)) return callback(null, true);
+    return callback(new Error('Origin not allowed by CORS'));
+  },
+  credentials: true
+}));
+
+// Authentication endpoints receive separate per-IP limits to slow password
+// guessing, automated account creation and repeated authenticator-code attempts.
+app.use('/api/auth/login', createRateLimiter({
+  name: 'auth-login', windowMs: 15 * 60 * 1000, max: 10,
+  message: 'Too many sign-in attempts. Please wait 15 minutes and try again.'
+}));
+app.use('/api/auth/signup', createRateLimiter({
+  name: 'auth-signup', windowMs: 60 * 60 * 1000, max: 5,
+  message: 'Too many account creation attempts. Please wait and try again.'
+}));
+app.use('/api/auth/2fa/verify-login', createRateLimiter({
+  name: 'auth-two-factor', windowMs: 10 * 60 * 1000, max: 8,
+  message: 'Too many verification attempts. Please wait 10 minutes and try again.'
+}));
+app.use('/api/admin/two-factor/enable', createRateLimiter({
+  name: 'admin-two-factor-enable', windowMs: 10 * 60 * 1000, max: 8,
+  message: 'Too many verification attempts. Please wait 10 minutes and try again.'
+}));
+app.use('/api/admin/two-factor/disable', createRateLimiter({
+  name: 'admin-two-factor-disable', windowMs: 10 * 60 * 1000, max: 5,
+  message: 'Too many security-change attempts. Please wait 10 minutes and try again.'
+}));
 // Meta WhatsApp webhook: verification uses GET, event delivery uses POST with raw-body signature validation.
 app.get('/api/whatsapp/webhook',(req,res)=>{
   const challenge=verifyMetaWebhook(req.query['hub.mode'],req.query['hub.verify_token'],req.query['hub.challenge']);
