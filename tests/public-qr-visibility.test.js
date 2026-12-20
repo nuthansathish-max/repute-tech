@@ -16,3 +16,9 @@ test('public menu endpoint continues to filter unavailable items', async () => {
   assert.ok(menuRoute, 'public menu route must exist');
   assert.match(menuRoute[0], /items:\{where:\{available:true\}/);
 });
+
+test('active public QR HTML handler excludes unavailable items', async () => {
+  const publicQr = await readFile(new URL('../public-qr.js', import.meta.url), 'utf8');
+  assert.match(publicQr, /include:\{items:\{where:\{available:true\},orderBy:\{name:'asc'\}\}\}/);
+  assert.match(publicQr, /registerPublicQr\(this\)/);
+});
