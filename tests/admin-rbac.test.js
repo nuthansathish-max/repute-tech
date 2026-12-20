@@ -25,6 +25,11 @@ test('Admin Management denies legacy role-only access and unmapped Admin APIs', 
   assert.ok(!adminManagement.includes("if(!adminAccess&&!['ADMIN','SUPER_ADMIN'].includes(user.role))"));
 });
 
+test('QR creation does not grant cross-business access from legacy platform role labels', () => {
+  assert.ok(server.includes('const isAdmin=await isSuperAdminAccess(req.user.id);'));
+  assert.ok(!server.includes("const isAdmin=['ADMIN','SUPER_ADMIN'].includes(req.user?.role)"));
+});
+
 test('Review API reads and mutations remain inside the caller business scope', () => {
   assert.ok(server.includes('async function canAccessReviewBusiness(req,businessId)'));
   assert.ok(server.includes('canAccessReviewBusiness(req,req.params.businessId)'));
