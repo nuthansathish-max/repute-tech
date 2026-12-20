@@ -111,8 +111,8 @@ test('Business permission middleware resolves the actual tenant for indirect bus
 
 test('public QR scan endpoint increments only active QR codes and never returns the full tenant record', () => {
   const routeStart = server.indexOf("app.post('/api/qr/:id/scan'");
-  assert.ok(routeStart >= 0, 'public QR scan endpoint must exist');
-  const routeEnd = server.indexOf(';', routeStart);
+  const routeEnd = server.indexOf("\napp.get('/api/businesses/:businessId/campaigns'", routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart, 'public QR scan endpoint must exist');
   const route = server.slice(routeStart, routeEnd);
   assert.ok(route.includes("where:{id:req.params.id,isActive:true}"), 'inactive QR codes must not be incremented');
   assert.ok(route.includes("select:{scanCount:true}"), 'only the scan count may be selected');
