@@ -1,0 +1,29 @@
+name: Zod v4 compatibility
+
+on:
+  pull_request:
+    paths:
+      - 'package.json'
+      - 'bootstrap.js'
+      - 'server (1).js'
+      - 'tests/zod-v4-compat.test.js'
+      - '.github/workflows/zod-v4-compat.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'package.json'
+      - 'bootstrap.js'
+      - 'server (1).js'
+      - 'tests/zod-v4-compat.test.js'
+      - '.github/workflows/zod-v4-compat.yml'
+
+jobs:
+  zod-compatibility:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - run: npm run test:zod-compat
