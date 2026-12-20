@@ -1,5 +1,6 @@
 import { decrypt, encrypt } from './auth.js';
 import { analyzeReview, generateReply } from './ai.js';
+import { isReviewLocationInBusiness } from './review-tenant-guard.js';
 
 const GOOGLE_REVIEWS_BASE='https://mybusiness.googleapis.com/v4';
 
@@ -39,7 +40,9 @@ export async function syncLocationReviews({prisma,businessId,location,connection
 }
 export async function publishGoogleReply({prisma,review,connection,replyText}){
  if(!review.googleReviewId||!review.locationId) throw new Error('This review is not linked to Google.');
- const location=await prisma.location.findUnique({where:{id:review.locationId}}); if(!location?.googleAccountId||!location.googleLocationId) throw new Error('Google location mapping is incomplete.');
+ const location=await prisma.location.findUnique({where:{id:review.locationId}});
+ if(!isReviewLocationInBusiness(review,location)) throw new Error('The Google location does not belong to this review business.');
+ if(!location.googleAccountId||!location.googleLocationId) throw new Error('Google location mapping is incomplete.');
  const access=await getValidGoogleAccessToken(prisma,connection);
  const url=`${GOOGLE_REVIEWS_BASE}/accounts/${encodeURIComponent(location.googleAccountId)}/locations/${encodeURIComponent(location.googleLocationId)}/reviews/${encodeURIComponent(review.googleReviewId)}/reply`;
  const r=await fetch(url,{method:'PUT',headers:{authorization:`Bearer ${access}`,'content-type':'application/json'},body:JSON.stringify({comment:replyText})});
