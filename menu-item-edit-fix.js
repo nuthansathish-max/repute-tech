@@ -9,6 +9,9 @@ const originalPut=express.application.put;
 const originalPost=express.application.post;
 const originalDelete=express.application.delete;
 const installed=new WeakSet();
+// These compatibility routes are installed before the main server's global JSON
+// parser, so parse JSON explicitly on each route that consumes a request body.
+const parseJson=express.json({limit:'1mb'});
 
 async function sessionUser(req){
   const token=getCookie(req,'rp_session');
@@ -32,7 +35,7 @@ function install(app){
   if(!app||installed.has(app))return;
   installed.add(app);
 
-  originalPatch.call(app,'/api/menus/:menuId',async(req,res,next)=>{
+  originalPatch.call(app,'/api/menus/:menuId',parseJson,async(req,res,next)=>{
     try{
       const access=await menuAccess(req,req.params.menuId);
       if(access.error)return res.status(access.status).json({error:access.error});
@@ -65,8 +68,8 @@ function install(app){
       return res.json(updated);
     }catch(e){next(e)}
   };
-  originalPatch.call(app,'/api/menus/:menuId/items/:itemId',updateMenuItem);
-  originalPut.call(app,'/api/menus/:menuId/items/:itemId',updateMenuItem);
+  originalPatch.call(app,'/api/menus/:menuId/items/:itemId',parseJson,updateMenuItem);
+  originalPut.call(app,'/api/menus/:menuId/items/:itemId',parseJson,updateMenuItem);
   originalDelete.call(app,'/api/menus/:menuId/items/:itemId',async(req,res,next)=>{
     try{
       const access=await menuAccess(req,req.params.menuId);
@@ -78,7 +81,7 @@ function install(app){
     }catch(e){next(e)}
   });
 
-  originalPost.call(app,'/api/businesses/:businessId/menus/:menuId/items',async(req,res,next)=>{
+  originalPost.call(app,'/api/businesses/:businessId/menus/:menuId/items',parseJson,async(req,res,next)=>{
     try{
       const user=await sessionUser(req);
       if(!user)return res.status(401).json({error:'Authentication required'});
