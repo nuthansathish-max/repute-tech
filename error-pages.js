@@ -28,8 +28,6 @@ html,body{min-height:100%;margin:0}
 body{min-height:100vh;display:grid;place-items:center;padding:28px 18px;background:radial-gradient(ellipse at 12% 8%,#eeecff 0,transparent 34%),radial-gradient(ellipse at 92% 92%,#e9f1ff 0,transparent 36%),#f7f8fc;color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .error-shell{width:min(100%,650px);text-align:center}
 .brand{display:inline-flex;align-items:center;gap:10px;margin-bottom:28px;color:#20243a;font-size:18px;font-weight:850;letter-spacing:-.45px;text-decoration:none}
-.brand-mark{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:linear-gradient(145deg,#5145c7,#8a63e8);box-shadow:0 7px 18px #6254d933;color:#fff}
-.brand-mark svg{width:22px;height:22px}
 .brand span:last-child{color:var(--purple)}
 .error-card{position:relative;overflow:hidden;padding:clamp(28px,6vw,54px);border:1px solid #e4e7f0;border-radius:26px;background:rgba(255,255,255,.94);box-shadow:0 24px 70px rgba(28,35,72,.09)}
 .error-card:before{position:absolute;inset:0 0 auto;height:4px;background:linear-gradient(90deg,#5145c7,#8b5cf6,#69a4ee);content:""}
@@ -55,7 +53,7 @@ h1{margin:0;color:#182039;font-size:clamp(27px,5vw,38px);line-height:1.15;letter
 </head>
 <body>
 <main class="error-shell">
-<a class="brand" href="/" aria-label="reputetechs.in home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M5 17.5 12 4l7 13.5H5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 13h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span>repute</span><span>techs.in</span></a>
+<a class="brand" href="/" aria-label="reputetechs.in home"><span>repute</span><span>techs.in</span></a>
 <section class="error-card" aria-labelledby="error-title">
 <div class="error-art" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M17 18a7 7 0 0 1 14 0c0 5-7 6-7 11" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><circle cx="24" cy="36" r="1.8" fill="currentColor"/><path d="M24 3.5 27 6l4-.4 1.7 3.7 3.7 1.7-.4 4 2.5 3-2.5 3 .4 4-3.7 1.7-1.7 3.7-4-.4-3 2.5-3-2.5-4 .4-1.7-3.7-3.7-1.7.4-4-2.5-3 2.5-3-.4-4 3.7-1.7 1.7-3.7 4 .4 3-2.5Z" stroke="currentColor" stroke-width="1.2" opacity=".18"/></svg></div>
 <p class="eyebrow">${copy.eyebrow}</p>
