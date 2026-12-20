@@ -75,9 +75,12 @@ test('Global business access requires an active AdminAccess Super Admin grant', 
   }
 });
 
-test('Custom feature routes fail closed when a user has no business scope', () => {
+test('Custom feature routes fail closed without scope and verify membership before entitlement checks', () => {
   assert.ok(bootstrap.includes("if(!businessId){"));
   assert.ok(bootstrap.includes("res.status(403).json({error:'Business access is required for this feature.'})"));
+  assert.ok(bootstrap.includes("where:{id:String(businessId),members:{some:{userId:user.id}}}"));
+  assert.ok(bootstrap.includes("res.status(403).json({error:'Business access denied'})"));
+  assert.ok(bootstrap.indexOf("const scopedBusiness=await prisma.business.findFirst") < bootstrap.indexOf("const rows=await prisma.$queryRawUnsafe"), 'membership must be verified before reading feature flags');
   assert.ok(bootstrap.includes("if(await hasGlobalSuperAdminAccess(prisma,user.id))return true;"), 'active global Super Admin access remains supported');
 });
 
