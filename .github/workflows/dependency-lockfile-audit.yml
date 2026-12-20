@@ -32,8 +32,12 @@ jobs:
       - name: Install exactly from lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Validate PostgreSQL Prisma schema
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/repute_ci
         run: npx prisma validate --schema=./schema.prisma
       - name: Generate Prisma Client
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/repute_ci
         run: npx prisma generate --schema=./schema.prisma
       - name: Run security regression tests
         run: |
