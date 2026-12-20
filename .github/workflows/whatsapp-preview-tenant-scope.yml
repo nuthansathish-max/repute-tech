@@ -1,0 +1,24 @@
+name: WhatsApp preview tenant-scope regression
+
+on:
+  push:
+    branches:
+      - security/whatsapp-preview-tenant-scope
+  pull_request:
+    paths:
+      - "server (1).js"
+      - "tests/whatsapp-tenant-scope.test.js"
+      - ".github/workflows/whatsapp-preview-tenant-scope.yml"
+
+jobs:
+  whatsapp-preview-tenant-scope:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run tenant-scope regression test
+        run: node --test tests/whatsapp-tenant-scope.test.js
