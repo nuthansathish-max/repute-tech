@@ -101,7 +101,7 @@ async function servePublicQr(req,res,next){
     const slug=String(req.params.slug||'').trim();
     if(!slug)return res.status(404).send('QR code not found');
     const qr=await prisma.smartQr.findFirst({where:{slug},include:{business:{include:{menus:{where:{isPublished:true},orderBy:{createdAt:'desc'},include:{items:{where:{available:true},orderBy:{name:'asc'}}}}}}}});
-    if(!qr?.business)return res.status(404).send('QR code not found');
+    if(!qr||!qr.isActive||!qr.business)return res.status(404).send('QR code not found');
     await prisma.smartQr.update({where:{id:qr.id},data:{scanCount:{increment:1}}}).catch(()=>{});
     return res.type('html').send(publicHubHtml({business:qr.business,menus:qr.business.menus||[],slug:qr.slug}));
   }catch(error){return next(error);}
