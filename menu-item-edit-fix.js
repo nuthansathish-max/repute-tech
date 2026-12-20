@@ -7,6 +7,7 @@ const prisma=new PrismaClient();
 const originalPatch=express.application.patch;
 const originalPut=express.application.put;
 const originalPost=express.application.post;
+const originalDelete=express.application.delete;
 const installed=new WeakSet();
 
 async function sessionUser(req){
@@ -66,6 +67,16 @@ function install(app){
   };
   originalPatch.call(app,'/api/menus/:menuId/items/:itemId',updateMenuItem);
   originalPut.call(app,'/api/menus/:menuId/items/:itemId',updateMenuItem);
+  originalDelete.call(app,'/api/menus/:menuId/items/:itemId',async(req,res,next)=>{
+    try{
+      const access=await menuAccess(req,req.params.menuId);
+      if(access.error)return res.status(access.status).json({error:access.error});
+      const item=await prisma.menuItem.findFirst({where:{id:String(req.params.itemId),menuId:access.menu.id},select:{id:true}});
+      if(!item)return res.status(404).json({error:'Menu item not found'});
+      await prisma.menuItem.delete({where:{id:item.id}});
+      return res.json({ok:true,id:item.id});
+    }catch(e){next(e)}
+  });
 
   originalPost.call(app,'/api/businesses/:businessId/menus/:menuId/items',async(req,res,next)=>{
     try{
@@ -90,3 +101,4 @@ function install(app){
 express.application.patch=function(path,...handlers){install(this);return originalPatch.call(this,path,...handlers)};
 express.application.put=function(path,...handlers){install(this);return originalPut.call(this,path,...handlers)};
 express.application.post=function(path,...handlers){install(this);return originalPost.call(this,path,...handlers)};
+express.application.delete=function(path,...handlers){install(this);return originalDelete.call(this,path,...handlers)};
