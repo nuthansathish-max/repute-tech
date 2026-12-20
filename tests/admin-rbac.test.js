@@ -79,3 +79,11 @@ test('Admin plan-request access no longer falls back to legacy User.role', () =>
   assert.ok(bootstrap.includes("Boolean(access&&hasAdminPermission(access,'PAYMENTS_VIEW'))"));
   assert.ok(!bootstrap.includes("hasAdminPermission(access,'PAYMENTS_VIEW'):['ADMIN','SUPER_ADMIN'].includes(user.role)"));
 });
+
+
+test('Business permission middleware resolves the actual tenant for indirect business routes', () => {
+  assert.ok(businessPermissions.includes("path.match(/^\\/api\\/business\\/([^/]+)/)"), 'singular business routes must bind permissions to their URL business ID');
+  assert.ok(businessPermissions.includes("path.match(/^\\/api\\/whatsapp\\/status\\/([^/]+)/)"), 'WhatsApp status must bind permissions to its URL business ID');
+  assert.ok(businessPermissions.includes("path.match(/^\\/billing-pos\\/invoice\\/([^/]+)/)"), 'invoice access must resolve the order owner business before checking BILLING');
+  assert.ok(businessPermissions.includes("prisma.order.findUnique({ where: { id: billingInvoiceMatch[1] }, select: { businessId: true } })"));
+});
