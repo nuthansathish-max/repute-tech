@@ -50,6 +50,7 @@ test('Business workspace authorization does not grant global access from platfor
   assert.ok(!businessPermissions.includes("['ADMIN','SUPER_ADMIN'].includes(user.role)"));
   assert.ok(!businessPermissions.includes("['ADMIN','SUPER_ADMIN'].includes(analyticsUser.role)"));
   assert.ok(businessPermissions.includes("platformAdminAccess?.role === 'SUPER_ADMIN'"));
+  assert.ok(businessPermissions.includes("if (!businessId) return res.status(403).json({ error: 'Business access could not be verified.' });"));
   assert.ok(server.includes("return access?.role==='SUPER_ADMIN'"));
   assert.ok(server.includes("requireAdmin(req,res,'MASTER_OVERVIEW_VIEW')"));
   assert.ok(server.includes("requireAdmin(req,res,'BILLING_TIERS_VIEW')"));
