@@ -4,6 +4,7 @@
  */
 import express from "express";
 import { PrismaClient } from "@prisma/client";
+import { verifyPublicFeedbackProof } from "./public-feedback-proof.js";
 const router = express.Router();
 const prisma = new PrismaClient();
 
@@ -21,6 +22,15 @@ router.post("/feedback", async (req, res) => {
     const rating = Number(req.body?.rating);
     const message = cleanText(req.body?.message, 2000);
     const authorName = cleanText(req.body?.authorName, 80) || "QR Customer";
+
+    const proof = verifyPublicFeedbackProof(req.body?.feedbackProof, businessId);
+    if (!proof) return res.status(403).json({ error: "Please open the business QR page before submitting feedback." });
+
+    const activeQr = await prisma.smartQr.findFirst({
+      where: { slug: proof.slug, businessId, isActive: true },
+      select: { id: true }
+    });
+    if (!activeQr) return res.status(403).json({ error: "This QR code is no longer active. Please scan the current QR code." });
 
     if (!businessId || !Number.isInteger(rating) || rating < 1 || rating > 5) {
       return res.status(400).json({ error: "Business and a 1-5 star rating are required" });
