@@ -25,6 +25,14 @@ test('Admin Management denies legacy role-only access and unmapped Admin APIs', 
   assert.ok(!adminManagement.includes("if(!adminAccess&&!['ADMIN','SUPER_ADMIN'].includes(user.role))"));
 });
 
+test('Review API reads and mutations remain inside the caller business scope', () => {
+  assert.ok(server.includes('async function canAccessReviewBusiness(req,businessId)'));
+  assert.ok(server.includes('canAccessReviewBusiness(req,req.params.businessId)'));
+  assert.ok(server.includes('canAccessReviewBusiness(req,p.data.businessId)'));
+  assert.ok(server.includes('canAccessReviewBusiness(req,r.businessId)'));
+  assert.ok(server.includes('canAccessReviewBusiness(req,review.businessId)'));
+});
+
 test('Review locations must belong to the same business at creation and Google publishing', () => {
   assert.equal(isReviewLocationInBusiness({businessId:'business-a'},{businessId:'business-a'}), true);
   assert.equal(isReviewLocationInBusiness({businessId:'business-a'},{businessId:'business-b'}), false);
