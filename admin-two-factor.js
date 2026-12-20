@@ -273,7 +273,7 @@ function install(app) {
       const user = await prisma.user.findUnique({ where: { id: challenge.userId } });
       const accessStatus = user ? await getAdminAccessStatusForUser(prisma, user.id) : null;
       const activeAdminAccess = user ? await getAdminAccessForUser(prisma, user.id) : null;
-      if (!user || (accessStatus && !accessStatus.isActive) || (!activeAdminAccess && !['ADMIN', 'SUPER_ADMIN'].includes(user.role))) return res.status(403).json({ error: 'Admin access is no longer available for this account.' });
+      if (!user || (accessStatus && !accessStatus.isActive) || !activeAdminAccess) return res.status(403).json({ error: 'Admin access is no longer available for this account.' });
             const sessionToken = randomToken();
       await prisma.session.create({ data: { tokenHash: tokenHash(sessionToken), userId: user.id, expiresAt: new Date(Date.now() + 14 * 864e5) } });
       setSessionCookie(res, sessionToken);
