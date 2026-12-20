@@ -21,6 +21,7 @@ import { ADMIN_TWO_FACTOR_ENABLED, getAdminTwoFactor, startAdminTwoFactorChallen
 import { getAdminAccessForUser, getAdminAccessStatusForUser, hasAdminPermission } from './admin-access.js';
 import { publishDueAnnouncements, startAnnouncementScheduler } from './announcement-service.js';
 import { createRateLimiter, isAllowedFrontendAssetPath } from './security-middleware.js';
+import { renderErrorPage } from './error-pages.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -457,11 +458,21 @@ app.use((req,res,next)=>{
 // Requests for unapproved files (including backend .js/.json/.prisma files) must
 // return 404 rather than falling through to the single-page application shell.
 app.use((req,res,next)=>{
-  if(path.extname(req.path)||req.path.split('/').some(segment=>segment.startsWith('.'))) return res.sendStatus(404);
+  if(path.extname(req.path)||req.path.split('/').some(segment=>segment.startsWith('.'))){
+    if(req.path.startsWith('/api/')) return res.status(404).json({error:'Not found'});
+    return res.status(404).type('html').set('Cache-Control','no-store').send(renderErrorPage(404));
+  }
   return next();
 });
 app.get('/{*splat}',(req,res,next)=>req.path.startsWith('/api/')?next():res.sendFile(path.join(frontend,'index.html')));
-app.use((err,_req,res,_next)=>{console.error(err);res.status(500).json({error:err.message||'Internal server error'})});
+app.use((err,req,res,next)=>{
+  console.error(err);
+  if(res.headersSent) return next(err);
+  const requestedStatus=Number(err.statusCode||err.status||500);
+  const status=[400,401,403,404,429,500,503].includes(requestedStatus)?requestedStatus:500;
+  if(req.path.startsWith('/api/')) return res.status(status).json({error:err.message||'Internal server error'});
+  return res.status(status).type('html').set('Cache-Control','no-store').send(renderErrorPage(status));
+});
 
 const scheduler=startReviewSyncScheduler({prisma});
 const trialReminderScheduler=startTrialReminderScheduler({prisma,intervalMinutes:60});

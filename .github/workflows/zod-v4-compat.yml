@@ -7,6 +7,8 @@ on:
       - 'bootstrap.js'
       - 'server (1).js'
       - 'tests/zod-v4-compat.test.js'
+      - 'tests/error-pages.test.js'
+      - 'error-pages.js'
       - '.github/workflows/zod-v4-compat.yml'
   push:
     branches: [main]
@@ -27,3 +29,4 @@ jobs:
           node-version: 22
       - run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
       - run: npm run test:zod-compat
+      - run: npm run test:security
