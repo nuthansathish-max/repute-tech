@@ -1,6 +1,7 @@
 import express from 'express';
 import { PrismaClient } from '@prisma/client';
 import { getCookie, tokenHash } from './auth.js';
+import { hasGlobalSuperAdminAccess } from './admin-access.js';
 
 const prisma=new PrismaClient();
 const originalPatch=express.application.patch;
@@ -22,7 +23,7 @@ async function menuAccess(req,menuId){
   const menu=await prisma.menu.findUnique({where:{id:String(menuId)},select:{id:true,businessId:true}});
   if(!menu)return {error:'Menu not found',status:404};
   const member=await prisma.businessMember.findUnique({where:{userId_businessId:{userId:user.id,businessId:menu.businessId}},select:{id:true}});
-  if(!member&&!['ADMIN','SUPER_ADMIN'].includes(user.role))return {error:'Business access denied',status:403};
+  if(!member&&!(await hasGlobalSuperAdminAccess(prisma,user.id)))return {error:'Business access denied',status:403};
   return {user,menu};
 }
 
@@ -74,7 +75,7 @@ function install(app){
       const menu=await prisma.menu.findFirst({where:{id:String(req.params.menuId),businessId},select:{id:true}});
       if(!menu)return res.status(404).json({error:'Menu not found'});
       const member=await prisma.businessMember.findUnique({where:{userId_businessId:{userId:user.id,businessId}},select:{id:true}});
-      if(!member&&!['ADMIN','SUPER_ADMIN'].includes(user.role))return res.status(403).json({error:'Business access denied'});
+      if(!member&&!(await hasGlobalSuperAdminAccess(prisma,user.id)))return res.status(403).json({error:'Business access denied'});
       const body=req.body||{};
       const name=String(body.name||'').trim();
       const price=Number(body.price);
