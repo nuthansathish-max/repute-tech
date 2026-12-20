@@ -32,8 +32,8 @@ test('unknown error statuses safely use the generic server error page', () => {
 test('server uses branded browser error pages while preserving JSON API errors and SPA routing', async () => {
   const server = await readFile(new URL('../server (1).js', import.meta.url), 'utf8');
   assert.match(server, /import \{ renderErrorPage \} from '\.\/error-pages\.js';/);
-  assert.ok(server.includes("res.status(404).type('html').send(renderErrorPage(404))"));
+  assert.ok(server.includes("res.status(404).type('html').set('Cache-Control','no-store').send(renderErrorPage(404))"));
   assert.ok(server.includes("if(req.path.startsWith('/api/')) return res.status(status).json({error:err.message||'Internal server error'});"));
-  assert.ok(server.includes("res.status(status).type('html').send(renderErrorPage(status))"));
+  assert.ok(server.includes("res.status(status).type('html').set('Cache-Control','no-store').send(renderErrorPage(status))"));
   assert.ok(server.includes("app.get('/{*splat}'"));
 });
