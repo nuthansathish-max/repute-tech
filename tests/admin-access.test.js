@@ -77,7 +77,7 @@ test('Admin API route mapping is explicit and unknown routes fail closed', () =>
   assert.equal(getAdminRoutePermission('/api/admin/audit', 'GET'), 'AUDIT_LOGS_VIEW');
   assert.equal(getAdminRoutePermission('/api/admin/google-review-sync', 'GET'), 'GOOGLE_API_VIEW');
   assert.equal(getAdminRoutePermission('/api/admin/google-review-sync', 'POST'), 'GOOGLE_API_MANAGE');
-  assert.deepEqual(getAdminRoutePermission('/api/admin/integrations', 'GET'), ['GOOGLE_API_VIEW','WHATSAPP_API_VIEW']);
+  assert.deepEqual(getAdminRoutePermission('/api/admin/integrations', 'GET'), ['MASTER_OVERVIEW_VIEW','GOOGLE_API_VIEW','WHATSAPP_API_VIEW']);
   assert.equal(getAdminRoutePermission('/api/admin/unmapped-secret-route', 'GET'), null);
 });
 
