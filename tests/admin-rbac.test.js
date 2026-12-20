@@ -8,6 +8,7 @@ const server = await readFile(new URL('../server (1).js', import.meta.url), 'utf
 const bootstrap = await readFile(new URL('../bootstrap.js', import.meta.url), 'utf8');
 const tenantAuth = await readFile(new URL('../tenantAuth.js', import.meta.url), 'utf8');
 const businessStatus = await readFile(new URL('../authoritative-business-status.js', import.meta.url), 'utf8');
+const businessStatusLegacy = await readFile(new URL('../business-status.js', import.meta.url), 'utf8');
 const notifications = await readFile(new URL('../notification-preload.js', import.meta.url), 'utf8');
 const billingPos = await readFile(new URL('../billing-pos.js', import.meta.url), 'utf8');
 const businessAccountFlow = await readFile(new URL('../business-account-flow.js', import.meta.url), 'utf8');
@@ -64,7 +65,6 @@ test('Global business access requires an active AdminAccess Super Admin grant', 
   assert.ok(billingPos.includes('hasGlobalSuperAdminAccess(prisma,u.id)'));
   assert.ok(businessAccountFlow.includes('hasGlobalSuperAdminAccess(prisma,user.id)'));
   assert.ok(twoFactor.includes('!activeAdminAccess'));
-  const businessStatusLegacy = await readFile(new URL('../business-status.js', import.meta.url), 'utf8');
   const allSources = [adminManagement, server, bootstrap, tenantAuth, businessStatus, businessStatusLegacy, notifications, billingPos, businessAccountFlow, twoFactor, ...tenantScopeFiles];
   for (const source of allSources) {
     assert.ok(!source.includes("['ADMIN','SUPER_ADMIN'].includes(user.role)"), 'legacy role-only business bypass found');
