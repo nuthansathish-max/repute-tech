@@ -32,3 +32,19 @@ test('Business workspace authorization does not grant global access from platfor
   assert.ok(server.includes("requireAdmin(req,res,'BILLING_TIERS_VIEW')"));
   assert.ok(server.includes("const isAdmin=adminAccess?hasAdminPermission(adminAccess,'PAYMENTS_VIEW'):false;"));
 });
+
+
+test('Business permission middleware scopes singular business routes using the URL business ID', () => {
+  assert.ok(businessPermissions.includes("path.match(/^\\/api\\/business(?:es)?\\/([^/]+)/)"));
+  assert.ok(businessPermissions.includes("const businessRouteMatch = path.match(/^\\/api\\/business(?:es)?\\/([^/]+)/);"));
+  for (const route of [
+    '/api/business/business-a/members',
+    '/api/business/business-b/ai-settings',
+    '/api/business/business-c/entitlements',
+    '/api/businesses/business-d/dashboard'
+  ]) {
+    const match = route.match(/^\\/api\\/business(?:es)?\\/([^/]+)/);
+    assert.ok(match, route);
+    assert.equal(match[1], route.split('/')[3], route);
+  }
+});
