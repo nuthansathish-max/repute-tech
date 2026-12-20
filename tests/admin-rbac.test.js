@@ -43,7 +43,7 @@ test('Business permission middleware scopes singular business routes using the U
     '/api/business/business-c/entitlements',
     '/api/businesses/business-d/dashboard'
   ]) {
-    const match = route.match(/^\\/api\\/business(?:es)?\\/([^/]+)/);
+    const match = route.match(new RegExp('^/api/business(?:es)?/([^/]+)'));
     assert.ok(match, route);
     assert.equal(match[1], route.split('/')[3], route);
   }
