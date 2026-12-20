@@ -29,18 +29,6 @@ jobs:
           node-version: 20
       - name: Generate deterministic npm lockfile
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Commit generated lockfile to this branch
-        if: github.event_name == 'pull_request'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ -f package-lock.json ]; then
-            git add package-lock.json
-            if ! git diff --cached --quiet; then
-              git commit -m "chore: add npm lockfile"
-              git push origin "HEAD:${GITHUB_HEAD_REF}"
-            fi
-          fi
       - name: Install exactly from lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run security regression tests
@@ -54,6 +42,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: dependency-audit-report
-          path: npm-audit.json
+          path: |
+            npm-audit.json
+            package-lock.json
           if-no-files-found: error
           retention-days: 7
