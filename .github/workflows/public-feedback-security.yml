@@ -1,0 +1,17 @@
+name: public-feedback-security
+on:
+  push:
+    branches:
+      - security/public-feedback-rate-limit
+  pull_request:
+    branches:
+      - main
+jobs:
+  public-feedback-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/security-hardening.test.js tests/error-pages.test.js

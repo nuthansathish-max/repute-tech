@@ -101,3 +101,13 @@ test('frontend static serving is restricted to explicitly approved browser asset
   assert.ok(server.includes("return res.status(404).type('html').set('Cache-Control','no-store').send(renderErrorPage(404));"));
   assert.ok(!server.includes('app.use(express.static(frontend));'));
 });
+
+test('anonymous public QR feedback is rate limited before the customer router is mounted', async () => {
+  const server = await readFile(new URL('../server (1).js', import.meta.url), 'utf8');
+  const limiter = server.indexOf("app.use('/api/customer/feedback', createRateLimiter({");
+  const router = server.indexOf("app.use('/api/customer', customerJourneyRouter)");
+  assert.ok(limiter >= 0, 'public feedback rate limiter must be registered');
+  assert.ok(router >= 0, 'customer journey router must be registered');
+  assert.ok(limiter < router, 'feedback rate limiter must run before the public feedback route');
+  assert.ok(server.includes("name: 'public-customer-feedback', windowMs: 15 * 60 * 1000, max: 10"));
+});

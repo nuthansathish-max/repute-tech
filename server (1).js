@@ -82,6 +82,11 @@ app.use('/api/admin/two-factor/disable', createRateLimiter({
   name: 'admin-two-factor-disable', windowMs: 10 * 60 * 1000, max: 5,
   message: 'Too many security-change attempts. Please wait 10 minutes and try again.'
 }));
+// Public QR feedback is anonymous; apply a per-IP limit to reduce review spam.
+app.use('/api/customer/feedback', createRateLimiter({
+  name: 'public-customer-feedback', windowMs: 15 * 60 * 1000, max: 10,
+  message: 'Too many feedback submissions. Please wait 15 minutes and try again.'
+}));
 // Meta WhatsApp webhook: verification uses GET, event delivery uses POST with raw-body signature validation.
 app.get('/api/whatsapp/webhook',(req,res)=>{
   const challenge=verifyMetaWebhook(req.query['hub.mode'],req.query['hub.verify_token'],req.query['hub.challenge']);
