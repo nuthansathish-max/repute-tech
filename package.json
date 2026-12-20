@@ -21,7 +21,8 @@
     "test:business-setup": "node --test tests/business-setup.test.js",
     "test:admin-invitation-body": "node --test tests/admin-invitation-body-parser.test.js",
     "test:admin-prisma-singleton": "node --test tests/admin-prisma-singleton.test.js",
-    "test:security": "node --test tests/security-hardening.test.js"
+    "test:security": "node --test tests/security-hardening.test.js",
+    "test:zod-compat": "node --test tests/zod-v4-compat.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -29,7 +30,7 @@
     "express": "^5.1.0",
     "helmet": "^8.1.0",
     "morgan": "^1.0.0",
-    "zod": "^3.25.76",
+    "zod": "^4.6.6",
     "qrcode": "^1.5.4",
     "@prisma/client": "^6.15.0",
     "web-push": "^3.6.7"
