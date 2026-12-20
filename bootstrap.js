@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { z } from 'zod';
 import express from 'express';
 import fs from 'node:fs/promises';
 import { prisma } from './db.js';
@@ -163,7 +164,7 @@ express.application.post=function(path,...handlers){
   if(path==='/api/auth/signup') return originalPost.call(this,path,async(req,res,next)=>{try{
     const schema=z.object({name:z.string().trim().min(2,'Name must be at least 2 characters').max(80),email:z.string().trim().email('Enter a valid email address'),password:z.string().min(8,'Password must be at least 8 characters').max(200)});
     const p=schema.safeParse(req.body);
-    if(!p.success){const first=p.error.issues[0];return res.status(400).json({error:first?.message||'Invalid signup details',fields:p.error.flatten().fieldErrors});}
+    if(!p.success){const first=p.error.issues[0];return res.status(400).json({error:first?.message||'Invalid signup details',fields:z.flattenError(p.error).fieldErrors});}
     const email=p.data.email.toLowerCase();
     if(await prisma.user.findUnique({where:{email}}))return res.status(409).json({error:'Email already registered'});
     const user=await prisma.user.create({data:{name:p.data.name,email,passwordHash:hashPassword(p.data.password),role:'OWNER'}});
