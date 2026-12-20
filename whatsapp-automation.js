@@ -2,6 +2,7 @@ import express from 'express';
 import { PrismaClient } from '@prisma/client';
 import { getCookie, tokenHash } from './auth.js';
 import { whatsappConfigured, sendText } from './whatsapp.js';
+import { hasGlobalSuperAdminAccess } from './admin-access.js';
 
 const prisma=new PrismaClient();
 const originalGet=express.application.get;
@@ -9,7 +10,7 @@ const originalPost=express.application.post;
 let installed=false;
 
 async function user(req){const token=getCookie(req,'rp_session');if(!token)return null;const s=await prisma.session.findUnique({where:{tokenHash:tokenHash(token)} ,include:{user:true}});if(!s||s.expiresAt<new Date())return null;return s.user}
-async function businessFor(req,id){const u=await user(req);if(!u)return {error:'Authentication required',status:401};const unrestricted=['ADMIN','SUPER_ADMIN'].includes(u.role);const b=await prisma.business.findFirst({where:{id,...(unrestricted?{}:{members:{some:{userId:u.id}}})},select:{id:true,name:true,type:true}});return b?{user:u,business:b}:{error:'Business not found',status:404}}
+async function businessFor(req,id){const u=await user(req);if(!u)return {error:'Authentication required',status:401};const unrestricted=await hasGlobalSuperAdminAccess(prisma,u.id);const b=await prisma.business.findFirst({where:{id,...(unrestricted?{}:{members:{some:{userId:u.id}}})},select:{id:true,name:true,type:true}});return b?{user:u,business:b}:{error:'Business not found',status:404}}
 async function jsonBody(req){if(req.body&&typeof req.body==='object')return req.body;return await new Promise(resolve=>{let raw='';req.on('data',c=>raw+=c);req.on('end',()=>{try{resolve(JSON.parse(raw||'{}'))}catch{resolve({})}})})}
 async function eligibleFor(businessId){const customers=await prisma.customer.findMany({where:{businessId,phone:{not:null}},include:{consents:{where:{type:'WHATSAPP_MARKETING',granted:true}}},orderBy:{createdAt:'desc'}});return customers.filter(c=>c.consents.length>0).map(c=>({id:c.id,name:c.name,phone:c.phone}))}
 
