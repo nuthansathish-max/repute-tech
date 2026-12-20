@@ -1,0 +1,17 @@
+name: public-qr-visibility
+on:
+  push:
+    branches:
+      - security/public-qr-available-items
+  pull_request:
+    branches:
+      - main
+jobs:
+  public-qr-visibility:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/public-qr-visibility.test.js tests/public-feedback-proof.test.js
