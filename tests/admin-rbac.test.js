@@ -28,6 +28,7 @@ test('Admin Management denies legacy role-only access and unmapped Admin APIs', 
 test('Review API reads and mutations remain inside the caller business scope', () => {
   assert.ok(server.includes('async function canAccessReviewBusiness(req,businessId)'));
   assert.ok(server.includes('canAccessReviewBusiness(req,req.params.businessId)'));
+  assert.ok(server.includes("google/sync-history',auth,async(req,res,next)=>{try{if(!(await canAccessReviewBusiness(req,req.params.businessId)))"));
   assert.ok(server.includes('canAccessReviewBusiness(req,p.data.businessId)'));
   assert.ok(server.includes('canAccessReviewBusiness(req,r.businessId)'));
   assert.ok(server.includes('canAccessReviewBusiness(req,review.businessId)'));
