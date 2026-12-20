@@ -188,6 +188,13 @@ async function enforceAdminFeature(req, res, user) {
 
 export async function businessPermissionMiddleware(req, res, next) {
   try {
+    // These endpoints are intentionally public customer actions. They validate
+    // their own QR/menu resources and must not inherit a logged-in visitor's
+    // unrelated selected-business permissions.
+    if (req.method === 'POST' &&
+        (req.path === '/api/public/orders' || /^\\/api\\/qr\\/[^/]+\\/scan$/.test(req.path))) {
+      return next();
+    }
     const googleAuthPath = req.path === '/auth/google' || req.path === '/auth/google/callback';
     // Preserve the Analytics upgrade page for active subscriptions, but send
     // expired trial owners back to the main shell where the trial-ended page appears.
