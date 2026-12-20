@@ -57,7 +57,9 @@ const PUBLIC_FRONTEND_ASSETS = new Set([
   '/review-action-finalizer.js',
   '/runtime-stability-fix.js',
   '/review-sync-fix.js',
-  '/menu-image-ui.js'
+  '/menu-image-ui.js',
+  '/admin-announcements.js',
+  '/manual-subscription-upi-admin.js'
 ]);
 
 export function isAllowedFrontendAssetPath(requestPath) {
