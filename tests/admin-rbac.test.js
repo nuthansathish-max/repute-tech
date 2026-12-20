@@ -87,5 +87,5 @@ test('Business permission middleware resolves the actual tenant for indirect bus
   assert.ok(businessPermissions.includes("path.match(/^\\/billing-pos\\/invoice\\/([^/]+)/)"), 'invoice access must resolve the order owner business before checking BILLING');
   assert.ok(businessPermissions.includes("prisma.order.findUnique({ where: { id: billingInvoiceMatch[1] }, select: { businessId: true } })"));
   assert.ok(businessPermissions.includes("req.path === '/api/public/orders'"), 'anonymous customer ordering must remain public');
-  assert.ok(businessPermissions.includes("/^\\\\/api\\\\/qr\\\\/[^/]+\\\\/scan$/"), 'public QR scans must not inherit a visitor session tenant permission');
+  assert.ok(businessPermissions.includes(String.raw`/^\\/api\\/qr\\/[^/]+\\/scan$/`), 'public QR scans must not inherit a visitor session tenant permission');
 });
