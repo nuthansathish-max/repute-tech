@@ -45,6 +45,11 @@ async function setStatus(req,res,next,businessId=null){
   try{
     const a=await businessFor(req,businessId);
     if(!a.business)return res.status(a.status).json({error:a.error});
+    const globalAdmin=await hasGlobalSuperAdminAccess(prisma,a.user.id);
+    if(!globalAdmin){
+      const owner=await prisma.businessMember.findFirst({where:{businessId:a.business.id,userId:a.user.id,role:'OWNER'},select:{id:true}});
+      if(!owner)return res.status(403).json({error:'Only the business owner can change business availability'});
+    }
     const body=await readJsonBody(req);
     const raw=body?.isOpen;
     const isOpen=typeof raw==='boolean'?raw:(raw==='true'?true:(raw==='false'?false:null));
