@@ -22,7 +22,8 @@
     "test:admin-invitation-body": "node --test tests/admin-invitation-body-parser.test.js",
     "test:admin-prisma-singleton": "node --test tests/admin-prisma-singleton.test.js",
     "test:security": "node --test tests/security-hardening.test.js tests/error-pages.test.js",
-    "test:zod-compat": "node --test tests/zod-v4-compat.test.js"
+    "test:zod-compat": "node --test tests/zod-v4-compat.test.js",
+    "security:audit": "npm audit --audit-level=high"
   },
   "dependencies": {
     "cors": "^2.8.5",
