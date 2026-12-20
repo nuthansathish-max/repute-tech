@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+test('public QR responses expose only published menus and available menu items', async () => {
+  const server = await readFile(new URL('../server (1).js', import.meta.url), 'utf8');
+  const qrRoute = server.match(/app\.get\('\/public\/qr\/:slug'[\s\S]*?\}\);/);
+  assert.ok(qrRoute, 'public QR route must exist');
+  assert.match(qrRoute[0], /qr\.isActive/);
+  assert.match(qrRoute[0], /menus:\{where:\{isPublished:true\},include:\{items:\{where:\{available:true\}\}\}\}/);
+});
+
+test('public menu endpoint continues to filter unavailable items', async () => {
+  const server = await readFile(new URL('../server (1).js', import.meta.url), 'utf8');
+  const menuRoute = server.match(/app\.get\('\/public\/menu\/:menuId'[\s\S]*?\}\);/);
+  assert.ok(menuRoute, 'public menu route must exist');
+  assert.match(menuRoute[0], /items:\{where:\{available:true\}/);
+});
