@@ -119,3 +119,12 @@ test('public QR scan endpoint increments only active QR codes and never returns 
   assert.ok(route.includes("res.json({ok:true,scanCount:qr?.scanCount??0})"), 'response must not expose the QR or business record');
   assert.ok(!route.includes('prisma.smartQr.update({'), 'full updated QR records must not be returned');
 });
+
+
+test('public QR endpoint exposes only published menus and available menu items', () => {
+  const routeStart = server.indexOf("app.get('/public/qr/:slug'");
+  const routeEnd = server.indexOf("\napp.get('/public/menu/:menuId'", routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart, 'public QR endpoint must exist');
+  const route = server.slice(routeStart, routeEnd);
+  assert.ok(route.includes("menus:{where:{isPublished:true},include:{items:{where:{available:true}}}}"), 'unpublished menus and unavailable items must not be exposed');
+});
