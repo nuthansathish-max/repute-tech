@@ -218,7 +218,8 @@ export async function businessPermissionMiddleware(req, res, next) {
         orderBy: { createdAt: 'asc' },
         select: { id: true }
       }))?.id;
-    if (!businessId) return next();
+    // Fail closed: a protected business route must never continue when no tenant can be resolved.
+    if (!businessId) return res.status(403).json({ error: 'Business access could not be verified.' });
 
     await permissionColumnReady;
     const rows = await prisma.$queryRawUnsafe(
