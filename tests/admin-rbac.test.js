@@ -38,6 +38,8 @@ test('Business permission middleware scopes singular business routes using the U
   assert.ok(businessPermissions.includes("path.match(/^\\/api\\/business(?:es)?\\/([^/]+)/)"));
   assert.ok(businessPermissions.includes("const businessRouteMatch = path.match(/^\\/api\\/business(?:es)?\\/([^/]+)/);"));
   assert.ok(businessPermissions.includes("path.match(/^\\/api\\/whatsapp\\/status\\/([^/]+)/)"));
+  const statusMatch = '/api/whatsapp/status/business-e'.match(new RegExp('^/api/whatsapp/status/([^/]+)'));
+  assert.equal(statusMatch[1], 'business-e');
   for (const route of [
     '/api/business/business-a/members',
     '/api/business/business-b/ai-settings',
