@@ -57,6 +57,16 @@ async function adminFeatureAllowed(req,res,feature,businessId){
     res.status(403).json({error:'Business access is required for this feature.'});
     return false;
   }
+  // Verify tenant membership before reading feature flags or plan entitlements.
+  // This prevents non-members from probing another business by comparing feature errors.
+  const scopedBusiness=await prisma.business.findFirst({
+    where:{id:String(businessId),members:{some:{userId:user.id}}},
+    select:{id:true}
+  });
+  if(!scopedBusiness){
+    res.status(403).json({error:'Business access denied'});
+    return false;
+  }
   const rows=await prisma.$queryRawUnsafe(
     `SELECT COALESCE("adminFeatureFlags", '{}'::jsonb) AS flags FROM "Business" WHERE "id"=$1 LIMIT 1`,
     String(businessId)
