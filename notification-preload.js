@@ -1,6 +1,7 @@
 import './db-pool.js';
 import { prisma } from './db.js';
 import { getCookie, tokenHash } from './auth.js';
+import { hasGlobalSuperAdminAccess } from './admin-access.js';
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -37,7 +38,7 @@ async function userFrom(req){
 
 async function accessibleBusinessIds(user){
   if(!user) return [];
-  if(['ADMIN','SUPER_ADMIN'].includes(user.role)){
+  if(await hasGlobalSuperAdminAccess(prisma,user.id)){
     const rows=await prisma.business.findMany({select:{id:true}}).catch(()=>[]);
     return rows.map(x=>x.id);
   }
@@ -74,7 +75,7 @@ async function handleNotification(req,res){
     const id=decodeURIComponent(m[1]);const row=await prisma.notification.findFirst({where:{id,userId:user.id,OR:[{businessId:null},{businessId:{in:businessIds}}]}});if(!row)return json(res,404,{error:'Notification not found'});await prisma.notification.update({where:{id},data:{readAt:new Date()}});return json(res,200,{ok:true});
   }
   if(req.method==='POST' && u.pathname==='/api/notifications/test'){
-    const chunks=[];for await(const c of req)chunks.push(c);let b={};try{b=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}')}catch{}const businessId=String(b.businessId||'').trim();if(!businessId || (!businessIds.includes(businessId)&&!['ADMIN','SUPER_ADMIN'].includes(user.role)))return json(res,403,{error:'Business access denied'});await notifyUser(user.id,{businessId,type:'TEST',title:'Notifications are working',message:'Repute-Tech notification center is connected and ready.'});return json(res,201,{ok:true});
+    const chunks=[];for await(const c of req)chunks.push(c);let b={};try{b=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}')}catch{}const businessId=String(b.businessId||'').trim();if(!businessId || !businessIds.includes(businessId))return json(res,403,{error:'Business access denied'});await notifyUser(user.id,{businessId,type:'TEST',title:'Notifications are working',message:'Repute-Tech notification center is connected and ready.'});return json(res,201,{ok:true});
   }
   return false;
 }
