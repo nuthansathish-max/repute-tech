@@ -107,3 +107,13 @@ test('Business permission middleware resolves the actual tenant for indirect bus
   assert.ok(businessPermissions.includes("req.path === '/api/public/orders'"), 'anonymous customer ordering must remain public');
   assert.ok(businessPermissions.includes(String.raw`/^\/api\/qr\/[^/]+\/scan$/`), 'public QR scans must not inherit a visitor session tenant permission');
 });
+
+
+test('public QR scan endpoint increments only active QR codes and never returns the full tenant record', () => {
+  const route = server.match(/app\\.post\\('\/api\/qr\/:id\/scan'[\\s\\S]*?\\);/);
+  assert.ok(route, 'public QR scan endpoint must exist');
+  assert.ok(route[0].includes("where:{id:req.params.id,isActive:true}"), 'inactive QR codes must not be incremented');
+  assert.ok(route[0].includes("select:{scanCount:true}"), 'only the scan count may be selected');
+  assert.ok(route[0].includes("res.json({ok:true,scanCount:qr?.scanCount??0})"), 'response must not expose the QR or business record');
+  assert.ok(!route[0].includes('prisma.smartQr.update({'), 'full updated QR records must not be returned');
+});
