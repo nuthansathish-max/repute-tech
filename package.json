@@ -37,5 +37,11 @@
   },
   "devDependencies": {
     "prisma": "^6.15.0"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.2",
+      "effect": "3.22.1"
+    }
   }
 }
