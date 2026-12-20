@@ -64,7 +64,8 @@ test('Global business access requires an active AdminAccess Super Admin grant', 
   assert.ok(billingPos.includes('hasGlobalSuperAdminAccess(prisma,u.id)'));
   assert.ok(businessAccountFlow.includes('hasGlobalSuperAdminAccess(prisma,user.id)'));
   assert.ok(twoFactor.includes('!activeAdminAccess'));
-  const allSources = [bootstrap, tenantAuth, businessStatus, notifications, billingPos, businessAccountFlow, twoFactor, ...tenantScopeFiles];
+  const businessStatusLegacy = await readFile(new URL('../business-status.js', import.meta.url), 'utf8');
+  const allSources = [adminManagement, server, bootstrap, tenantAuth, businessStatus, businessStatusLegacy, notifications, billingPos, businessAccountFlow, twoFactor, ...tenantScopeFiles];
   for (const source of allSources) {
     assert.ok(!source.includes("['ADMIN','SUPER_ADMIN'].includes(user.role)"), 'legacy role-only business bypass found');
     assert.ok(!source.includes("['ADMIN','SUPER_ADMIN'].includes(u.role)"), 'legacy role-only business bypass found');
