@@ -141,6 +141,19 @@ function adminFeaturesForPath(path) {
 async function businessIdForFeature(req, user) {
   const direct = req.businessId || await businessIdForRequest(req);
   if (direct) return String(direct);
+
+  // User-scoped integration routes (for example /api/google/status) have no
+  // business ID in the URL. Keep their feature check aligned with the
+  // explicitly selected tenant, but only when the user is a member of it.
+  const selectedId = String(getCookie(req, 'rp_business_id') || '').trim();
+  if (selectedId) {
+    const selected = await prisma.business.findFirst({
+      where: { id: selectedId, members: { some: { userId: user.id } } },
+      select: { id: true }
+    });
+    if (selected) return selected.id;
+  }
+
   const business = await prisma.business.findFirst({
     where: { members: { some: { userId: user.id } } },
     orderBy: { createdAt: 'asc' },
