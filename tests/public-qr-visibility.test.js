@@ -21,4 +21,6 @@ test('active public QR HTML handler excludes unavailable items', async () => {
   const publicQr = await readFile(new URL('../public-qr.js', import.meta.url), 'utf8');
   assert.match(publicQr, /include:\{items:\{where:\{available:true\},orderBy:\{name:'asc'\}\}\}/);
   assert.match(publicQr, /registerPublicQr\(this\)/);
+  assert.match(publicQr, /if\(!qr\|\|!qr\.isActive\|\|!qr\.business\)return res\.status\(404\)/);
+  assert.ok(publicQr.indexOf('if(!qr||!qr.isActive||!qr.business)') < publicQr.indexOf('scanCount:{increment:1}'), 'inactive QR codes must be rejected before scan counts are incremented');
 });
