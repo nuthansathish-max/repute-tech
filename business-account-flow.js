@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { getCookie, tokenHash } from './auth.js';
 import { queueAdminPushEvent } from './admin-push.js';
+import { hasGlobalSuperAdminAccess } from './admin-access.js';
 
 // Isolated business-account flow. This module does not modify review, QR, order,
 // Google, or existing dashboard business data. It adds only business selection
@@ -76,7 +77,7 @@ function mappedPrismaType(category){
 }
 
 async function businessesFor(user){
-  const where=['ADMIN','SUPER_ADMIN'].includes(user.role)?{}:{members:{some:{userId:user.id}}};
+  const where=await hasGlobalSuperAdminAccess(prisma,user.id)?{}:{members:{some:{userId:user.id}}};
   return prisma.business.findMany({where,include:{locations:true,subscription:true},orderBy:{createdAt:'asc'}});
 }
 
@@ -155,7 +156,7 @@ function install(app){
   originalGet.call(app,'/api/business-categories',async(req,res,next)=>{try{await ensureCategoryTable();res.json(CATEGORIES)}catch(e){next(e)}});
   originalGet.call(app,'/api/public/plan-catalog',async(req,res,next)=>{try{const plans=await prisma.planCatalog.findMany({where:{active:true},select:{code:true,name:true,price:true,billingInterval:true,description:true},orderBy:[{price:'asc'},{name:'asc'}]});res.set('Cache-Control','no-store, no-cache, must-revalidate');res.json({plans})}catch(e){next(e)}});
   originalGet.call(app,'/api/businesses',async(req,res,next)=>{try{const user=await currentUser(req);if(!user)return res.status(401).json({error:'Authentication required'});const bs=await businessesFor(user);await ensureCategoryTable();const byId=new Map();for(const b of bs){const rows=await prisma.$queryRawUnsafe('SELECT category, custom_category FROM "BusinessCategory" WHERE business_id = $1',b.id);if(rows[0])byId.set(b.id,rows[0]);}const selected=getCookie(req,'rp_business_id');bs.sort((a,b)=>String(a.id)===String(selected)?-1:String(b.id)===String(selected)?1:0);res.json(bs.map(b=>{const c=byId.get(b.id);const label=c?.category==='other_businesses'?(c.custom_category||'Other Businesses'):CATEGORIES.find(x=>x.id===c?.category)?.label||b.type;return {...b,category:c?.category||null,customCategory:c?.custom_category||null,categoryLabel:label}}))}catch(e){next(e)}});
-  originalPost.call(app,'/api/businesses/select',async(req,res,next)=>{try{const user=await currentUser(req);if(!user)return res.status(401).json({error:'Authentication required'});const body=await readJsonBody(req);const id=String(body?.businessId||'');const allowed=await prisma.business.findFirst({where:{id,...(['ADMIN','SUPER_ADMIN'].includes(user.role)?{}:{members:{some:{userId:user.id}}})}});if(!allowed)return res.status(404).json({error:'Business not found'});res.setHeader('Set-Cookie',`rp_business_id=${encodeURIComponent(id)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=1209600`);res.json({ok:true,businessId:id})}catch(e){next(e)}});
+  originalPost.call(app,'/api/businesses/select',async(req,res,next)=>{try{const user=await currentUser(req);if(!user)return res.status(401).json({error:'Authentication required'});const body=await readJsonBody(req);const id=String(body?.businessId||'');const globalAdmin=await hasGlobalSuperAdminAccess(prisma,user.id);const allowed=await prisma.business.findFirst({where:{id,...(globalAdmin?{}:{members:{some:{userId:user.id}}})}});if(!allowed)return res.status(404).json({error:'Business not found'});res.setHeader('Set-Cookie',`rp_business_id=${encodeURIComponent(id)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=1209600`);res.json({ok:true,businessId:id})}catch(e){next(e)}});
 
   originalGet.call(app,'/api/businesses/subscription-profile',async(req,res,next)=>{try{
     const user=await currentUser(req);if(!user)return res.status(401).json({error:'Authentication required'});
