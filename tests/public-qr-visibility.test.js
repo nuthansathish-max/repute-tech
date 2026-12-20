@@ -6,7 +6,7 @@ test('public QR responses expose only published menus and available menu items',
   const server = await readFile(new URL('../server (1).js', import.meta.url), 'utf8');
   const qrRoute = server.match(/app\.get\('\/public\/qr\/:slug'[\s\S]*?\}\);/);
   assert.ok(qrRoute, 'public QR route must exist');
-  assert.match(qrRoute[0], /qr\.isActive/);
+  assert.ok(server.includes('if(!qr||!qr.isActive)'), 'inactive QR codes must remain hidden');
   assert.match(qrRoute[0], /menus:\{where:\{isPublished:true\},include:\{items:\{where:\{available:true\}\}\}\}/);
 });
 
