@@ -38,8 +38,14 @@ async function businessIdForRequest(req) {
 
   const path = req.path;
 
-  const businessRouteMatch = path.match(/^\/api\/businesses\/([^/]+)/);
+  // This middleware is mounted at app level, before Express populates route params.
+  // Resolve both plural business resources and the legacy singular business API.
+  const businessRouteMatch = path.match(/^\/api\/business(?:es)?\/([^/]+)/);
   if (businessRouteMatch) return businessRouteMatch[1];
+
+  // The WhatsApp status endpoint carries its business ID in the final path segment.
+  const whatsappStatusMatch = path.match(/^\/api\/whatsapp\/status\/([^/]+)/);
+  if (whatsappStatusMatch) return whatsappStatusMatch[1];
 
   const reviewMatch = path.match(/^\/api\/reviews\/([^/]+)/);
   if (reviewMatch) {
