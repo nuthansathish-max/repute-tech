@@ -43,6 +43,10 @@ async function businessIdForRequest(req) {
   const businessRouteMatch = path.match(/^\/api\/business(?:es)?\/([^/]+)/);
   if (businessRouteMatch) return businessRouteMatch[1];
 
+  // The WhatsApp status endpoint carries its business ID in the final path segment.
+  const whatsappStatusMatch = path.match(/^\/api\/whatsapp\/status\/([^/]+)/);
+  if (whatsappStatusMatch) return whatsappStatusMatch[1];
+
   const reviewMatch = path.match(/^\/api\/reviews\/([^/]+)/);
   if (reviewMatch) {
     const row = await prisma.review.findUnique({ where: { id: reviewMatch[1] }, select: { businessId: true } });
