@@ -97,6 +97,7 @@ test('frontend static serving is restricted to explicitly approved browser asset
 
   const server = await readFile(new URL('../server (1).js', import.meta.url), 'utf8');
   assert.ok(server.includes('if(!isAllowedFrontendAssetPath(req.path)) return next();'));
-  assert.ok(server.includes("if(path.extname(req.path)||req.path.split('/').some(segment=>segment.startsWith('.'))) return res.sendStatus(404);"));
+  assert.ok(server.includes("if(path.extname(req.path)||req.path.split('/').some(segment=>segment.startsWith('.'))){"));
+  assert.ok(server.includes("return res.status(404).type('html').set('Cache-Control','no-store').send(renderErrorPage(404));"));
   assert.ok(!server.includes('app.use(express.static(frontend));'));
 });
