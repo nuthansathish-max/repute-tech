@@ -203,7 +203,7 @@ express.application.post=function(path,...handlers){
     const businessId=String(req.params.businessId);
     if(!(await adminFeatureAllowed(req,res,'MENU',businessId)))return;
     const member=await prisma.businessMember.findUnique({where:{userId_businessId:{userId:user.id,businessId}}});
-    if(!member && !['ADMIN','SUPER_ADMIN'].includes(user.role))return res.status(403).json({error:'Business access denied'});
+    if(!member && !(await hasGlobalSuperAdminAccess(prisma,user.id)))return res.status(403).json({error:'Business access denied'});
     const p=z.object({name:z.string().trim().min(1).max(120),published:z.boolean().optional(),isPublished:z.boolean().optional()}).safeParse(req.body);
     if(!p.success)return res.status(400).json({error:p.error.issues[0]?.message||'Invalid menu details'});
     const menu=await prisma.menu.create({data:{businessId,name:p.data.name,isPublished:p.data.isPublished??p.data.published??false}});
