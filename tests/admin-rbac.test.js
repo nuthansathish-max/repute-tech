@@ -110,10 +110,12 @@ test('Business permission middleware resolves the actual tenant for indirect bus
 
 
 test('public QR scan endpoint increments only active QR codes and never returns the full tenant record', () => {
-  const route = server.match(/app\\.post\\('\/api\/qr\/:id\/scan'[\\s\\S]*?\\);/);
-  assert.ok(route, 'public QR scan endpoint must exist');
-  assert.ok(route[0].includes("where:{id:req.params.id,isActive:true}"), 'inactive QR codes must not be incremented');
-  assert.ok(route[0].includes("select:{scanCount:true}"), 'only the scan count may be selected');
-  assert.ok(route[0].includes("res.json({ok:true,scanCount:qr?.scanCount??0})"), 'response must not expose the QR or business record');
-  assert.ok(!route[0].includes('prisma.smartQr.update({'), 'full updated QR records must not be returned');
+  const routeStart = server.indexOf("app.post('/api/qr/:id/scan'");
+  assert.ok(routeStart >= 0, 'public QR scan endpoint must exist');
+  const routeEnd = server.indexOf(';', routeStart);
+  const route = server.slice(routeStart, routeEnd);
+  assert.ok(route.includes("where:{id:req.params.id,isActive:true}"), 'inactive QR codes must not be incremented');
+  assert.ok(route.includes("select:{scanCount:true}"), 'only the scan count may be selected');
+  assert.ok(route.includes("res.json({ok:true,scanCount:qr?.scanCount??0})"), 'response must not expose the QR or business record');
+  assert.ok(!route.includes('prisma.smartQr.update({'), 'full updated QR records must not be returned');
 });
