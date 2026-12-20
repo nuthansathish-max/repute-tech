@@ -2,6 +2,7 @@ import express from 'express';
 import { PrismaClient } from '@prisma/client';
 import { isPlanFeatureEnabled } from './feature-entitlements.js';
 import { getCookie, tokenHash } from './auth.js';
+import { hasGlobalSuperAdminAccess } from './admin-access.js';
 
 const prisma = new PrismaClient();
 const originalGet = express.application.get;
@@ -17,7 +18,7 @@ async function sessionUser(req){
 
 async function allowedBusiness(user,businessId){
   if(!user) return null;
-  const unrestricted = user.role === 'SUPER_ADMIN' || user.role === 'ADMIN';
+  const unrestricted = await hasGlobalSuperAdminAccess(prisma,user.id);
   return prisma.business.findFirst({where:{id:businessId,...(unrestricted?{}:{members:{some:{userId:user.id}}})},select:{id:true,name:true,type:true}});
 }
 

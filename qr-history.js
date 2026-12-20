@@ -1,6 +1,7 @@
 import express from 'express';
 import { PrismaClient } from '@prisma/client';
 import { getCookie, tokenHash } from './auth.js';
+import { hasGlobalSuperAdminAccess } from './admin-access.js';
 
 // The QR list endpoint is intentionally kept here as a compatibility override.
 // Every displayed/downloaded QR must encode the public customer hub URL.
@@ -29,11 +30,11 @@ express.application.get = function qrHistoryGet(path, ...handlers) {
       if (!user) return res.status(401).json({ error: 'Authentication required' });
 
       const businessId = String(req.params.businessId);
-      const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(user.role);
+      const globalAdmin = await hasGlobalSuperAdminAccess(prisma,user.id);
       const business = await prisma.business.findFirst({
         where: {
           id: businessId,
-          ...(isAdmin ? {} : { members: { some: { userId: user.id } } })
+          ...(globalAdmin ? {} : { members: { some: { userId: user.id } } })
         }
       });
       if (!business) return res.status(403).json({ error: 'Business access denied' });

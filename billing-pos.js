@@ -2,6 +2,7 @@ import express from 'express';
 import { PrismaClient } from '@prisma/client';
 import { getCookie, tokenHash } from './auth.js';
 import { isPlanFeatureEnabled } from './feature-entitlements.js';
+import { hasGlobalSuperAdminAccess } from './admin-access.js';
 
 const prisma = new PrismaClient();
 const originalListen = express.application.listen;
@@ -22,8 +23,8 @@ async function userFrom(req){
 async function access(req,businessId){
   const user=await userFrom(req);
   if(!user)return {status:401,error:'Authentication required'};
-  const isAdmin=['ADMIN','SUPER_ADMIN'].includes(String(user.role||'').toUpperCase());
-  const business=await prisma.business.findFirst({where:{id:String(businessId),...(isAdmin?{}:{members:{some:{userId:user.id}}})},select:{id:true,name:true,type:true,phone:true,adminFeatureFlags:true}});
+  const globalAdmin=await hasGlobalSuperAdminAccess(prisma,user.id);
+  const business=await prisma.business.findFirst({where:{id:String(businessId),...(globalAdmin?{}:{members:{some:{userId:user.id}}})},select:{id:true,name:true,type:true,phone:true,adminFeatureFlags:true}});
   if(!business)return {status:403,error:'Business access denied'};
   if(!(await isPlanFeatureEnabled(business.id,'BILLING'))){
     return {status:403,error:'Billing & POS has been disabled by the platform administrator or your subscription plan.',featureDisabled:true};
@@ -66,18 +67,18 @@ document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{document.qu
 function register(app){if(registered)return;registered=true;
   app.get('/billing-pos',async(req,res,next)=>{try{
     const u=await userFrom(req);if(!u)return res.redirect('/');
-    const isAdmin=['ADMIN','SUPER_ADMIN'].includes(String(u.role||'').toUpperCase());
+    const globalAdmin=await hasGlobalSuperAdminAccess(prisma,u.id);
     const selectedBusinessId=getCookie(req,'rp_business_id');
     const business=await prisma.business.findFirst({
-      where:{...(isAdmin?{}:{members:{some:{userId:u.id}}}),...(selectedBusinessId?{id:String(selectedBusinessId)}:{})},
+      where:{...(globalAdmin?{}:{members:{some:{userId:u.id}}}),...(selectedBusinessId?{id:String(selectedBusinessId)}:{})},
       select:{id:true}
     });
     if(!business)return res.status(403).send('Business access denied');
     if(!(await isPlanFeatureEnabled(business.id,'BILLING'))){
       return res.status(403).send('Billing & POS has been disabled by the platform administrator or your subscription plan.');
     }
-    if(!['ADMIN','SUPER_ADMIN','OWNER'].includes(String(u.role||'').toUpperCase())){
-      const rows=await prisma.$queryRawUnsafe(`SELECT permissions FROM "BusinessMember" WHERE "userId"=$1 AND "businessId"=$2 LIMIT 1`,u.id,business.id);
+    if(!globalAdmin){
+      const rows=await prisma.$queryRawUnsafe(`SELECT role, permissions FROM "BusinessMember" WHERE "userId"=$1 AND "businessId"=$2 LIMIT 1`,u.id,business.id);
       const permissions=rows[0]?.permissions&&typeof rows[0]?.permissions==='object'?rows[0].permissions:{};
       if(permissions.BILLING!==true)return res.status(403).send('Billing & POS access has not been granted by the business owner.');
     }

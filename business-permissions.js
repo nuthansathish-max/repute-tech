@@ -33,13 +33,27 @@ function normalizePermissions(value) {
 }
 
 async function businessIdForRequest(req) {
-  const direct = req.params?.businessId || req.body?.businessId || req.query?.businessId;
-  if (direct) return String(direct);
-
   const path = req.path;
+  // A route/resource's tenant identity always outranks caller-supplied body or
+  // query values. Otherwise a request could name tenant A while targeting a
+  // resource owned by tenant B and inherit A's permission grant.
+  if (req.params?.businessId) return String(req.params.businessId);
 
   const businessRouteMatch = path.match(/^\/api\/businesses\/([^/]+)/);
   if (businessRouteMatch) return businessRouteMatch[1];
+
+  // Resolve tenant IDs embedded in nonstandard business routes before any membership fallback.
+  const singularBusinessMatch = path.match(/^\/api\/business\/([^/]+)/);
+  if (singularBusinessMatch) return singularBusinessMatch[1];
+
+  const whatsappStatusMatch = path.match(/^\/api\/whatsapp\/status\/([^/]+)/);
+  if (whatsappStatusMatch) return whatsappStatusMatch[1];
+
+  const billingInvoiceMatch = path.match(/^\/billing-pos\/invoice\/([^/]+)/);
+  if (billingInvoiceMatch) {
+    const row = await prisma.order.findUnique({ where: { id: billingInvoiceMatch[1] }, select: { businessId: true } });
+    return row?.businessId || null;
+  }
 
   const reviewMatch = path.match(/^\/api\/reviews\/([^/]+)/);
   if (reviewMatch) {
@@ -75,6 +89,11 @@ async function businessIdForRequest(req) {
     const row = await prisma.order.findUnique({ where: { id: orderMatch[1] }, select: { businessId: true } });
     return row?.businessId || null;
   }
+
+  // Body/query tenant IDs are used only for collection/create routes that do
+  // not identify an existing tenant-owned resource in the URL.
+  const direct = req.body?.businessId || req.query?.businessId;
+  if (direct) return String(direct);
 
   return null;
 }
@@ -122,6 +141,19 @@ function adminFeaturesForPath(path) {
 async function businessIdForFeature(req, user) {
   const direct = req.businessId || await businessIdForRequest(req);
   if (direct) return String(direct);
+
+  // User-scoped integration routes (for example /api/google/status) have no
+  // business ID in the URL. Keep their feature check aligned with the
+  // explicitly selected tenant, but only when the user is a member of it.
+  const selectedId = String(getCookie(req, 'rp_business_id') || '').trim();
+  if (selectedId) {
+    const selected = await prisma.business.findFirst({
+      where: { id: selectedId, members: { some: { userId: user.id } } },
+      select: { id: true }
+    });
+    if (selected) return selected.id;
+  }
+
   const business = await prisma.business.findFirst({
     where: { members: { some: { userId: user.id } } },
     orderBy: { createdAt: 'asc' },
@@ -175,6 +207,13 @@ async function enforceAdminFeature(req, res, user) {
 
 export async function businessPermissionMiddleware(req, res, next) {
   try {
+    // These endpoints are intentionally public customer actions. They validate
+    // their own QR/menu resources and must not inherit a logged-in visitor's
+    // unrelated selected-business permissions.
+    if (req.method === 'POST' &&
+        (req.path === '/api/public/orders' || /^\/api\/qr\/[^/]+\/scan$/.test(req.path))) {
+      return next();
+    }
     const googleAuthPath = req.path === '/auth/google' || req.path === '/auth/google/callback';
     // Preserve the Analytics upgrade page for active subscriptions, but send
     // expired trial owners back to the main shell where the trial-ended page appears.
@@ -218,7 +257,8 @@ export async function businessPermissionMiddleware(req, res, next) {
         orderBy: { createdAt: 'asc' },
         select: { id: true }
       }))?.id;
-    if (!businessId) return next();
+    // Fail closed: a protected business route must never continue when no tenant can be resolved.
+    if (!businessId) return res.status(403).json({ error: 'Business access could not be verified.' });
 
     await permissionColumnReady;
     const rows = await prisma.$queryRawUnsafe(

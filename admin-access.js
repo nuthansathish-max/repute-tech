@@ -231,6 +231,12 @@ export async function getAdminAccessForUser(prisma, userId) {
   return resolveAdminAccess(record, (grants || []).map(row => row.permission));
 }
 
+/** Only an active AdminAccess SUPER_ADMIN grant provides global business scope. */
+export async function hasGlobalSuperAdminAccess(prisma, userId) {
+  const access = await getAdminAccessForUser(prisma, userId);
+  return access?.role === 'SUPER_ADMIN';
+}
+
 export function getAdminRoutePermission(pathname, method='GET') {
   const path = String(pathname || '').split('?')[0];
   const verb = String(method || 'GET').toUpperCase();

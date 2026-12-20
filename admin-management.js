@@ -783,14 +783,14 @@ document.addEventListener('click',e=>{const card=e.target.closest?.('.metric-car
   const scope=$('userBusiness')?.value||'';
   const filtered=users.filter(u=>{
    const hay=[u.id,u.name,u.email,u.role].join(' ').toLowerCase();
-   const isPlatform=Boolean(u.adminRole)||u.role==='ADMIN'||u.role==='SUPER_ADMIN';
+   const isPlatform=Boolean(u.adminRole);
    const roleMatches=!role||u.role===role||u.adminRole===role;
    return (!q||hay.includes(q))&&roleMatches&&(!scope||(scope==='platform'?isPlatform:u.businessCount>0));
   });
   if($('userBadge'))$('userBadge').textContent=users.length;
   if($('userTotal'))$('userTotal').textContent=users.length;
   if($('userOwners'))$('userOwners').textContent=users.filter(u=>u.role==='OWNER').length;
-  if($('userAdmins'))$('userAdmins').textContent=users.filter(u=>u.adminRole||u.role==='ADMIN'||u.role==='SUPER_ADMIN').length;
+  if($('userAdmins'))$('userAdmins').textContent=users.filter(u=>u.adminRole).length;
   if($('userMemberships'))$('userMemberships').textContent=users.reduce((sum,u)=>sum+Number(u.businessCount||0),0);
   if($('userRows'))$('userRows').innerHTML=filtered.map(u=>'<div class="row user-click-row" data-user-id="'+esc(u.id)+'" style="grid-template-columns:1.5fr 1.5fr 110px 130px 110px;min-width:760px;cursor:pointer"><div><div class="name">'+esc(u.name||'Unnamed user')+'</div><div class="sub">'+esc(u.id)+'</div></div><div>'+esc(u.email||'')+'</div><div>'+statusPill(u.adminRole&&u.adminRole!==u.role?u.adminRole+' + '+u.role:(u.adminRole||u.role))+'</div><div>'+Number(u.businessCount||0)+' business'+(Number(u.businessCount||0)===1?'':'es')+'</div><div>'+date(u.createdAt)+'</div></div>').join('')||'<div class="empty">No users found.</div>'; 
  $('userRows')?.querySelectorAll('.user-click-row').forEach(row=>row.addEventListener('click',()=>{const u=users.find(x=>x.id===row.dataset.userId);if(!u)return;const d=$('userDetail');if(d){d.classList.remove('hidden');d.innerHTML='<div class="card"><div class="section-title">'+esc(u.name||'Unnamed user')+'</div><div class="kv"><b>Email</b>'+esc(u.email||'—')+'</div><div class="kv"><b>Role</b>'+esc(u.role||'—')+'</div><div class="kv"><b>Business Access</b>'+Number(u.businessCount||0)+' business'+(Number(u.businessCount||0)===1?'':'es')+'</div><div class="kv"><b>Created</b>'+date(u.createdAt)+'</div></div>';d.scrollIntoView({behavior:'smooth',block:'nearest'})}}));
@@ -2250,7 +2250,7 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
     prisma.$queryRawUnsafe('SELECT "userId","role" FROM "AdminAccess" WHERE "isActive"=TRUE')
    ]);
    const accessRoles=new Map((accessRows||[]).map(row=>[row.userId,row.role]));
-   const mapped=users.map(u=>({id:u.id,name:u.name,email:u.email,role:u.role,adminRole:accessRoles.get(u.id)||(['ADMIN','SUPER_ADMIN'].includes(u.role)?u.role:null),businessCount:u.memberships.length,createdAt:u.createdAt}));
+   const mapped=users.map(u=>({id:u.id,name:u.name,email:u.email,role:u.role,adminRole:accessRoles.get(u.id)||null,businessCount:u.memberships.length,createdAt:u.createdAt}));
    res.json({users:mapped});
   } catch(e) { next(e); }
  });
@@ -2574,7 +2574,7 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
    prisma.$queryRawUnsafe('SELECT "userId" FROM "AdminAccess" WHERE "isActive"=TRUE')
   ]);
   const activeAdminIds=(accessRows||[]).map(row=>row.userId);
-  const admins=await prisma.user.findMany({where:{OR:[{role:{in:['ADMIN','SUPER_ADMIN']}},...(activeAdminIds.length?[{id:{in:activeAdminIds}}]:[])]},select:{id:true,name:true,email:true},orderBy:{name:'asc'}});
+  const admins=await prisma.user.findMany({where:{id:{in:activeAdminIds}},select:{id:true,name:true,email:true},orderBy:{name:'asc'}});
   const actorIds=[...new Set(rows.map(x=>x.updatedByUserId).filter(Boolean))];
   const actors=actorIds.length?await prisma.user.findMany({where:{id:{in:actorIds}},select:{id:true,name:true,email:true}}):[];
   const actorMap=new Map(actors.map(x=>[x.id,x.name||x.email]));
@@ -2587,7 +2587,7 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
   if(!alertKey||alertKey.length>500)return res.status(400).json({error:'Invalid alert key.'});
   if(!['OPEN','ACKNOWLEDGED','RESOLVED'].includes(status))return res.status(400).json({error:'Invalid alert status.'});
   if(notes.length>1000)return res.status(400).json({error:'Handling notes must be 1000 characters or fewer.'});
-  if(assignedToUserId){const assignee=await prisma.user.findUnique({where:{id:assignedToUserId},select:{id:true,role:true}});const access=await getAdminAccessForUser(prisma,assignedToUserId);if(!assignee||(!access&&!['ADMIN','SUPER_ADMIN'].includes(assignee.role)))return res.status(400).json({error:'Choose an active admin account.'});}
+  if(assignedToUserId){const assignee=await prisma.user.findUnique({where:{id:assignedToUserId},select:{id:true,role:true}});const access=await getAdminAccessForUser(prisma,assignedToUserId);if(!assignee||!access)return res.status(400).json({error:'Choose an active admin account.'});}
   await prisma.$executeRawUnsafe('CREATE TABLE IF NOT EXISTS "AdminAlertAction" ("alertKey" TEXT PRIMARY KEY,"status" TEXT NOT NULL DEFAULT \'OPEN\',"assignedToUserId" TEXT,"notes" TEXT NOT NULL DEFAULT \'\',"updatedByUserId" TEXT,"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)');
   await prisma.$executeRawUnsafe('INSERT INTO "AdminAlertAction" ("alertKey","status","assignedToUserId","notes","updatedByUserId","updatedAt") VALUES ($1,$2,$3,$4,$5,CURRENT_TIMESTAMP) ON CONFLICT ("alertKey") DO UPDATE SET "status"=EXCLUDED."status","assignedToUserId"=EXCLUDED."assignedToUserId","notes"=EXCLUDED."notes","updatedByUserId"=EXCLUDED."updatedByUserId","updatedAt"=CURRENT_TIMESTAMP',alertKey,status,assignedToUserId,notes,user.id);
   await prisma.auditLog.create({data:{actorUserId:user.id,action:'ADMIN_ALERT_HANDLING_UPDATED',entity:'AdminAlertAction',entityId:alertKey,metadata:{status,assignedToUserId,notesLength:notes.length}}});

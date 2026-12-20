@@ -1,5 +1,6 @@
+import { hasGlobalSuperAdminAccess } from './admin-access.js';
+
 export function createTenantGuard({prisma, sessionUser}){
-  const adminRoles=new Set(['ADMIN','SUPER_ADMIN']);
   const publicApiPrefixes=['/api/auth/','/api/customer','/api/whatsapp/webhook','/api/plans'];
   const publicApiExact=new Set(['/api/auth/config-status','/api/auth/login','/api/auth/signup','/api/auth/logout','/api/auth/me','/api/public/orders']);
 
@@ -103,7 +104,7 @@ export function createTenantGuard({prisma, sessionUser}){
       const user=await sessionUser(req);
       if(!user) return res.status(401).json({error:'Authentication required'});
       req.user=req.user||user;
-      if(adminRoles.has(user.role)) return next();
+      if(await hasGlobalSuperAdminAccess(prisma,user.id)) return next();
       let businessId=await resolveBusinessId(req);
       if(!businessId){
         const owned=await prisma.business.findFirst({

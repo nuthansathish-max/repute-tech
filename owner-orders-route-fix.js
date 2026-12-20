@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { isPlanFeatureEnabled } from './feature-entitlements.js';
 import { getCookie, tokenHash } from './auth.js';
 import { aiReviewAnalysis } from './aiProvider.js';
+import { hasGlobalSuperAdminAccess } from './admin-access.js';
 
 const prisma = new PrismaClient();
 const originalListen = express.application.listen;
@@ -22,7 +23,8 @@ async function userFrom(req){
 async function businessAccess(req,businessId){
   const user=await userFrom(req);
   if(!user)return {error:'Authentication required',status:401};
-  const business=await prisma.business.findFirst({where:{id:String(businessId),...(['ADMIN','SUPER_ADMIN'].includes(user.role)?{}:{members:{some:{userId:user.id}}})}});
+  const globalAdmin=await hasGlobalSuperAdminAccess(prisma,user.id);
+  const business=await prisma.business.findFirst({where:{id:String(businessId),...(globalAdmin?{}:{members:{some:{userId:user.id}}})}});
   if(!business)return {error:'Business access denied',status:403};
   return {user,business};
 }
@@ -35,7 +37,7 @@ function register(app){
     try{
       const a=await businessAccess(req,req.params.businessId);
       if(a.error)return res.status(a.status).json({error:a.error});
-      if(!['ADMIN','SUPER_ADMIN'].includes(String(a.user.role||'').toUpperCase()) && !(await isPlanFeatureEnabled(a.business.id,'ORDERS'))){
+      if(!(await hasGlobalSuperAdminAccess(prisma,a.user.id)) && !(await isPlanFeatureEnabled(a.business.id,'ORDERS'))){
         return res.status(403).json({error:'Orders is disabled by the platform administrator or your subscription plan.',feature:'ORDERS',featureDisabled:true});
       }
       const status=String(req.query.status||'');
@@ -74,7 +76,7 @@ function register(app){
       if(!order)return res.status(404).json({error:'Order not found'});
       const a=await businessAccess(req,order.businessId);
       if(a.error)return res.status(a.status).json({error:a.error});
-      if(!['ADMIN','SUPER_ADMIN'].includes(String(a.user.role||'').toUpperCase()) && !(await isPlanFeatureEnabled(order.businessId,'ORDERS'))){
+      if(!(await hasGlobalSuperAdminAccess(prisma,a.user.id)) && !(await isPlanFeatureEnabled(order.businessId,'ORDERS'))){
         return res.status(403).json({error:'Orders is disabled by the platform administrator or your subscription plan.',feature:'ORDERS',featureDisabled:true});
       }
       const status=String(req.body?.status||'').toUpperCase();

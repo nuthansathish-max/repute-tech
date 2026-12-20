@@ -1,6 +1,7 @@
 import express from 'express';
 import { PrismaClient } from '@prisma/client';
 import { getCookie, tokenHash } from './auth.js';
+import { hasGlobalSuperAdminAccess } from './admin-access.js';
 
 const prisma=new PrismaClient();
 const originalUse=express.application.use;let installed=false;
@@ -10,7 +11,7 @@ async function billingFeatureAllowed(req,res){
   if(!token)return true;
   const session=await prisma.session.findUnique({where:{tokenHash:tokenHash(token)},include:{user:true}});
   if(!session||session.expiresAt<new Date())return true;
-  if(['ADMIN','SUPER_ADMIN'].includes(session.user.role))return true;
+  if(await hasGlobalSuperAdminAccess(prisma,session.user.id))return true;
   const selectedBusinessId=getCookie(req,'rp_business_id');
   let business=await prisma.business.findFirst({
     where:{members:{some:{userId:session.user.id}},...(selectedBusinessId?{id:String(selectedBusinessId)}:{})},

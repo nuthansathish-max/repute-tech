@@ -1,6 +1,7 @@
 import express from 'express';
 import { PrismaClient } from '@prisma/client';
 import { getCookie, tokenHash } from './auth.js';
+import { hasGlobalSuperAdminAccess } from './admin-access.js';
 
 const prisma=new PrismaClient();
 const originalUse=express.application.use;
@@ -20,7 +21,8 @@ async function userFrom(req){
 async function access(req,businessId){
   const user=await userFrom(req);
   if(!user)return {status:401,error:'Authentication required'};
-  const business=await prisma.business.findFirst({where:{id:String(businessId),...(['ADMIN','SUPER_ADMIN'].includes(user.role)?{}:{members:{some:{userId:user.id}}})},select:{id:true,name:true,phone:true}});
+  const globalAdmin=await hasGlobalSuperAdminAccess(prisma,user.id);
+  const business=await prisma.business.findFirst({where:{id:String(businessId),...(globalAdmin?{}:{members:{some:{userId:user.id}}})},select:{id:true,name:true,phone:true}});
   if(!business)return {status:403,error:'Business access denied'};
   return {user,business};
 }
