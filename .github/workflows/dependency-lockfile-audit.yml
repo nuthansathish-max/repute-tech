@@ -31,6 +31,10 @@ jobs:
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Install exactly from lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Validate PostgreSQL Prisma schema
+        run: npx prisma validate --schema=./schema.prisma
+      - name: Generate Prisma Client
+        run: npx prisma generate --schema=./schema.prisma
       - name: Run security regression tests
         run: |
           npm run test:security
