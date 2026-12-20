@@ -295,7 +295,18 @@ async function load(){
     if(refreshPage&&$(refreshPage))showPage(refreshPage);
   }catch(e){$('businessName').textContent='Setup needed: '+e.message}
 }
-function openAnalytics(){if(!businessId){toast('Please wait for your business to load, then open Analytics again.');return}location.href='/analytics?businessId='+encodeURIComponent(businessId)}
+function openAnalytics(){
+  if(!businessId){toast('Please wait for your business to load, then open Analytics again.');return}
+  const section=$('analytics');if(!section)return;
+  let frame=$('advancedAnalyticsFrame');
+  if(!frame){
+    const existing=section.querySelector('.card');if(existing)existing.style.display='none';
+    frame=document.createElement('iframe');frame.id='advancedAnalyticsFrame';frame.title='Business analytics';frame.loading='eager';
+    frame.style.cssText='display:block;width:100%;height:calc(100vh - 150px);min-height:900px;border:0;border-radius:14px;background:#f4f6fa';
+    frame.src='/analytics?businessId='+encodeURIComponent(businessId)+'&embedded=1';section.appendChild(frame);
+  }
+  showPage('analytics');
+}
 function useReview(id){const r=cache.reviews.find(x=>x.id===id);if(!r)return;$('aiText').value=r.text||'';showPage('ai')}
 async function approve(id){try{await post(`/reviews/${id}/approve`,{});toast('AI reply approved');await loadReviews()}catch(e){toast(e.message)}}
 async function requestPlan(code){if(!businessId){toast('Please sign in first');return}try{const name=window.currentUser?.name||'Business owner';const contact=window.currentUser?.email||'owner@reputetechs.in';const d=await post('/plan-requests',{businessId,planCode:code,ownerName:name,contact});activePaymentRequest=d.request;await loadPlanRequests();showPage('subscriptionPayment');$('heading').textContent='Complete your subscription payment';await loadSubscriptionPayment()}catch(e){toast(e.message)}}
