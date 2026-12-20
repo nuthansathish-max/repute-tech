@@ -33,10 +33,11 @@ function normalizePermissions(value) {
 }
 
 async function businessIdForRequest(req) {
-  const direct = req.params?.businessId || req.body?.businessId || req.query?.businessId;
-  if (direct) return String(direct);
-
   const path = req.path;
+  // A route/resource's tenant identity always outranks caller-supplied body or
+  // query values. Otherwise a request could name tenant A while targeting a
+  // resource owned by tenant B and inherit A's permission grant.
+  if (req.params?.businessId) return String(req.params.businessId);
 
   const businessRouteMatch = path.match(/^\/api\/businesses\/([^/]+)/);
   if (businessRouteMatch) return businessRouteMatch[1];
@@ -88,6 +89,11 @@ async function businessIdForRequest(req) {
     const row = await prisma.order.findUnique({ where: { id: orderMatch[1] }, select: { businessId: true } });
     return row?.businessId || null;
   }
+
+  // Body/query tenant IDs are used only for collection/create routes that do
+  // not identify an existing tenant-owned resource in the URL.
+  const direct = req.body?.businessId || req.query?.businessId;
+  if (direct) return String(direct);
 
   return null;
 }
