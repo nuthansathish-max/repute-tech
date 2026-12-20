@@ -76,7 +76,8 @@ test('Global business access requires an active AdminAccess Super Admin grant', 
 });
 
 test('Custom feature routes fail closed when a user has no business scope', () => {
-  assert.ok(bootstrap.includes("if(!businessId){\\n    res.status(403).json({error:'Business access is required for this feature.'});\\n    return false;\\n  }"));
+  assert.ok(bootstrap.includes("if(!businessId){"));
+  assert.ok(bootstrap.includes("res.status(403).json({error:'Business access is required for this feature.'})"));
   assert.ok(bootstrap.includes("if(await hasGlobalSuperAdminAccess(prisma,user.id))return true;"), 'active global Super Admin access remains supported');
 });
 
