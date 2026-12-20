@@ -5,6 +5,28 @@ import { readFile } from 'node:fs/promises';
 const adminManagement = await readFile(new URL('../admin-management.js', import.meta.url), 'utf8');
 const businessPermissions = await readFile(new URL('../business-permissions.js', import.meta.url), 'utf8');
 const server = await readFile(new URL('../server (1).js', import.meta.url), 'utf8');
+const bootstrap = await readFile(new URL('../bootstrap.js', import.meta.url), 'utf8');
+const tenantAuth = await readFile(new URL('../tenantAuth.js', import.meta.url), 'utf8');
+const businessStatus = await readFile(new URL('../authoritative-business-status.js', import.meta.url), 'utf8');
+const notifications = await readFile(new URL('../notification-preload.js', import.meta.url), 'utf8');
+const billingPos = await readFile(new URL('../billing-pos.js', import.meta.url), 'utf8');
+const businessAccountFlow = await readFile(new URL('../business-account-flow.js', import.meta.url), 'utf8');
+const twoFactor = await readFile(new URL('../admin-two-factor.js', import.meta.url), 'utf8');
+const tenantScopeFiles = await Promise.all([
+  'orderRoutes.js',
+  'owner-orders-route-fix.js',
+  'customer-order-and-owner-management.js',
+  'whatsapp-automation.js',
+  'advanced-analytics.js',
+  'qr-history.js',
+  'menu-image-storage.js',
+  'menu-item-edit-fix.js',
+  'billing-pos-entry-fix.js',
+  'billing-day-close-fix.js',
+  'billing-day-report.js',
+  'billing-invoice-redirect-fix.js'
+].map(path => readFile(new URL('../' + path, import.meta.url), 'utf8')));
+
 
 test('Admin dashboard permission bootstrap script parses', () => {
   const marker = 'const rbacScript=`<script>';
@@ -31,4 +53,27 @@ test('Business workspace authorization does not grant global access from platfor
   assert.ok(server.includes("requireAdmin(req,res,'MASTER_OVERVIEW_VIEW')"));
   assert.ok(server.includes("requireAdmin(req,res,'BILLING_TIERS_VIEW')"));
   assert.ok(server.includes("const isAdmin=adminAccess?hasAdminPermission(adminAccess,'PAYMENTS_VIEW'):false;"));
+});
+
+
+test('Global business access requires an active AdminAccess Super Admin grant', () => {
+  assert.ok(bootstrap.includes('hasGlobalSuperAdminAccess(prisma,user.id)'));
+  assert.ok(tenantAuth.includes('hasGlobalSuperAdminAccess(prisma,user.id)'));
+  assert.ok(businessStatus.includes('hasGlobalSuperAdminAccess(prisma,a.user.id)'));
+  assert.ok(notifications.includes('hasGlobalSuperAdminAccess(prisma,user.id)'));
+  assert.ok(billingPos.includes('hasGlobalSuperAdminAccess(prisma,u.id)'));
+  assert.ok(businessAccountFlow.includes('hasGlobalSuperAdminAccess(prisma,user.id)'));
+  assert.ok(twoFactor.includes('!activeAdminAccess'));
+  const allSources = [bootstrap, tenantAuth, businessStatus, notifications, billingPos, businessAccountFlow, twoFactor, ...tenantScopeFiles];
+  for (const source of allSources) {
+    assert.ok(!source.includes("['ADMIN','SUPER_ADMIN'].includes(user.role)"), 'legacy role-only business bypass found');
+    assert.ok(!source.includes("['ADMIN','SUPER_ADMIN'].includes(u.role)"), 'legacy role-only business bypass found');
+    assert.ok(!source.includes("['ADMIN','SUPER_ADMIN'].includes(session.user.role)"), 'legacy role-only business bypass found');
+    assert.ok(!source.includes("['ADMIN', 'SUPER_ADMIN'].includes(user.role)"), 'legacy role-only business bypass found');
+  }
+});
+
+test('Admin plan-request access no longer falls back to legacy User.role', () => {
+  assert.ok(bootstrap.includes("Boolean(access&&hasAdminPermission(access,'PAYMENTS_VIEW'))"));
+  assert.ok(!bootstrap.includes("hasAdminPermission(access,'PAYMENTS_VIEW'):['ADMIN','SUPER_ADMIN'].includes(user.role)"));
 });
