@@ -37,6 +37,7 @@ test('Business workspace authorization does not grant global access from platfor
 test('Business permission middleware scopes singular business routes using the URL business ID', () => {
   assert.ok(businessPermissions.includes("path.match(/^\\/api\\/business(?:es)?\\/([^/]+)/)"));
   assert.ok(businessPermissions.includes("const businessRouteMatch = path.match(/^\\/api\\/business(?:es)?\\/([^/]+)/);"));
+  assert.ok(businessPermissions.includes("path.match(/^\\/api\\/whatsapp\\/status\\/([^/]+)/)"));
   for (const route of [
     '/api/business/business-a/members',
     '/api/business/business-b/ai-settings',
