@@ -86,6 +86,9 @@ test('Business permission middleware resolves the actual tenant for indirect bus
   assert.ok(businessPermissions.includes("path.match(/^\\/api\\/whatsapp\\/status\\/([^/]+)/)"), 'WhatsApp status must bind permissions to its URL business ID');
   assert.ok(businessPermissions.includes("path.match(/^\\/billing-pos\\/invoice\\/([^/]+)/)"), 'invoice access must resolve the order owner business before checking BILLING');
   assert.ok(businessPermissions.includes("prisma.order.findUnique({ where: { id: billingInvoiceMatch[1] }, select: { businessId: true } })"));
+  const resolver = businessPermissions.slice(businessPermissions.indexOf('async function businessIdForRequest'), businessPermissions.indexOf('function permissionForPath'));
+  assert.ok(resolver.indexOf('const orderMatch') < resolver.indexOf('const direct = req.body?.businessId'), 'caller input must not override the tenant resolved from an existing resource');
+  assert.ok(resolver.includes('if (req.params?.businessId) return String(req.params.businessId);'), 'route params must be treated as authoritative tenant identity');
   assert.ok(businessPermissions.includes("req.path === '/api/public/orders'"), 'anonymous customer ordering must remain public');
   assert.ok(businessPermissions.includes(String.raw`/^\/api\/qr\/[^/]+\/scan$/`), 'public QR scans must not inherit a visitor session tenant permission');
 });
