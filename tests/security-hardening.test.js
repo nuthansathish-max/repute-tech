@@ -78,7 +78,9 @@ test('frontend static serving is restricted to explicitly approved browser asset
     '/stable-action-controls.js',
     '/review-action-finalizer.js',
     '/runtime-stability-fix.js',
-    '/review-sync-fix.js'
+    '/review-sync-fix.js',
+    '/admin-announcements.js',
+    '/manual-subscription-upi-admin.js'
   ]) assert.equal(isAllowedFrontendAssetPath(asset), true, asset);
 
   for (const privatePath of [
