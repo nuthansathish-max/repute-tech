@@ -90,6 +90,12 @@ test('Admin plan-request access no longer falls back to legacy User.role', () =>
 });
 
 
+test('User-scoped feature checks honor only a membership-verified selected business', () => {
+  assert.ok(businessPermissions.includes("const selectedId = String(getCookie(req, 'rp_business_id') || '').trim()"));
+  assert.ok(businessPermissions.includes("where: { id: selectedId, members: { some: { userId: user.id } } }"));
+  assert.ok(businessPermissions.includes("if (selected) return selected.id;"));
+});
+
 test('Business permission middleware resolves the actual tenant for indirect business routes', () => {
   assert.ok(businessPermissions.includes("path.match(/^\\/api\\/business\\/([^/]+)/)"), 'singular business routes must bind permissions to their URL business ID');
   assert.ok(businessPermissions.includes("path.match(/^\\/api\\/whatsapp\\/status\\/([^/]+)/)"), 'WhatsApp status must bind permissions to its URL business ID');
