@@ -25,12 +25,13 @@ export async function listGoogleReviews(accessToken,accountId,locationId){
  const r=await fetch(url,{headers:{authorization:`Bearer ${accessToken}`}}); if(!r.ok) throw new Error(`Google review list failed: ${await r.text()}`); return r.json();
 }
 export async function syncLocationReviews({prisma,businessId,location,connection}){
+ if(!isReviewLocationInBusiness({businessId},location)) throw new Error('The Google location does not belong to this business.');
  const access=await getValidGoogleAccessToken(prisma,connection);
  if(!location.googleLocationId||!location.googleAccountId) throw new Error('Location is not linked to a Google account and location ID.');
  const data=await listGoogleReviews(access,location.googleAccountId,location.googleLocationId);
  let imported=0,updated=0;
  for(const raw of data.reviews||[]){
-  const x=normalizeGoogleReview(raw); const existing=x.googleReviewId?await prisma.review.findFirst({where:{googleReviewId:x.googleReviewId}}):null; const ai=analyzeReview(x);
+  const x=normalizeGoogleReview(raw); const existing=x.googleReviewId?await prisma.review.findFirst({where:{businessId,locationId:location.id,googleReviewId:x.googleReviewId}}):null; const ai=analyzeReview(x);
   const payload={businessId,locationId:location.id,googleReviewId:x.googleReviewId,authorName:x.authorName,rating:x.rating,text:x.text,source:'GOOGLE',sentiment:ai.sentiment,topics:ai.topics,replyState:x.replyState,policyViolation:x.policyViolation,reviewReplyUrl:x.reviewReplyUrl,googleUpdatedAt:x.googleUpdatedAt,syncedAt:new Date()};
   if(existing){ await prisma.review.update({where:{id:existing.id},data:payload}); updated++; } else { await prisma.review.create({data:payload}); imported++; }
  }
@@ -51,6 +52,7 @@ export async function publishGoogleReply({prisma,review,connection,replyText}){
  return out;
 }
 export async function mockSyncLocationReviews({prisma,businessId,location}){
+ if(!isReviewLocationInBusiness({businessId},location)) throw new Error('The Google location does not belong to this business.');
  const demo=[
   {reviewId:'demo-google-001',reviewer:{displayName:'Ananya S.'},starRating:'FIVE',comment:'Amazing food and very friendly staff. Loved the ambience.',updateTime:new Date().toISOString()},
   {reviewId:'demo-google-002',reviewer:{displayName:'Kiran P.'},starRating:'TWO',comment:'The food was okay but waiting time was too long and service felt slow.',updateTime:new Date().toISOString()},
