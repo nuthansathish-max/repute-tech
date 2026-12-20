@@ -53,7 +53,10 @@ async function adminFeatureAllowed(req,res,feature,businessId){
     const owned=await prisma.business.findFirst({where:{members:{some:{userId:user.id}}},orderBy:{createdAt:'asc'},select:{id:true}});
     businessId=owned?.id||'';
   }
-  if(!businessId)return true;
+  if(!businessId){
+    res.status(403).json({error:'Business access is required for this feature.'});
+    return false;
+  }
   const rows=await prisma.$queryRawUnsafe(
     `SELECT COALESCE("adminFeatureFlags", '{}'::jsonb) AS flags FROM "Business" WHERE "id"=$1 LIMIT 1`,
     String(businessId)
