@@ -192,7 +192,7 @@ export async function businessPermissionMiddleware(req, res, next) {
     // their own QR/menu resources and must not inherit a logged-in visitor's
     // unrelated selected-business permissions.
     if (req.method === 'POST' &&
-        (req.path === '/api/public/orders' || /^\\/api\\/qr\\/[^/]+\\/scan$/.test(req.path))) {
+        (req.path === '/api/public/orders' || /^\/api\/qr\/[^/]+\/scan$/.test(req.path))) {
       return next();
     }
     const googleAuthPath = req.path === '/auth/google' || req.path === '/auth/google/callback';
