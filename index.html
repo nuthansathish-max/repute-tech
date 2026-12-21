@@ -423,4 +423,134 @@ document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',e
 initAuth();
 </script>
 <script src="/app-enhancements.js?v=20261216-qrfix1"></script><script src="/orders-ui.js?v=20261003-1"></script><script src="/auth-enhancements.js"></script><script src="/reliability-enhancements.js"></script><script src="/manual-subscription-upi-owner.js"></script><script src="/subscription-kyc-wizard.js"></script>
+<script id="reputeBillingSpaNav">
+(function(){
+  var BILLING_PATH='/billing-pos';
+  var billingMount=null,billingLoaded=false,billingActive=false,billingStyles=[],billingLinks=[];
+  var shellStyle=document.createElement('style');
+  shellStyle.textContent='body.billing-spa-active .main>.top{display:none!important}body.billing-spa-active .main>.page{display:none!important}body.billing-spa-active .main>#billingSpaMount{display:block!important}body.billing-spa-active .main{padding:0;max-width:none}';
+  billingStyles.push(shellStyle);
+  function ensureMount(){
+    if(billingMount&&billingMount.isConnected)return billingMount;
+    var main=document.querySelector('.main');
+    if(!main)return null;
+    billingMount=document.createElement('section');
+    billingMount.id='billingSpaMount';
+    billingMount.hidden=true;
+    var top=main.querySelector(':scope > .top');
+    if(top)top.insertAdjacentElement('afterend',billingMount);else main.prepend(billingMount);
+    return billingMount;
+  }
+  function applyBillingStyles(){
+    billingStyles.forEach(function(node){if(!node.isConnected)document.head.appendChild(node)});
+    billingLinks.forEach(function(node){if(!node.isConnected)document.head.appendChild(node)});
+    document.body.classList.add('billing-spa-active');
+    var mount=ensureMount();if(mount)mount.hidden=false;
+    document.querySelectorAll('[data-repute-billing],[data-repute-mobile-billing]').forEach(function(el){el.classList.add('active')});
+  }
+  function removeBillingStyles(){
+    document.body.classList.remove('billing-spa-active');
+    billingStyles.forEach(function(node){node.remove()});
+    billingLinks.forEach(function(node){node.remove()});
+    if(billingMount)billingMount.hidden=true;
+    document.querySelectorAll('[data-repute-billing],[data-repute-mobile-billing]').forEach(function(el){el.classList.remove('active')});
+  }
+  async function loadBilling(){
+    var mount=ensureMount();if(!mount)return;
+    if(billingLoaded){applyBillingStyles();return}
+    mount.innerHTML='<div style="padding:28px;color:#52694f;font-weight:700">Loading Billing & POS…</div>';
+    try{
+      var response=await fetch(BILLING_PATH,{credentials:'include',headers:{'X-Repute-SPA':'1'}});
+      var html=await response.text();
+      var doc=new DOMParser().parseFromString(html,'text/html');
+      if(!response.ok){
+        mount.innerHTML=doc.body&&doc.body.innerHTML?doc.body.innerHTML:'<div style="padding:24px">Billing & POS could not be opened.</div>';
+        billingLoaded=true;applyBillingStyles();return;
+      }
+      var page=doc.querySelector('main.wrap');
+      if(!page)throw new Error('Billing & POS page content was not found.');
+      var wrapper=document.createElement('div');
+      wrapper.className='billing-spa-content '+page.className;
+      wrapper.innerHTML=page.innerHTML;
+      mount.replaceChildren(wrapper);
+      doc.querySelectorAll('style').forEach(function(oldNode){
+        var node=document.createElement('style');node.textContent=oldNode.textContent;node.setAttribute('data-billing-spa-style','1');billingStyles.push(node);
+      });
+      doc.querySelectorAll('link[rel="stylesheet"]').forEach(function(oldNode){
+        var node=document.createElement('link');node.rel='stylesheet';node.href=oldNode.href;node.setAttribute('data-billing-spa-style','1');billingLinks.push(node);
+      });
+      applyBillingStyles();
+      doc.querySelectorAll('script').forEach(function(oldScript){
+        if(oldScript.src)return;
+        var code=oldScript.textContent||'';if(!code.trim())return;
+        var script=document.createElement('script');
+        script.setAttribute('data-billing-spa-runtime','1');
+        script.textContent='(function(){\n'+code+'\n})();';
+        document.body.appendChild(script);
+      });
+      billingLoaded=true;
+    }catch(error){
+      mount.innerHTML='<div style="padding:24px;color:#b42318"><b>Billing & POS could not be loaded.</b><p>'+String(error&&error.message||error).replace(/[&<>"]/g,function(c){return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])})+'</p><button type="button" class="btn secondary" id="billingSpaRetry">Try again</button></div>';
+      var retry=mount.querySelector('#billingSpaRetry');if(retry)retry.addEventListener('click',function(){billingLoaded=false;loadBilling()});
+    }
+  }
+  function enterBilling(updateHistory){
+    if(!billingActive){
+      billingActive=true;
+      if(updateHistory!==false&&location.pathname!==BILLING_PATH)history.pushState({reputeBillingSpa:true},'',BILLING_PATH);
+    }
+    applyBillingStyles();
+    loadBilling();
+  }
+  function leaveBilling(updateHistory){
+    if(!billingActive)return;
+    billingActive=false;
+    if(updateHistory!==false&&location.pathname===BILLING_PATH)history.pushState({reputeDashboard:true},'','/');
+    removeBillingStyles();
+  }
+  function addBillingButtons(){
+    var side=document.querySelector('.side .nav');
+    var pricing=side&&side.querySelector('[data-page="pricing"]');
+    if(pricing&&!side.querySelector('[data-repute-billing]')){
+      var button=pricing.cloneNode(true);
+      button.removeAttribute('data-page');button.removeAttribute('onclick');
+      button.setAttribute('data-repute-billing','1');button.setAttribute('data-business-permission','BILLING');
+      button.classList.remove('active');button.textContent='▤ Billing & POS';
+      pricing.parentNode.insertBefore(button,pricing.nextSibling);
+    }
+    var bar=document.querySelector('.mobilebar');
+    var mobilePricing=bar&&bar.querySelector('[data-page="pricing"]');
+    if(mobilePricing&&!bar.querySelector('[data-repute-mobile-billing]')){
+      var mobile=mobilePricing.cloneNode(true);
+      mobile.removeAttribute('data-page');mobile.removeAttribute('onclick');
+      mobile.setAttribute('data-repute-mobile-billing','1');mobile.setAttribute('data-business-permission','BILLING');
+      mobile.classList.remove('active');mobile.textContent='▤ Billing';
+      mobile.style.minWidth='76px';mobile.style.fontSize='10px';
+      mobilePricing.parentNode.insertBefore(mobile,mobilePricing.nextSibling);
+    }
+  }
+  document.addEventListener('click',function(event){
+    var target=event.target;
+    var billingButton=target.closest&&target.closest('[data-repute-billing],[data-repute-mobile-billing]');
+    if(billingButton){event.preventDefault();event.stopImmediatePropagation();enterBilling(true);return}
+    if(!billingActive)return;
+    var dashboardButton=target.closest&&target.closest('#billingSpaMount button');
+    if(dashboardButton&&dashboardButton.textContent.trim().toLowerCase()==='dashboard'){
+      event.preventDefault();event.stopImmediatePropagation();leaveBilling(true);
+      if(typeof window.showPage==='function')window.showPage('dashboard');
+      return;
+    }
+    var otherPage=target.closest&&target.closest('[data-page]');
+    if(otherPage){leaveBilling(true)}
+  },true);
+  window.addEventListener('popstate',function(){
+    if(location.pathname===BILLING_PATH)enterBilling(false);
+    else if(billingActive)leaveBilling(false);
+  });
+  addBillingButtons();
+  var observer=new MutationObserver(addBillingButtons);
+  observer.observe(document.body,{childList:true,subtree:true});
+  window.addEventListener('resize',addBillingButtons);
+})();
+</script>
 </body></html>
