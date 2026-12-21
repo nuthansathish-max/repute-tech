@@ -18,6 +18,18 @@
 @media(max-width:390px){.kyc-grid.plans,.kyc-grid.categories{grid-template-columns:1fr}}
 
 
+
+/* Sidebar vertical layout fix: scroll navigation, never cover lower links */
+.side{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(224,235,218,.42) transparent;padding-bottom:12px}
+.side::-webkit-scrollbar{width:6px}
+.side::-webkit-scrollbar-thumb{background:rgba(224,235,218,.38);border-radius:99px}
+.side .logo{flex:0 0 auto}
+.side .nav{flex:0 0 auto;min-height:min-content;padding-bottom:14px}
+.side .nav button{flex:0 0 auto}
+.side .sidebar-footer{position:static!important;left:auto!important;right:auto!important;bottom:auto!important;flex:0 0 auto;margin:12px 0 0;padding:12px 0 0;border-top:1px solid rgba(232,238,228,.18)}
+.side #logout{display:block;position:static;width:100%;min-height:42px;margin:0}
+@media(max-height:760px){.side{padding-top:14px}.side:before{margin-bottom:10px}.side .nav{gap:6px}.side .nav button{min-height:40px;padding:8px 11px}.side .sidebar-footer{margin-top:8px;padding-top:8px}}
+
 /* Sidebar V11 refresh — retain Repute Tech sage/cream theme */
 .side{width:264px;padding:22px 15px 24px;background:linear-gradient(180deg,#354b38 0%,#2f4333 100%);border-right:1px solid rgba(255,255,255,.09);box-shadow:8px 0 28px rgba(41,53,39,.07)}
 .logo{display:flex;align-items:center;gap:10px;padding:9px 11px 7px;font-size:19px;letter-spacing:-.45px}
@@ -164,7 +176,7 @@ body{background:var(--bg);color:var(--ink)}
 <div id="authOverlay" style="position:fixed;inset:0;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;z-index:9999"><div class="card" style="width:min(420px,92vw);padding:28px"><div class="section-title" style="font-size:20px">Welcome to reputetechs.in</div><p class="sub">Sign in to your workspace.</p><div class="form"><input id="authName" placeholder="Name" style="display:none"><input id="authEmail" type="email" placeholder="Email"><input id="authPassword" type="password" placeholder="Password"><div id="authMsg" class="sub" aria-live="polite"></div><button class="btn" id="authSubmit">Sign in</button><button class="btn secondary" id="googleBtn">Continue with Google</button><button class="btn secondary" id="toggleAuth">Create account</button></div></div></div>
 <div class="shell"><aside class="side"><div class="logo">reputetechs.in</div><div class="nav">
 <button class="active" data-page="dashboard">▦ Dashboard</button><button data-page="reviews">★ Reviews</button><button data-page="ai">✦ AI Assistant</button><button data-page="qr">▣ Smart QR</button><button data-page="menu">☰ Digital Menu</button><button data-page="customers">♙ Customers</button><button data-page="campaigns">◉ WhatsApp</button><button type="button" onclick="openAnalytics()">◒ Analytics</button><button data-page="orders">▤ Orders</button><button data-page="pricing">₹ Plans & Pricing</button><button data-page="settings">⚙ Account Settings</button>
-</div><div style="position:absolute;left:14px;right:14px;bottom:20px"><button class="btn secondary" style="width:100%" id="logout">Sign out</button></div></aside>
+</div><div class="sidebar-footer"><button class="btn secondary" style="width:100%" id="logout">Sign out</button></div></aside>
 <main class="main"><header class="top"><div><h1 id="heading">Good morning 👋</h1><div class="sub" id="businessName">Loading business…</div></div><div class="row"><button class="btn secondary" id="businessAvailability" type="button">Business: Loading…</button><button class="btn secondary" id="connectGoogle">Connect Google</button><button class="btn secondary" id="syncGoogle">Sync Reviews</button><button class="btn" id="refresh">Refresh</button></div></header>
 <section id="dashboard" class="page active"><div class="grid"><div class="card"><div class="label">Google rating</div><div class="value" id="rating">—</div><div class="up">From connected reviews</div></div><div class="card"><div class="label">Total reviews</div><div class="value" id="reviewCount">—</div><div class="up">Review inbox</div></div><div class="card"><div class="label">QR scans</div><div class="value" id="qrScans">—</div><div class="up">Smart QR traffic</div></div><div class="card"><div class="label">Customers</div><div class="value" id="customers">—</div><div class="up">CRM</div></div></div><div class="layout"><div class="card"><div class="section-title">Recent reviews</div><div id="recentReviews"></div></div><div class="card"><div class="section-title">Reputation health</div><div class="metricgrid"><div><div class="label">Positive</div><div class="value" id="positiveRate">—</div></div><div><div class="label">Delivered</div><div class="value" id="messages">—</div></div><div><div class="label">Plan</div><div class="value" id="plan">—</div></div></div><div class="notice">AI replies remain pending until a business user approves them.</div></div></div></section>
 <section id="reviews" class="page"><div class="card"><div class="row" style="justify-content:space-between"><div class="section-title">Review inbox</div><button class="btn secondary" id="loadReviews">Reload</button></div><div id="reviewsList" class="list"></div></div></section>
