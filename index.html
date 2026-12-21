@@ -17,6 +17,25 @@
 @media(max-width:700px){.kyc-banner{padding:18px;align-items:flex-start}.kyc-banner h2{font-size:18px}.kyc-banner-tag{display:none}.kyc-stepbar{padding:12px;gap:5px}.kyc-stepbar button{flex-direction:column;gap:4px;padding:8px 3px;font-size:9px}.kyc-panel{padding:17px}.kyc-grid.plans,.kyc-grid.categories{grid-template-columns:repeat(2,minmax(0,1fr))}.kyc-option{min-height:120px;padding:12px}.kyc-form-grid{grid-template-columns:1fr}.kyc-form-grid .full{grid-column:auto}.kyc-footer{padding:13px 16px;align-items:flex-end;flex-direction:column}.kyc-actions{width:100%}.kyc-actions .btn{flex:1}}
 @media(max-width:390px){.kyc-grid.plans,.kyc-grid.categories{grid-template-columns:1fr}}
 
+
+/* Sidebar V11 refresh — retain Repute Tech sage/cream theme */
+.side{width:264px;padding:22px 15px 24px;background:linear-gradient(180deg,#354b38 0%,#2f4333 100%);border-right:1px solid rgba(255,255,255,.09);box-shadow:8px 0 28px rgba(41,53,39,.07)}
+.logo{display:flex;align-items:center;gap:10px;padding:9px 11px 7px;font-size:19px;letter-spacing:-.45px}
+.logo:before{content:"R";display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;border-radius:12px;background:linear-gradient(145deg,#8fa887,#52694f);color:#fff;font-size:17px;font-weight:900;box-shadow:0 5px 13px rgba(18,34,21,.22)}
+.side:before{content:"BUSINESS WORKSPACE";display:block;margin:0 11px 18px;color:#cbd8c5;font-size:9px;font-weight:800;letter-spacing:1.55px}
+.nav{display:grid;gap:6px;padding:0 2px}
+.nav button{position:relative;display:flex;align-items:center;min-height:43px;padding:10px 13px;border:1px solid transparent;border-radius:14px;color:#e3e9de;background:rgba(255,255,255,.035);font-size:13px;font-weight:600;letter-spacing:.05px;transition:background .2s ease,border-color .2s ease,transform .2s ease,box-shadow .2s ease}
+.nav button:hover{background:rgba(232,238,228,.13);border-color:rgba(232,238,228,.12);color:#fff;transform:translateX(2px)}
+.nav button.active{background:#71866c;border-color:#9aaf91;color:#fff;box-shadow:0 7px 18px rgba(20,35,22,.2),inset 0 1px 0 rgba(255,255,255,.18);font-weight:800}
+.nav button.active:after{content:"";position:absolute;right:11px;width:6px;height:6px;border-radius:50%;background:#e8eee4;box-shadow:0 0 0 3px rgba(232,238,228,.15)}
+.nav button:focus-visible{outline:2px solid #dce8d5;outline-offset:2px}
+.side>div[style*="position:absolute"]{padding-top:14px;border-top:1px solid rgba(232,238,228,.15)}
+.side #logout{border-radius:13px!important;background:rgba(255,255,255,.09)!important;border:1px solid rgba(255,255,255,.16)!important;color:#f4f6f1!important;font-weight:700}
+.side #logout:hover{background:rgba(255,255,255,.16)!important}
+@media(max-width:1000px){.side{width:225px}.main{margin-left:225px;width:calc(100% - 225px)}.nav button{min-height:41px;padding:9px 11px}}
+@media(max-width:700px){.side{display:none}}
+@media(prefers-reduced-motion:reduce){.nav button{transition:none}}
+
 /* Repute Tech business workspace — customer hub cream and sage palette */
 body{background:var(--bg);color:var(--ink)}
 .side{background:#354b38;color:#fff}
