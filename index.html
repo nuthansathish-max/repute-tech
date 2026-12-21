@@ -30,6 +30,13 @@
 .side #logout{display:block;position:static;width:100%;min-height:42px;margin:0}
 @media(max-height:760px){.side{padding-top:14px}.side:before{margin-bottom:10px}.side .nav{gap:6px}.side .nav button{min-height:40px;padding:8px 11px}.side .sidebar-footer{margin-top:8px;padding-top:8px}}
 
+
+/* Sidebar workspace identity: business-first, platform attribution below label */
+.side:before{margin-bottom:10px}
+.side .workspace-brand{flex:0 0 auto;padding:0 11px 20px;margin:0 0 5px;border-bottom:1px solid rgba(232,238,228,.15)}
+.side .workspace-powered{color:#cbd8c5;font-size:11px;font-weight:650;letter-spacing:.35px;line-height:1.5}
+.side .workspace-business{margin-top:5px;color:#fff;font-size:16px;font-weight:800;line-height:1.35;letter-spacing:-.2px;overflow-wrap:anywhere}
+
 /* Sidebar V11 refresh — retain Repute Tech sage/cream theme */
 .side{width:264px;padding:22px 15px 24px;background:linear-gradient(180deg,#354b38 0%,#2f4333 100%);border-right:1px solid rgba(255,255,255,.09);box-shadow:8px 0 28px rgba(41,53,39,.07)}
 .logo{display:flex;align-items:center;gap:10px;padding:9px 11px 7px;font-size:19px;letter-spacing:-.45px}
@@ -174,7 +181,7 @@ body{background:var(--bg);color:var(--ink)}
 </style></head>
 <body>
 <div id="authOverlay" style="position:fixed;inset:0;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;z-index:9999"><div class="card" style="width:min(420px,92vw);padding:28px"><div class="section-title" style="font-size:20px">Welcome to reputetechs.in</div><p class="sub">Sign in to your workspace.</p><div class="form"><input id="authName" placeholder="Name" style="display:none"><input id="authEmail" type="email" placeholder="Email"><input id="authPassword" type="password" placeholder="Password"><div id="authMsg" class="sub" aria-live="polite"></div><button class="btn" id="authSubmit">Sign in</button><button class="btn secondary" id="googleBtn">Continue with Google</button><button class="btn secondary" id="toggleAuth">Create account</button></div></div></div>
-<div class="shell"><aside class="side"><div class="logo">reputetechs.in</div><div class="nav">
+<div class="shell"><aside class="side"><div class="workspace-brand"><div class="workspace-powered">Powered by reputetechs.in</div><div class="workspace-business" id="sidebarBusinessName">Loading business…</div></div><div class="nav">
 <button class="active" data-page="dashboard">▦ Dashboard</button><button data-page="reviews">★ Reviews</button><button data-page="ai">✦ AI Assistant</button><button data-page="qr">▣ Smart QR</button><button data-page="menu">☰ Digital Menu</button><button data-page="customers">♙ Customers</button><button data-page="campaigns">◉ WhatsApp</button><button type="button" onclick="openAnalytics()">◒ Analytics</button><button data-page="orders">▤ Orders</button><button data-page="pricing">₹ Plans & Pricing</button><button data-page="settings">⚙ Account Settings</button>
 </div><div class="sidebar-footer"><button class="btn secondary" style="width:100%" id="logout">Sign out</button></div></aside>
 <main class="main"><header class="top"><div><h1 id="heading">Good morning 👋</h1><div class="sub" id="businessName">Loading business…</div></div><div class="row"><button class="btn secondary" id="businessAvailability" type="button">Business: Loading…</button><button class="btn secondary" id="connectGoogle">Connect Google</button><button class="btn secondary" id="syncGoogle">Sync Reviews</button><button class="btn" id="refresh">Refresh</button></div></header>
@@ -252,6 +259,7 @@ async function load(){
     window.adminFeatureFlags=selectedBusiness.adminFeatureFlags||{};
     window.planFeatureEntitlements={};
     $('businessName').textContent=`${selectedBusiness.name} · ${selectedBusiness.type||'Business'}`;
+    const sidebarBusinessName=$('sidebarBusinessName');if(sidebarBusinessName)sidebarBusinessName.textContent=`${selectedBusiness.name} · ${selectedBusiness.type||'Business'}`;
 
     // These requests are independent; run them together instead of serially.
     // Profile details are only needed in Account Settings; never block dashboard navigation on them.
