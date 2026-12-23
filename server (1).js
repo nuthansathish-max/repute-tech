@@ -167,7 +167,7 @@ app.post('/api/admin/recovery/request',createRateLimiter({
   res.set('Cache-Control','no-store');
   try{
     const email=String(req.body?.email||'').trim().toLowerCase();
-    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return res.status(202).json(adminRecoveryResponse);
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return res.status(202).json(adminRecoveryResponse);
     const user=await prisma.user.findUnique({where:{email},select:{id:true,email:true,name:true}});
     if(!user)return res.status(202).json(adminRecoveryResponse);
     const accessStatus=await getAdminAccessStatusForUser(prisma,user.id);
