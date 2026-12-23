@@ -27,7 +27,6 @@ function featureAliases(feature){
     CRM:['CUSTOMERS','CUSTOMERCRM','CRM'],
     ANALYTICS:['ANALYTICS','BASICANALYTICS','ADVANCEDANALYTICS'],
     GOOGLE:['GOOGLE','GOOGLEBUSINESS','GOOGLEBUSINESSPROFILE'],
-    WHATSAPP:['WHATSAPP','WHATSAPPMARKETING','WHATSAPPCAMPAIGNS'],
     REVIEWS:['REVIEWS','REVIEW']
   };
   return groups[key]||[key];
@@ -45,8 +44,6 @@ function labelFeatureAliases(label){
     ADVANCEDANALYTICS:['ADVANCEDANALYTICS'],
     DIGITALMENU:['MENU'],
     CUSTOMERCRM:['CUSTOMERS'],
-    WHATSAPPMARKETING:['WHATSAPP'],
-    WHATSAPPCAMPAIGNS:['WHATSAPP'],
     MULTILOCATION:['MULTILOCATION'],
     PRIORITYSUPPORT:['PRIORITYSUPPORT'],
     HIGHERUSAGELIMITS:['USAGELIMITS']
@@ -133,7 +130,7 @@ export async function isPlanFeatureEnabled(businessId, feature, options={}){
       if(matched)return false;
       // An explicitly configured feature-toggle object treats missing feature keys as OFF.
       // Preserve legacy behavior only when the object has no recognizable feature-toggle keys.
-      const knownFeatureKeys=new Set(['DASHBOARD','REVIEWS','AI','AIASSISTANT','AIINSIGHTS','BASICANALYTICS','ADVANCEDANALYTICS','QR','SMARTQR','MENU','DIGITALMENU','WHATSAPP','ORDERS','ORDER','BILLING','BILLINGPOS','POS','CUSTOMERS','CUSTOMERCRM','ANALYTICS','GOOGLE','USAGELIMITS','PRICING','STAFF','SETTINGS']);
+      const knownFeatureKeys=new Set(['DASHBOARD','REVIEWS','AI','AIASSISTANT','AIINSIGHTS','BASICANALYTICS','ADVANCEDANALYTICS','QR','SMARTQR','MENU','DIGITALMENU','ORDERS','ORDER','BILLING','BILLINGPOS','POS','CUSTOMERS','CUSTOMERCRM','ANALYTICS','GOOGLE','USAGELIMITS','PRICING','STAFF','SETTINGS']);
       if(Object.keys(features).some(key=>knownFeatureKeys.has(normalize(key))))return false;
     }
     return fallback;

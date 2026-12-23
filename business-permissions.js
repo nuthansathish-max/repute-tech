@@ -7,7 +7,7 @@ const prisma = new PrismaClient();
 
 export const PERMISSION_KEYS = [
   'DASHBOARD','REVIEWS','AI','QR','MENU','CUSTOMERS',
-  'WHATSAPP','ANALYTICS','BILLING','ORDERS','PRICING','STAFF','SETTINGS'
+  'ANALYTICS','BILLING','ORDERS','PRICING','STAFF','SETTINGS'
 ];
 
 export const DEFAULT_PERMISSIONS = Object.fromEntries(PERMISSION_KEYS.map(k => [k, false]));
@@ -45,10 +45,6 @@ async function businessIdForRequest(req) {
   // Resolve tenant IDs embedded in nonstandard business routes before any membership fallback.
   const singularBusinessMatch = path.match(/^\/api\/business\/([^/]+)/);
   if (singularBusinessMatch) return singularBusinessMatch[1];
-
-  const whatsappStatusMatch = path.match(/^\/api\/whatsapp\/status\/([^/]+)/);
-  if (whatsappStatusMatch) return whatsappStatusMatch[1];
-
   const billingInvoiceMatch = path.match(/^\/billing-pos\/invoice\/([^/]+)/);
   if (billingInvoiceMatch) {
     const row = await prisma.order.findUnique({ where: { id: billingInvoiceMatch[1] }, select: { businessId: true } });
@@ -108,7 +104,6 @@ function permissionForPath(path, method) {
   if (path.includes('/qr') || path.startsWith('/api/qr')) return 'QR';
   if (path.includes('/menus') || path.startsWith('/api/menus')) return 'MENU';
   if (path.includes('/customers') || path.startsWith('/api/customers')) return 'CUSTOMERS';
-  if (path.includes('/whatsapp') || path.includes('/campaign')) return 'WHATSAPP';
   if (path.includes('/plan-requests') || path === '/api/plans' || path.includes('/entitlements')) return 'PRICING';
   if (path.includes('/dashboard')) return 'DASHBOARD';
   if (path.includes('/settings')) return 'SETTINGS';
@@ -124,7 +119,6 @@ function adminFeaturesForPath(path) {
   if (path.includes('/businesses/') && path.includes('/google/')) return ['GOOGLE','REVIEWS'];
   if (path.includes('/reviews/') && (path.endsWith('/publish') || path.endsWith('/sync'))) return ['REVIEWS','GOOGLE'];
   if (path.includes('/reviews/') && (path.includes('/ai-') || path.endsWith('/analyze') || path.endsWith('/approve'))) return ['REVIEWS','AI'];
-  if (path.includes('/whatsapp') || path.includes('/campaign')) return ['WHATSAPP'];
   if (path.includes('/customers') || path.startsWith('/api/customers')) return ['CUSTOMERS'];
   if (path.includes('/ai-insights') || path.includes('/ai/insights')) return ['AIINSIGHTS'];
   if (path.includes('/basic-analytics')) return ['BASICANALYTICS'];
@@ -235,7 +229,7 @@ export async function businessPermissionMiddleware(req, res, next) {
     const apiPath = req.path.startsWith('/api/');
     if (!apiPath && !googleAuthPath && !adminFeatures.length) return next();
     if (apiPath && (req.path.startsWith('/api/auth/') || req.path.startsWith('/api/admin/') ||
-        req.path === '/api/whatsapp/webhook' || req.path === '/api/plans') && !adminFeatures.length) return next();
+        req.path === '/api/plans') && !adminFeatures.length) return next();
 
     const needed = permissionForPath(req.path, req.method);
     if (!needed && !adminFeatures.length) return next();
@@ -277,7 +271,7 @@ export async function businessPermissionMiddleware(req, res, next) {
           subscription?.trialEndsAt && subscription.trialEndsAt <= new Date()) {
         if (!apiPath) return res.redirect('/');
         return res.status(402).json({
-          error: 'Your 7-day free trial has ended. Choose a subscription plan and submit your payment details. Access will resume after Repute Tech verifies your payment.',
+          error: 'Your 7-day free trial has ended. Choose a subscription plan and submit your payment details. Access will resume after reputetechs.in verifies your payment.',
           trialExpired: true,
           businessId,
           trialEndsAt: subscription.trialEndsAt
