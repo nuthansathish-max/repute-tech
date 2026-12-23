@@ -200,8 +200,11 @@ app.post('/api/admin/recovery/request',createRateLimiter({
     try{
       await sendAdminPasswordResetEmail({to:user.email,name:user.name,resetUrl:resetUrl.toString(),expiresAt});
     }catch(emailError){
-      await prisma.adminPasswordReset.updateMany({where:{tokenHash:tokenHash(rawToken),usedAt:null},data:{usedAt:new Date()}});
       console.warn('Admin password recovery email unavailable:',String(emailError?.message||'email delivery failed').slice(0,180));
+      if(testPreviewAllowed){
+        return res.status(202).json({...adminRecoveryResponse,testOnlyResetUrl:resetUrl.toString()});
+      }
+      await prisma.adminPasswordReset.updateMany({where:{tokenHash:tokenHash(rawToken),usedAt:null},data:{usedAt:new Date()}});
     }
     return res.status(202).json(adminRecoveryResponse);
   }catch(error){next(error)}
