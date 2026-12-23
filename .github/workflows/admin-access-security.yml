@@ -23,6 +23,7 @@ on:
       - 'server (1).js'
       - 'security-middleware.js'
       - 'tests/security-hardening.test.js'
+      - 'tests/error-pages.test.js'
       - 'scripts/bootstrap-admin-access.js'
       - 'tests/admin-access.test.js'
       - 'tests/admin-rbac.test.js'
