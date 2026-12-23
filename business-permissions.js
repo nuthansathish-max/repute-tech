@@ -45,10 +45,6 @@ async function businessIdForRequest(req) {
   // Resolve tenant IDs embedded in nonstandard business routes before any membership fallback.
   const singularBusinessMatch = path.match(/^\/api\/business\/([^/]+)/);
   if (singularBusinessMatch) return singularBusinessMatch[1];
-
-  const whatsappStatusMatch = path.match(/^\/api\/whatsapp\/status\/([^/]+)/);
-  if (whatsappStatusMatch) return whatsappStatusMatch[1];
-
   const billingInvoiceMatch = path.match(/^\/billing-pos\/invoice\/([^/]+)/);
   if (billingInvoiceMatch) {
     const row = await prisma.order.findUnique({ where: { id: billingInvoiceMatch[1] }, select: { businessId: true } });
