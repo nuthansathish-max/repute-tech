@@ -191,7 +191,7 @@ app.post('/api/admin/recovery/request',createRateLimiter({
     const parsedBase=new URL(baseUrl);
     if(parsedBase.protocol!=='https:')throw new Error('Admin recovery base URL must use HTTPS');
     const resetUrl=new URL('/admin-reset-password',parsedBase.origin);
-    resetUrl.searchParams.set('token',rawToken);
+    resetUrl.hash='token='+encodeURIComponent(rawToken);
 
     const emailConfigured=Boolean(process.env.RESEND_API_KEY&&process.env.RESEND_FROM&&process.env.RESEND_REPLY_TO);
     if(testPreviewAllowed&&!emailConfigured){
@@ -253,6 +253,10 @@ app.post('/api/admin/recovery/reset',createRateLimiter({
     await sendAdminPasswordChangedEmail({to:reset.user.email,name:reset.user.name}).catch(error=>{
       console.warn('Admin password change notification unavailable:',String(error?.message||'email delivery failed').slice(0,180));
     });
+    clearSessionCookie(res);
+    const clearAdminCookie=['rp_admin_session=','Max-Age=0','Path=/','HttpOnly','SameSite=Lax'];
+    if(process.env.NODE_ENV==='production')clearAdminCookie.push('Secure');
+    res.append('Set-Cookie',clearAdminCookie.join('; '));
     return res.json({ok:true});
   }catch(error){next(error)}
 });
