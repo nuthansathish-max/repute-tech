@@ -15,6 +15,7 @@
     "test:2fa": "node --test tests/admin-two-factor.test.js",
     "test:admin-access": "node --test tests/admin-access.test.js tests/admin-prisma-singleton.test.js",
     "test:admin-invitation-email": "node --test tests/admin-invitation-email.test.js",
+    "test:admin-password-recovery": "node --test tests/admin-password-recovery.test.js",
     "admin:bootstrap-super-admins": "node scripts/bootstrap-admin-access.js",
     "test:trial-reminders": "node --test tests/trial-reminders.test.js",
     "test:trial-checkout": "node --test tests/trial-checkout.test.js",
