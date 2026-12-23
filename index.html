@@ -328,8 +328,8 @@ async function load(){
     // Do not hold the entire dashboard startup open while any one section loads.
     Promise.allSettled(jobs).catch(()=>{});
     // Restore the section the user was viewing when they pressed the global Refresh button.
-    let refreshPage=null;try{refreshPage=sessionStorage.getItem('repute_refresh_active_page');sessionStorage.removeItem('repute_refresh_active_page')}catch{}
-    if(refreshPage&&$(refreshPage))showPage(refreshPage);
+    let refreshPage=null;try{refreshPage=sessionStorage.getItem('repute_active_page')||sessionStorage.getItem('repute_refresh_active_page');sessionStorage.removeItem('repute_refresh_active_page')}catch{}
+    if(refreshPage&&$(refreshPage)){if(refreshPage==='analytics')openAnalytics();else showPage(refreshPage)}
   }catch(e){$('businessName').textContent='Setup needed: '+e.message}
 }
 function openAnalytics(){
@@ -358,6 +358,7 @@ function showPage(page){
   const featureForPage={reviews:'REVIEWS',ai:'AI',qr:'QR',menu:'MENU',customers:'CUSTOMERS',analytics:'ADVANCEDANALYTICS',orders:'ORDERS',billing:'BILLING'};
   const blocked=featureForPage[page];
   const target=$(page);if(!target)return;
+  try{sessionStorage.setItem('repute_active_page',page)}catch{}
 
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   target.classList.add('active');
@@ -489,6 +490,7 @@ initAuth();
   function enterBilling(updateHistory){
     if(!billingActive){
       billingActive=true;
+      try{sessionStorage.setItem('repute_active_page','billing')}catch{}
       if(updateHistory!==false&&location.pathname!==BILLING_PATH)history.pushState({reputeBillingSpa:true},'',BILLING_PATH);
     }
     applyBillingStyles();
@@ -540,6 +542,7 @@ initAuth();
     else if(billingActive)leaveBilling(false);
   });
   addBillingButtons();
+  if(location.pathname===BILLING_PATH)enterBilling(false);
   var observer=new MutationObserver(addBillingButtons);
   observer.observe(document.body,{childList:true,subtree:true});
   window.addEventListener('resize',addBillingButtons);
