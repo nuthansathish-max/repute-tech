@@ -275,7 +275,7 @@ export async function businessPermissionMiddleware(req, res, next) {
           subscription?.trialEndsAt && subscription.trialEndsAt <= new Date()) {
         if (!apiPath) return res.redirect('/');
         return res.status(402).json({
-          error: 'Your 7-day free trial has ended. Choose a subscription plan and submit your payment details. Access will resume after Repute Tech verifies your payment.',
+          error: 'Your 7-day free trial has ended. Choose a subscription plan and submit your payment details. Access will resume after reputetechs.in verifies your payment.',
           trialExpired: true,
           businessId,
           trialEndsAt: subscription.trialEndsAt
