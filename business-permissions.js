@@ -7,7 +7,7 @@ const prisma = new PrismaClient();
 
 export const PERMISSION_KEYS = [
   'DASHBOARD','REVIEWS','AI','QR','MENU','CUSTOMERS',
-  'WHATSAPP','ANALYTICS','BILLING','ORDERS','PRICING','STAFF','SETTINGS'
+  'ANALYTICS','BILLING','ORDERS','PRICING','STAFF','SETTINGS'
 ];
 
 export const DEFAULT_PERMISSIONS = Object.fromEntries(PERMISSION_KEYS.map(k => [k, false]));
@@ -108,7 +108,6 @@ function permissionForPath(path, method) {
   if (path.includes('/qr') || path.startsWith('/api/qr')) return 'QR';
   if (path.includes('/menus') || path.startsWith('/api/menus')) return 'MENU';
   if (path.includes('/customers') || path.startsWith('/api/customers')) return 'CUSTOMERS';
-  if (path.includes('/whatsapp') || path.includes('/campaign')) return 'WHATSAPP';
   if (path.includes('/plan-requests') || path === '/api/plans' || path.includes('/entitlements')) return 'PRICING';
   if (path.includes('/dashboard')) return 'DASHBOARD';
   if (path.includes('/settings')) return 'SETTINGS';
@@ -124,7 +123,6 @@ function adminFeaturesForPath(path) {
   if (path.includes('/businesses/') && path.includes('/google/')) return ['GOOGLE','REVIEWS'];
   if (path.includes('/reviews/') && (path.endsWith('/publish') || path.endsWith('/sync'))) return ['REVIEWS','GOOGLE'];
   if (path.includes('/reviews/') && (path.includes('/ai-') || path.endsWith('/analyze') || path.endsWith('/approve'))) return ['REVIEWS','AI'];
-  if (path.includes('/whatsapp') || path.includes('/campaign')) return ['WHATSAPP'];
   if (path.includes('/customers') || path.startsWith('/api/customers')) return ['CUSTOMERS'];
   if (path.includes('/ai-insights') || path.includes('/ai/insights')) return ['AIINSIGHTS'];
   if (path.includes('/basic-analytics')) return ['BASICANALYTICS'];
@@ -235,7 +233,7 @@ export async function businessPermissionMiddleware(req, res, next) {
     const apiPath = req.path.startsWith('/api/');
     if (!apiPath && !googleAuthPath && !adminFeatures.length) return next();
     if (apiPath && (req.path.startsWith('/api/auth/') || req.path.startsWith('/api/admin/') ||
-        req.path === '/api/whatsapp/webhook' || req.path === '/api/plans') && !adminFeatures.length) return next();
+        req.path === '/api/plans') && !adminFeatures.length) return next();
 
     const needed = permissionForPath(req.path, req.method);
     if (!needed && !adminFeatures.length) return next();
