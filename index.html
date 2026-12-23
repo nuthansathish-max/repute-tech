@@ -259,15 +259,8 @@ async function load(){
     $('businessName').textContent=`${selectedBusiness.name} · ${selectedBusiness.type||'Business'}`;
     const sidebarBusinessName=$('sidebarBusinessName');if(sidebarBusinessName)sidebarBusinessName.textContent=`${selectedBusiness.name} · ${selectedBusiness.type||'Business'}`;
 
-    // These requests are independent; run them together instead of serially.
-    // Profile details are only needed in Account Settings; never block dashboard navigation on them.
-    get(`/businesses/${encodeURIComponent(businessId)}/owner-profile`).then(profile=>{
-      window.currentBusinessOwner=profile;
-      setAccountFields(profile);
-    }).catch(()=>{
-      window.currentBusinessOwner=null;
-      setAccountFields();
-    });
+    // Account profile details are loaded only when Account Settings is opened.
+    let ownerProfilePromise=null;
     const access=await get(`/businesses/${businessId}/permissions/me`).catch(()=>({role:window.currentUser?.role||'STAFF',permissions:{}}));
     window.businessPermissions=access.permissions||{};
     window.businessRole=access.role||window.currentUser?.role||'STAFF';
@@ -288,13 +281,27 @@ async function load(){
       if(feature&&window.planFeatureEntitlements?.[feature]===false&&!isPlatformAdmin)return false;
       return owner||window.businessPermissions[k]===true;
     };
-    const jobs=[];
-    if(can('REVIEWS'))jobs.push(loadReviews());
-    if(can('QR'))jobs.push(loadQr());
-    if(can('MENU'))jobs.push(loadMenus());
-    if(can('CUSTOMERS'))jobs.push(loadCustomers());
-    if(can('PRICING'))jobs.push(loadPricing(),loadPlanRequests());
-    if(['ADMIN','SUPER_ADMIN'].includes(String(window.currentUser?.role||'').toUpperCase()))jobs.push(loadAdminPlans(),loadAdminPlanRequests());
+    // Load section data on demand instead of fetching every section at sign-in.
+    // Keep one in-flight/completed load per section to avoid duplicate requests.
+    const loadedSections=new Set();
+    window.reputeLoadPageData=page=>{
+      const loaders={
+        reviews:()=>can('REVIEWS')?loadReviews():null,
+        qr:()=>can('QR')?loadQr():null,
+        menu:()=>can('MENU')?loadMenus():null,
+        customers:()=>can('CUSTOMERS')?loadCustomers():null,
+        pricing:()=>can('PRICING')?Promise.all([loadPricing(),loadPlanRequests()]):null,
+        settings:()=>{if(!ownerProfilePromise){ownerProfilePromise=get(`/businesses/${encodeURIComponent(businessId)}/owner-profile`).then(profile=>{window.currentBusinessOwner=profile;setAccountFields(profile);}).catch(()=>{window.currentBusinessOwner=null;setAccountFields();});}return ownerProfilePromise;},
+        admin:()=>['ADMIN','SUPER_ADMIN'].includes(String(window.currentUser?.role||'').toUpperCase())?Promise.all([loadAdminPlans(),loadAdminPlanRequests()]):null
+      };
+      const loader=loaders[page];
+      if(!loader||loadedSections.has(page))return;
+      loadedSections.add(page);
+      try{
+        const result=loader();
+        if(result&&typeof result.catch==='function')result.catch(()=>loadedSections.delete(page));
+      }catch(e){loadedSections.delete(page);console.warn('Section data could not be loaded:',page,e);}
+    };
 
     // Start the dashboard metrics request independently. A slow overview endpoint
     // must never prevent Reviews, QR, Menu, Customers, or other sections from loading.
@@ -324,9 +331,6 @@ async function load(){
         }
       })();
     }
-    // Page data requests are independent and already handle their own errors.
-    // Do not hold the entire dashboard startup open while any one section loads.
-    Promise.allSettled(jobs).catch(()=>{});
     // Restore the section the user was viewing when they pressed the global Refresh button.
     let refreshPage=null;try{refreshPage=sessionStorage.getItem('repute_active_page')||sessionStorage.getItem('repute_refresh_active_page');sessionStorage.removeItem('repute_refresh_active_page')}catch{}
     if(refreshPage&&$(refreshPage)){if(refreshPage==='analytics')openAnalytics();else showPage(refreshPage)}
@@ -409,6 +413,7 @@ function showPage(page){
   }
 
   if(notice)notice.style.display='none';
+  if(window.reputeLoadPageData)window.reputeLoadPageData(page);
   window.scrollTo({top:0,behavior:'smooth'});
   if(page==='pricing'&&window.ReputeSubscriptionWizard)window.ReputeSubscriptionWizard.open();
 }
