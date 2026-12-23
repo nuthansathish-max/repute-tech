@@ -7,7 +7,7 @@ const plans=[
   {code:'GROWTH',name:'Growth Pro',price:999,billingInterval:'MONTH',description:'Growth tools for active local businesses',features:['Everything in Starter','Digital menu','Customer CRM']},
   {code:'PRO',name:'Pro Plus',price:1499,billingInterval:'MONTH',description:'Advanced automation for growing businesses',features:['Everything in Growth Pro','Advanced analytics','AI insights','Higher usage limits']},
   {code:'STARTER_YEARLY',name:'Starter Yearly',price:4999,billingInterval:'YEAR',description:'Starter plan billed yearly',features:['Reviews','AI reply suggestions','Smart QR','Basic analytics']},
-  {code:'GROWTH_PRO_YEARLY',name:'Growth Pro Yearly',price:9999,billingInterval:'YEAR',description:'Growth Pro plan billed yearly',features:['Everything in Starter','Digital menu','Customer CRM','WhatsApp marketing']},
+  {code:'GROWTH_PRO_YEARLY',name:'Growth Pro Yearly',price:9999,billingInterval:'YEAR',description:'Growth Pro plan billed yearly',features:['Everything in Starter','Digital menu','Customer CRM']},
   {code:'PRO_YEARLY',name:'Pro Yearly',price:12999,billingInterval:'YEAR',description:'Pro plan billed yearly',features:['Everything in Growth Pro','Advanced analytics','AI insights','Higher usage limits']}
 ];
 for(const p of plans) await prisma.planCatalog.upsert({where:{code:p.code},update:{name:p.name,price:p.price,billingInterval:p.billingInterval,description:p.description,features:p.features,active:true},create:p});
