@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = path.dirname(fileURLToPath(import.meta.url));
-const required = ['server.js','server (1).js','bootstrap.js','index.html','schema.prisma','package.json','auth.js','ai.js','aiProvider.js','google.js','reviewPipeline.js','scheduler.js','customerJourney.js','seed.js'];
+const required = ['server.js','server (1).js','bootstrap.js','app-enhancements.js','index.html','schema.prisma','package.json','auth.js','ai.js','aiProvider.js','google.js','reviewPipeline.js','scheduler.js','customerJourney.js','seed.js'];
 for (const file of required) if (!fs.existsSync(path.join(root,file))) throw new Error(`Missing required file: ${file}`);
 const jsFiles = required.filter(f => f.endsWith('.js')).concat(['verify.mjs']);
 const importRe = /(?:from|import\()\s*["'](\.[^"']+\.js)["']/g;
