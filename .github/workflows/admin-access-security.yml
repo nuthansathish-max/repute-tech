@@ -14,6 +14,9 @@ on:
       - 'admin-auth.js'
       - 'admin-invitations.js'
       - 'admin-invitation-email.js'
+      - 'admin-password-recovery-email.js'
+      - 'tests/admin-password-recovery.test.js'
+      - 'schema.prisma'
       - 'admin-management.js'
       - 'admin-two-factor.js'
       - 'server.js'
@@ -54,6 +57,8 @@ jobs:
           node --check admin-auth.js
           node --check admin-invitations.js
           node --check admin-invitation-email.js
+          node --check admin-password-recovery-email.js
+          node --check tests/admin-password-recovery.test.js
           node --check tests/admin-invitation-body-parser.test.js
           node --check admin-management.js
           node --check admin-two-factor.js
@@ -62,10 +67,15 @@ jobs:
           node --check security-middleware.js
           node --check tests/security-hardening.test.js
           node --check scripts/bootstrap-admin-access.js
+      - name: Validate Prisma schema
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+        run: npx prisma validate --schema=./schema.prisma
       - name: Run Admin access and invitation tests
         run: |
           npm run test:admin-access
           npm run test:admin-invitation-email
+          npm run test:admin-password-recovery
           npm run test:admin-invitation-body
           node --test tests/db-pool.test.js
           node --test tests/admin-invitation-inline-script.test.js
