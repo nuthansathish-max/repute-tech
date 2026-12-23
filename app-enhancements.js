@@ -99,13 +99,13 @@
     }
   }
 
-  const pages=[['dashboard','⌂ Dashboard'],['reviews','★ Reviews'],['ai','✦ AI Assistant'],['qr','▣ Smart QR'],['menu','☰ Digital Menu'],['customers','♙ Customers'],['campaigns','◉ WhatsApp'],['analytics','◒ Analytics'],['orders','▤ Orders'],['pricing','💳 Plans & Pricing'],['staff','👥 Staff Management'],['settings','⚙ Account Settings']];
+  const pages=[['dashboard','⌂ Dashboard'],['reviews','★ Reviews'],['ai','✦ AI Assistant'],['qr','▣ Smart QR'],['menu','☰ Digital Menu'],['customers','♙ Customers'],['analytics','◒ Analytics'],['orders','▤ Orders'],['pricing','💳 Plans & Pricing'],['staff','👥 Staff Management'],['settings','⚙ Account Settings']];
 
   function navigate(page){
     if(page==='analytics'&&typeof window.openAnalytics==='function'){window.openAnalytics();return}
     document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===page));
     document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));
-    const labels={dashboard:'Good morning 👋',reviews:'Review inbox',ai:'AI Review Assistant',qr:'Smart QR',menu:'Digital Menu',customers:'Customer CRM',campaigns:'WhatsApp',analytics:'Business analytics',pricing:'Plans & pricing',staff:'Staff Management',settings:'Account Settings',orders:'Orders'};
+    const labels={dashboard:'Good morning 👋',reviews:'Review inbox',ai:'AI Review Assistant',qr:'Smart QR',menu:'Digital Menu',customers:'Customer CRM',analytics:'Business analytics',pricing:'Plans & pricing',staff:'Staff Management',settings:'Account Settings',orders:'Orders'};
     if($('heading'))$('heading').textContent=labels[page]||'reputetechs.in';
     if(page==='staff'&&typeof window.loadStaff==='function')setTimeout(window.loadStaff,50);
     window.scrollTo({top:0,behavior:'smooth'});
@@ -235,54 +235,20 @@
     try{await render()}catch(e){list.innerHTML=`<div class="sub">${esc(e.message)}</div>`}
   }
 
-  async function enhanceCampaigns(){
-    const btn=$('createCampaign'),list=$('campaignList');if(!btn||!list)return;
-    async function render(){
-      const b=await getBusiness();
-      const rows=await req(`/businesses/${encodeURIComponent(b.id)}/campaigns`);
-      list.innerHTML=rows.map(c=>`<div class="item"><b>${esc(c.name)}</b><div class="sub">${esc(c.status||'CREATED')} · ${c.sentCount||0} sent · ${c.failedCount||0} failed</div><div style="margin-top:6px">${esc(c.message)}</div></div>`).join('')||'<div class="sub">No campaigns yet.</div>';
-    }
-    btn.onclick=async()=>{btn.disabled=true;btn.textContent='Creating…';try{
-      const b=await getBusiness();
-      const name=$('campName').value.trim();const message=$('campMessage').value.trim();
-      if(!name||!message)throw new Error('Enter campaign name and message');
-      await post('/campaigns',{businessId:b.id,name,message});
-      $('campName').value='';$('campMessage').value='';
-      notify('Campaign created successfully');
-      await render();
-    }catch(e){notify(e.message||'Unable to create campaign')}finally{btn.disabled=false;btn.textContent='Create campaign'}};
-    try{await render()}catch(e){list.innerHTML=`<div class="sub">${esc(e.message)}</div>`}
-  }
-
-  async function enhanceWhatsApp(){
-    const page=$('campaigns');if(!page||$('waDeliveryBox'))return;
-    const box=document.createElement('div');box.id='waDeliveryBox';box.className='card';box.style.marginTop='14px';box.innerHTML=`<div class="section-title">WhatsApp delivery</div><div id="waStatus" class="sub">Checking connection…</div><div id="waCustomers" class="list" style="margin-top:10px;max-height:240px;overflow:auto"></div><div class="row" style="margin-top:10px"><button class="btn secondary" id="waPreview">Preview eligible</button><button class="btn" id="waSend">Send campaign</button></div><div id="waResult" class="reply" style="display:none"></div>`;page.appendChild(box);
-    const status=$('waStatus'),customers=$('waCustomers'),result=$('waResult');
-    try{
-      const b=await getBusiness();
-      const s=await req(`/whatsapp/status/${encodeURIComponent(b.id)}`);
-      status.textContent=s.configured?'WhatsApp Cloud API configured.':'WhatsApp is in setup mode. Add Meta WhatsApp environment settings before real delivery.';
-      const customerRows=await req(`/businesses/${encodeURIComponent(b.id)}/customers`);
-      customers.innerHTML=customerRows.map(c=>`<label class="item" style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="wa-customer" value="${esc(c.id)}"><span><b>${esc(c.name||'Customer')}</b><span class="sub"> ${esc(c.phone||'No phone')} · ${c.consents?.some(x=>x.type==='WHATSAPP_MARKETING'&&x.granted)?'marketing consent':'no marketing consent'}</span></span></label>`).join('')||'<div class="sub">No customers available.</div>';
-      $('waPreview').onclick=async()=>{try{const ids=[...document.querySelectorAll('.wa-customer:checked')].map(x=>x.value);if(!ids.length)throw new Error('Select customers first');const d=await post('/whatsapp/campaigns/preview',{businessId:b.id,message:$('campMessage').value.trim()||'Preview',customerIds:ids});result.style.display='block';result.textContent=`Eligible: ${d.eligibleCount} · Excluded: ${d.excludedCount}`;}catch(e){notify(e.message)}};
-      $('waSend').onclick=async()=>{const send=$('waSend');send.disabled=true;send.textContent='Sending…';try{const ids=[...document.querySelectorAll('.wa-customer:checked')].map(x=>x.value);const name=$('campName').value.trim();const message=$('campMessage').value.trim();if(!name||!message)throw new Error('Enter campaign name and message');if(!ids.length)throw new Error('Select customers first');const d=await post('/whatsapp/campaigns/send',{businessId:b.id,name,message,customerIds:ids});result.style.display='block';result.textContent=`Campaign ${d.campaign.status}. Eligible: ${d.eligibleCount}, sent: ${d.campaign.sentCount}, failed: ${d.campaign.failedCount}.`;notify('Campaign processed');}catch(e){notify(e.message)}finally{send.disabled=false;send.textContent='Send campaign'}};
-    }catch(e){status.textContent=e.message||'Unable to load WhatsApp status'}
-  }
-
   async function enhanceAnalytics(){
-    const page=$('analytics');if(!page)return;try{const b=await getBusiness();const d=await req(`/businesses/${encodeURIComponent(b.id)}/analytics?days=30`);$('aReviews').textContent=d.totalReviews;$('aQr').textContent=d.totalQrScans??'—';$('aDelivered').textContent=d.messagesDelivered??'—';$('positiveBar').style.width=`${d.totalReviews?Math.round((d.sentiments.positive/d.totalReviews)*100):0}%`;const card=page.querySelector('.card');let extra=$('analyticsExtra');if(!extra){extra=document.createElement('div');extra.id='analyticsExtra';extra.style.marginTop='18px';card.appendChild(extra)}extra.innerHTML=`<div class="section-title">30-day summary</div><div class="sub">Average rating: ${d.averageRating} · Positive: ${d.sentiments.positive} · Neutral: ${d.sentiments.neutral} · Negative: ${d.sentiments.negative}</div><div class="sub" style="margin-top:8px">Top topics: ${d.topTopics?.map(x=>esc(x.topic)+' ('+x.count+')').join(', ')||'None yet'}</div>`}catch(e){}}
+    const page=$('analytics');if(!page)return;try{const b=await getBusiness();const d=await req(`/businesses/${encodeURIComponent(b.id)}/analytics?days=30`);$('aReviews').textContent=d.totalReviews;$('aQr').textContent=d.totalQrScans??'—';$('positiveBar').style.width=`${d.totalReviews?Math.round((d.sentiments.positive/d.totalReviews)*100):0}%`;const card=page.querySelector('.card');let extra=$('analyticsExtra');if(!extra){extra=document.createElement('div');extra.id='analyticsExtra';extra.style.marginTop='18px';card.appendChild(extra)}extra.innerHTML=`<div class="section-title">30-day summary</div><div class="sub">Average rating: ${d.averageRating} · Positive: ${d.sentiments.positive} · Neutral: ${d.sentiments.neutral} · Negative: ${d.sentiments.negative}</div><div class="sub" style="margin-top:8px">Top topics: ${d.topTopics?.map(x=>esc(x.topic)+' ('+x.count+')').join(', ')||'None yet'}</div>`}catch(e){}}
 
   async function enhancePlans(){
     const grid=$('pricingGrid');if(!grid)return;
     const fallback=[
       {code:'STARTER',name:'Starter',price:499,billingInterval:'MONTH',features:['Reviews','AI reply suggestions','Smart QR','Basic analytics']},
-      {code:'GROWTH',name:'Growth Pro',price:999,billingInterval:'MONTH',features:['Everything in Starter','Digital menu','Customer CRM','WhatsApp marketing']},
+      {code:'GROWTH',name:'Growth Pro',price:999,billingInterval:'MONTH',features:['Everything in Starter','Digital menu','Customer CRM']},
       {code:'PRO',name:'Pro Plus',price:1499,billingInterval:'MONTH',features:['Everything in Growth Pro','Advanced analytics','AI insights','Higher usage limits']},
       {code:'STARTER_YEARLY',name:'Starter Yearly',price:4999,billingInterval:'YEAR',features:['Reviews','AI reply suggestions','Smart QR','Basic analytics']},
       {code:'GROWTH_PRO_YEARLY',name:'Growth Pro Yearly',price:9999,billingInterval:'YEAR',features:['Everything in Starter','Digital menu','Customer CRM','WhatsApp marketing']},
       {code:'PRO_YEARLY',name:'Pro Yearly',price:12999,billingInterval:'YEAR',features:['Everything in Growth Pro','Advanced analytics','AI insights','Higher usage limits']}
     ];
-    function draw(data){grid.style.gridTemplateColumns='repeat(auto-fit,minmax(190px,1fr))';grid.innerHTML=data.map(p=>`<div class="card ${p.code==='PRO'?'featured':''}"><div class="section-title">${esc(p.name)}</div><div class="price">₹${esc(p.price)}<small>/${p.billingInterval==='YEAR'?'year':'month'}</small></div><div class="features">${(p.features||[]).map(f=>`<div>✓ ${esc(f)}</div>`).join('')}</div><button class="btn" data-plan-code="${esc(p.code)}">Request plan</button></div>`).join('');grid.querySelectorAll('[data-plan-code]').forEach(btn=>btn.onclick=async()=>{try{await requestPlan(btn.dataset.planCode)}catch(e){notify(e.message)}})}
+    function draw(data){grid.style.gridTemplateColumns='repeat(auto-fit,minmax(190px,1fr))';grid.innerHTML=data.map(p=>`<div class="card ${p.code==='PRO'?'featured':''}"><div class="section-title">${esc(p.name)}</div><div class="price">₹${esc(p.price)}<small>/${p.billingInterval==='YEAR'?'year':'month'}</small></div><div class="features">${(p.features||[]).filter(f=>!String(f).toLowerCase().includes('whatsapp')).map(f=>`<div>✓ ${esc(f)}</div>`).join('')}</div><button class="btn" data-plan-code="${esc(p.code)}">Request plan</button></div>`).join('');grid.querySelectorAll('[data-plan-code]').forEach(btn=>btn.onclick=async()=>{try{await requestPlan(btn.dataset.planCode)}catch(e){notify(e.message)}})}
     try{const d=await req('/plans');draw(Array.isArray(d)&&d.length?d:fallback)}catch{draw(fallback)}
   }
 
@@ -299,12 +265,12 @@
 
       const pagePermission={
         dashboard:'DASHBOARD', reviews:'REVIEWS', ai:'AI', qr:'QR',
-        menu:'MENU', customers:'CUSTOMERS', campaigns:'WHATSAPP',
+        menu:'MENU', customers:'CUSTOMERS',
         analytics:'ANALYTICS', pricing:'PRICING', staff:'STAFF',
         settings:'SETTINGS', orders:'ORDERS'
       };
 
-      const adminFeatureByPermission={REVIEWS:'REVIEWS',AI:'AI',QR:'QR',MENU:'MENU',WHATSAPP:'WHATSAPP',ORDERS:'ORDERS',BILLING:'BILLING'};
+      const adminFeatureByPermission={REVIEWS:'REVIEWS',AI:'AI',QR:'QR',MENU:'MENU',ORDERS:'ORDERS',BILLING:'BILLING'};
       let adminFeatureFlags={};
       try{
         const status=await req('/business/status');
@@ -354,7 +320,7 @@
     enhanceBusinessAvailability();
     if(window.reputeOrdersBoot) window.reputeOrdersBoot();
     await enhancePermissions();
-    await Promise.allSettled([enhanceReviews(),enhanceAI(),enhanceQR(),enhanceMenu(),enhanceCampaigns(),enhanceWhatsApp(),enhanceAnalytics(),enhancePlans()]);
+    await Promise.allSettled([enhanceReviews(),enhanceAI(),enhanceQR(),enhanceMenu(),enhanceAnalytics(),enhancePlans()]);
   }
   let tries=0;const timer=setInterval(async()=>{if(++tries>40)return;if($('authOverlay')?.style.display==='none'){clearInterval(timer);await enhance()}},500);
 
