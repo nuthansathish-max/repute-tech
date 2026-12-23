@@ -586,7 +586,13 @@ app.use((err,req,res,next)=>{
   if(res.headersSent) return next(err);
   const requestedStatus=Number(err.statusCode||err.status||500);
   const status=[400,401,403,404,429,500,503].includes(requestedStatus)?requestedStatus:500;
-  if(req.path.startsWith('/api/')) return res.status(status).json({error:err.message||'Internal server error'});
+  if(req.path.startsWith('/api/')) {
+    // Keep actionable client errors, but never return unexpected server/provider/DB details.
+    const publicMessage = status >= 500
+      ? 'An unexpected server error occurred. Please try again later.'
+      : (err.message || 'Request failed');
+    return res.status(status).json({error:publicMessage});
+  }
   return res.status(status).type('html').set('Cache-Control','no-store').send(renderErrorPage(status));
 });
 
