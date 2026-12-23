@@ -221,7 +221,7 @@ function showSignupCreated(){const input=$('authPassword'),feedback=$('authPassw
 $('authMsg').insertAdjacentHTML('afterend','<div id="authPasswordFeedback" aria-live="polite"></div>');
 $('authPassword').addEventListener('input',updateAuthPasswordStrength);
 $('authSubmit').onclick=async()=>{if(authRequestPending)return;const button=$('authSubmit'),isSignup=authMode==='signup',password=$('authPassword').value;if(!password){showAuthFeedback('Please enter your password.','error');$('authPassword').focus();return;}authRequestPending=true;button.disabled=true;button.innerHTML='<span class="auth-spinner" aria-hidden="true"></span>'+(isSignup?'Creating account…':'Signing in…');$('authMsg').className='sub';$('authMsg').textContent='';try{const endpoint=isSignup?'/auth/signup':'/auth/login';const body=isSignup?{name:$('authName').value,email:$('authEmail').value,password}:{email:$('authEmail').value,password};const d=await req(endpoint,{method:'POST',body:JSON.stringify(body)});if(isSignup&&d.onboardingRequired){showSignupCreated();showAuthFeedback('✓ Account created successfully. Opening setup…','success');setTimeout(()=>{location.href=d.onboardingUrl||'/business-setup';},850);return;}if(d.twoFactorRequired){showAuthFeedback('✓ Password correct. Continue to verification…','success');await new Promise(resolve=>setTimeout(resolve,1100));location.href='/admin-2fa-login';return;}if(isSignup)showSignupCreated();showAuthFeedback('✓ '+(isSignup?'Account created successfully.':'Password correct. Signed in successfully.'),'success');if(!isSignup)await new Promise(resolve=>setTimeout(resolve,1100));window.currentUser=d.user;clearAccountFieldsUntilBusinessLoads();await load();$('authOverlay').style.display='none';}catch(e){showAuthFeedback(e.message||'Unable to sign in. Please try again.','error');}finally{authRequestPending=false;button.disabled=false;button.textContent=authMode==='login'?'Sign in':'Create account';}};
-$('toggleAuth').onclick=()=>{if(authRequestPending)return;authMode=authMode==='login'?'signup':'login';$('authName').style.display=authMode==='login'?'none':'block';$('authSubmit').textContent=authMode==='login'?'Sign in':'Create account';$('toggleAuth').textContent=authMode==='login'?'Create account':'Back to sign in';$('authPassword').autocomplete=authMode==='login'?'current-password':'new-password';$('authMsg').className='sub';$('authMsg').textContent='';updateAuthPasswordStrength();};$('googleBtn').onclick=()=>location.href='/auth/google';$('settingsGoogle').onclick=()=>location.href='/auth/google';$('logout').onclick=async()=>{await req('/auth/logout',{method:'POST'});location.reload()};$('connectGoogle').onclick=()=>location.href='/auth/google';
+$('toggleAuth').onclick=()=>{if(authRequestPending)return;authMode=authMode==='login'?'signup':'login';$('authName').style.display=authMode==='login'?'none':'block';$('authSubmit').textContent=authMode==='login'?'Sign in':'Create account';$('toggleAuth').textContent=authMode==='login'?'Create account':'Back to sign in';$('authPassword').autocomplete=authMode==='login'?'current-password':'new-password';$('authMsg').className='sub';$('authMsg').textContent='';updateAuthPasswordStrength();};$('googleBtn').onclick=()=>location.href='/auth/google';$('settingsGoogle').onclick=()=>location.href='/auth/google';$('logout').onclick=async()=>{try{sessionStorage.removeItem('repute_active_page');sessionStorage.removeItem('repute_refresh_active_page')}catch{};await req('/auth/logout',{method:'POST'});location.reload()};$('connectGoogle').onclick=()=>location.href='/auth/google';
 function clearAccountFieldsUntilBusinessLoads(){ $('settingsName').value=''; $('settingsEmail').value=''; $('settingsRole').value='Loading…'; const adminBtn=$('adminNavBtn');if(adminBtn)adminBtn.style.display=['ADMIN','SUPER_ADMIN'].includes(window.currentUser?.role)?'block':'none' } function setAccountFields(profile){if(!window.currentUser)return;const shown=profile||window.currentBusinessOwner;if(shown){$('settingsName').value=shown.name||'';$('settingsEmail').value=shown.email||'';$('settingsRole').value=shown.role||'OWNER'}else{$('settingsName').value='';$('settingsEmail').value='';$('settingsRole').value='Unavailable'}const adminBtn=$('adminNavBtn');if(adminBtn)adminBtn.style.display=['ADMIN','SUPER_ADMIN'].includes(window.currentUser.role)?'block':'none'}
 function stars(n){n=Math.max(0,Math.min(5,Number(n)||0));return '★'.repeat(n)+'☆'.repeat(5-n)}
 function renderRecent(items){$('recentReviews').innerHTML=items.map(r=>`<div class="review"><div class="reviewtop"><b>${esc(r.authorName)}</b><span class="stars">${stars(r.rating)}</span></div><div class="sub">${esc(r.text||'No text')}</div><span class="pill">${esc(r.sentiment||'UNANALYZED')}</span>${r.aiReply?`<div class="reply">${esc(r.aiReply)}</div>`:''}</div>`).join('')||'<div class="sub">No reviews yet.</div>'}
@@ -328,8 +328,8 @@ async function load(){
     // Do not hold the entire dashboard startup open while any one section loads.
     Promise.allSettled(jobs).catch(()=>{});
     // Restore the section the user was viewing when they pressed the global Refresh button.
-    let refreshPage=null;try{refreshPage=sessionStorage.getItem('repute_refresh_active_page');sessionStorage.removeItem('repute_refresh_active_page')}catch{}
-    if(refreshPage&&$(refreshPage))showPage(refreshPage);
+    let refreshPage=null;try{refreshPage=sessionStorage.getItem('repute_active_page')||sessionStorage.getItem('repute_refresh_active_page');sessionStorage.removeItem('repute_refresh_active_page')}catch{}
+    if(refreshPage&&$(refreshPage)){if(refreshPage==='analytics')openAnalytics();else showPage(refreshPage)}
   }catch(e){$('businessName').textContent='Setup needed: '+e.message}
 }
 function openAnalytics(){
@@ -358,6 +358,7 @@ function showPage(page){
   const featureForPage={reviews:'REVIEWS',ai:'AI',qr:'QR',menu:'MENU',customers:'CUSTOMERS',analytics:'ADVANCEDANALYTICS',orders:'ORDERS',billing:'BILLING'};
   const blocked=featureForPage[page];
   const target=$(page);if(!target)return;
+  try{sessionStorage.setItem('repute_active_page',page)}catch{}
 
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   target.classList.add('active');
@@ -489,6 +490,7 @@ initAuth();
   function enterBilling(updateHistory){
     if(!billingActive){
       billingActive=true;
+      try{sessionStorage.setItem('repute_active_page','billing')}catch{}
       if(updateHistory!==false&&location.pathname!==BILLING_PATH)history.pushState({reputeBillingSpa:true},'',BILLING_PATH);
     }
     applyBillingStyles();
@@ -540,6 +542,7 @@ initAuth();
     else if(billingActive)leaveBilling(false);
   });
   addBillingButtons();
+  if(location.pathname===BILLING_PATH)enterBilling(false);
   var observer=new MutationObserver(addBillingButtons);
   observer.observe(document.body,{childList:true,subtree:true});
   window.addEventListener('resize',addBillingButtons);
