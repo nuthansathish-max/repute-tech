@@ -420,7 +420,7 @@ initAuth();
   var BILLING_PATH='/billing-pos';
   var billingMount=null,billingLoaded=false,billingActive=false,billingStyles=[],billingLinks=[];
   var shellStyle=document.createElement('style');
-  shellStyle.textContent='body.billing-spa-active .main>.top{display:none!important}body.billing-spa-active .main>.page{display:none!important}body.billing-spa-active .main>#billingSpaMount{display:block!important}body.billing-spa-active .main{padding:0;max-width:none}';
+  shellStyle.textContent='body.billing-spa-active .main>.top{display:none!important}body.billing-spa-active .main>.page{display:none!important}body.billing-spa-active .main>#billingSpaMount{display:block!important}body.billing-spa-active .main{padding:0;max-width:none}body.billing-spa-active #businessAvailabilityCard{display:block;position:relative;box-sizing:border-box;width:calc(100% - 52px);max-width:calc(100% - 52px);margin:0 26px 14px!important}';
   billingStyles.push(shellStyle);
   function ensureMount(){
     if(billingMount&&billingMount.isConnected)return billingMount;
