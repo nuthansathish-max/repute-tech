@@ -13,7 +13,6 @@ import { syncLocationReviews, mockSyncLocationReviews, analyzeAndDraft, publishG
 import { startReviewSyncScheduler } from './scheduler.js';
 import { startTrialReminderScheduler } from './trial-reminder-scheduler.js';
 import { aiReviewAnalysis } from './aiProvider.js';
-import { whatsappConfigured, verifyMetaWebhook, verifyMetaSignature, sendText, sendTemplate } from './whatsapp.js';
 import { businessPermissionMiddleware } from './business-permissions.js';
 import { isPlanFeatureEnabled } from './feature-entitlements.js';
 import { queueAdminPushEvent } from './admin-push.js';
@@ -87,37 +86,6 @@ app.use('/api/customer/feedback', createRateLimiter({
   name: 'public-customer-feedback', windowMs: 15 * 60 * 1000, max: 10,
   message: 'Too many feedback submissions. Please wait 15 minutes and try again.'
 }));
-// Meta WhatsApp webhook: verification uses GET, event delivery uses POST with raw-body signature validation.
-app.get('/api/whatsapp/webhook',(req,res)=>{
-  const challenge=verifyMetaWebhook(req.query['hub.mode'],req.query['hub.verify_token'],req.query['hub.challenge']);
-  if(challenge) return res.status(200).send(challenge);
-  return res.sendStatus(403);
-});
-app.post('/api/whatsapp/webhook',express.raw({type:'application/json',limit:'2mb'}),async(req,res)=>{
-  try{
-    const signature=String(req.get('x-hub-signature-256')||'');
-    if(!verifyMetaSignature(req.body,signature)) return res.sendStatus(401);
-    const payload=JSON.parse(req.body.toString('utf8'));
-    for(const entry of (payload.entry||[])) for(const change of (entry.changes||[])){
-      const value=change.value||{};
-      for(const status of (value.statuses||[])){
-        const update={};
-        if(status.status==='sent') update.status='SENT';
-        if(status.status==='delivered') update.status='DELIVERED';
-        if(status.status==='read') update.status='READ';
-        if(status.status==='failed') { update.status='FAILED'; update.errorCode=String(status.errors?.[0]?.code||'UNKNOWN'); update.errorMessage=status.errors?.[0]?.title||'WhatsApp delivery failed'; }
-        if(Object.keys(update).length){
-          if(update.status==='DELIVERED') update.deliveredAt=new Date();
-          if(update.status==='READ') update.readAt=new Date();
-          await prisma.campaignMessage.updateMany({where:{providerMessageId:String(status.id)},data:update});
-          const msg=await prisma.campaignMessage.findFirst({where:{providerMessageId:String(status.id)}});
-          if(msg) await prisma.customerInteraction.create({data:{customerId:msg.customerId,type:`WHATSAPP_${update.status}`,channel:'WHATSAPP',metadata:{messageId:msg.id}}}).catch(()=>{});
-        }
-      }
-    }
-    res.sendStatus(200);
-  }catch(e){ console.error('WhatsApp webhook error',e); res.sendStatus(400); }
-});
 app.use(express.json({limit:'1mb'}));
 app.use(businessPermissionMiddleware);
 app.use(morgan('dev'));
@@ -177,11 +145,11 @@ app.get('/api/businesses/:businessId/owner-profile',auth,async(req,res,next)=>{t
 app.get('/api/businesses',auth,async (req,res,next)=>{try{const selected=String(getCookie(req,'rp_business_id')||req.query.businessId||'').trim();const where=await businessScope(req);const businesses=await prisma.business.findMany({where,include:{locations:true,subscription:true},orderBy:{name:'asc'}});if(selected){const index=businesses.findIndex(b=>b.id===selected);if(index>0){const [chosen]=businesses.splice(index,1);businesses.unshift(chosen);}}res.json(businesses);}catch(e){next(e)}});
 app.get('/api/businesses/:businessId/dashboard',auth,async (req,res,next)=>{try{
  const {businessId}=req.params; const allowed=await prisma.business.findFirst({where:{id:businessId,...(await businessScope(req))}});if(!allowed)return res.status(404).json({error:'Business not found'});
- const [business,reviews,customers,qr,campaigns,totalReviews]=await Promise.all([prisma.business.findUnique({where:{id:businessId},include:{locations:true,subscription:true}}),prisma.review.findMany({where:{businessId},orderBy:{createdAt:'desc'},take:10}),prisma.customer.count({where:{businessId}}),prisma.smartQr.aggregate({where:{businessId},_sum:{scanCount:true}}),prisma.campaign.aggregate({where:{businessId},_sum:{sentCount:true,deliveredCount:true}}),prisma.review.count({where:{businessId}})]);
+ const [business,reviews,customers,qr,totalReviews]=await Promise.all([prisma.business.findUnique({where:{id:businessId},include:{locations:true,subscription:true}}),prisma.review.findMany({where:{businessId},orderBy:{createdAt:'desc'},take:10}),prisma.customer.count({where:{businessId}}),prisma.smartQr.aggregate({where:{businessId},_sum:{scanCount:true}}),prisma.review.count({where:{businessId}})]);
  const avg=reviews.length?reviews.reduce((s,r)=>s+r.rating,0)/reviews.length:0;const positive=reviews.filter(r=>r.rating>=4).length;
- const featureKeys=['REVIEWS','AI','QR','MENU','CUSTOMERS','WHATSAPP','ADVANCEDANALYTICS','ORDERS','BILLING'];
+ const featureKeys=['REVIEWS','AI','QR','MENU','CUSTOMERS','ADVANCEDANALYTICS','ORDERS','BILLING'];
  const featureEntitlements=Object.fromEntries(await Promise.all(featureKeys.map(async feature=>[feature,await isPlanFeatureEnabled(businessId,feature)])));
- res.json({business,recentReviews:reviews,featureEntitlements,metrics:{reviewCount:totalReviews,averageRating:Number(avg.toFixed(1)),customers,qrScans:qr._sum.scanCount??0,messagesSent:campaigns._sum.sentCount??0,messagesDelivered:campaigns._sum.deliveredCount??0,positiveRate:reviews.length?Math.round(positive/reviews.length*100):0}});
+ res.json({business,recentReviews:reviews,featureEntitlements,metrics:{reviewCount:totalReviews,averageRating:Number(avg.toFixed(1)),customers,qrScans:qr._sum.scanCount??0,positiveRate:reviews.length?Math.round(positive/reviews.length*100):0}});
 }catch(e){next(e)}});
 
 app.get('/api/businesses/:businessId/reviews',auth,async (req,res,next)=>{try{if(!(await canAccessReviewBusiness(req,req.params.businessId)))return res.status(404).json({error:'Business not found'});res.json(await prisma.review.findMany({where:{businessId:req.params.businessId},orderBy:{createdAt:'desc'},take:100}));}catch(e){next(e)}});
@@ -198,8 +166,6 @@ app.get('/api/businesses/:businessId/qr',auth,async(req,res,next)=>{try{res.json
 app.post('/api/qr',auth,async(req,res,next)=>{try{const s=z.object({businessId:z.string(),name:z.string().min(1),slug:z.string().min(2),destination:z.record(z.string(), z.any())});const p=s.safeParse(req.body);if(!p.success)return res.status(400).json({error:z.flattenError(p.error)});let slug=p.data.slug;let suffix=2;while(await prisma.smartQr.findUnique({where:{slug},select:{id:true}})){slug=p.data.slug+'-'+suffix++;}res.status(201).json(await prisma.smartQr.create({data:{...p.data,slug}}));}catch(e){next(e)}});
 app.post('/api/businesses/:businessId/qr',auth,async(req,res,next)=>{try{const businessId=String(req.params.businessId);const adminAccess=await getAdminAccessForUser(prisma,req.user.id);const globalAdmin=adminAccess?.role==='SUPER_ADMIN';const business=await prisma.business.findFirst({where:{id:businessId,...(globalAdmin?{}:{members:{some:{userId:req.user.id}}})},select:{id:true}});if(!business)return res.status(403).json({error:'Business access denied'});const p=z.object({name:z.string().trim().min(1).max(100),slug:z.string().trim().min(2).max(100).regex(/^[a-z0-9-]+$/i,'Slug may contain only letters, numbers and hyphens')}).safeParse(req.body);if(!p.success)return res.status(400).json({error:p.error.issues[0]?.message||'Invalid QR details'});const existing=await prisma.smartQr.findFirst({where:{businessId,slug:p.data.slug}});if(existing)return res.status(409).json({error:'That QR slug already exists'});const destination={type:'review-hub',url:`${req.protocol}://${req.get('host')}/q/${encodeURIComponent(p.data.slug)}`};const qr=await prisma.smartQr.create({data:{businessId,name:p.data.name,slug:p.data.slug,destination}});res.status(201).json({...qr,qrUrl:destination.url,qrImageUrl:`https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=${encodeURIComponent(destination.url)}`});}catch(e){next(e)}});
 app.post('/api/qr/:id/scan',async(req,res,next)=>{try{const updated=await prisma.smartQr.updateMany({where:{id:req.params.id,isActive:true},data:{scanCount:{increment:1}}});if(!updated.count)return res.status(404).json({error:'QR not found'});const qr=await prisma.smartQr.findUnique({where:{id:req.params.id},select:{scanCount:true}});res.json({ok:true,scanCount:qr?.scanCount??0});}catch(e){next(e)}});
-app.get('/api/businesses/:businessId/campaigns',auth,async(req,res,next)=>{try{res.json(await prisma.campaign.findMany({where:{businessId:req.params.businessId},orderBy:{scheduledAt:'desc'}}));}catch(e){next(e)}});
-app.post('/api/campaigns',auth,async(req,res,next)=>{try{const s=z.object({businessId:z.string(),name:z.string().min(1),message:z.string().min(1),scheduledAt:z.string().datetime().optional()});const p=s.safeParse(req.body);if(!p.success)return res.status(400).json({error:z.flattenError(p.error)});res.status(201).json(await prisma.campaign.create({data:{businessId:p.data.businessId,name:p.data.name,message:p.data.message,scheduledAt:p.data.scheduledAt?new Date(p.data.scheduledAt):undefined}}));}catch(e){next(e)}});
 
 
 // Google location management
@@ -229,7 +195,7 @@ app.get('/m/:menuId',async(req,res,next)=>{try{const menu=await prisma.menu.find
 // Customer CRM + consent-safe interactions
 app.get('/api/businesses/:businessId/customers',auth,async(req,res,next)=>{try{const q=String(req.query.q||'').trim();res.json(await prisma.customer.findMany({where:{businessId:req.params.businessId,...(q?{OR:[{name:{contains:q,mode:'insensitive'}},{phone:{contains:q}},{email:{contains:q,mode:'insensitive'}}]}:{})},include:{consents:true},orderBy:{lastInteractionAt:'desc'},take:200}));}catch(e){next(e)}});
 app.post('/api/customers',auth,async(req,res,next)=>{try{const p=z.object({businessId:z.string(),name:z.string().optional(),phone:z.string().optional(),email:z.string().email().optional()}).safeParse(req.body);if(!p.success)return res.status(400).json({error:z.flattenError(p.error)});res.status(201).json(await prisma.customer.create({data:p.data}));}catch(e){next(e)}});
-app.post('/api/customers/:customerId/consent',auth,async(req,res,next)=>{try{const p=z.object({type:z.enum(['WHATSAPP_MARKETING','EMAIL_MARKETING']),granted:z.boolean()}).safeParse(req.body);if(!p.success)return res.status(400).json({error:z.flattenError(p.error)});res.json(await prisma.consent.upsert({where:{customerId_type:{customerId:req.params.customerId,type:p.data.type}},create:{customerId:req.params.customerId,type:p.data.type,granted:p.data.granted,grantedAt:p.data.granted?new Date():null},update:{granted:p.data.granted,grantedAt:p.data.granted?new Date():undefined,revokedAt:p.data.granted?null:new Date()}}));}catch(e){next(e)}});
+app.post('/api/customers/:customerId/consent',auth,async(req,res,next)=>{try{const p=z.object({type:z.enum(['EMAIL_MARKETING']),granted:z.boolean()}).safeParse(req.body);if(!p.success)return res.status(400).json({error:z.flattenError(p.error)});res.json(await prisma.consent.upsert({where:{customerId_type:{customerId:req.params.customerId,type:p.data.type}},create:{customerId:req.params.customerId,type:p.data.type,granted:p.data.granted,grantedAt:p.data.granted?new Date():null},update:{granted:p.data.granted,grantedAt:p.data.granted?new Date():undefined,revokedAt:p.data.granted?null:new Date()}}));}catch(e){next(e)}});
 app.post('/api/customers/:customerId/interactions',auth,async(req,res,next)=>{try{const p=z.object({type:z.string().min(1),channel:z.string().optional(),metadata:z.record(z.string(), z.any()).optional()}).safeParse(req.body);if(!p.success)return res.status(400).json({error:z.flattenError(p.error)});const interaction=await prisma.customerInteraction.create({data:{customerId:req.params.customerId,...p.data}});await prisma.customer.update({where:{id:req.params.customerId},data:{lastInteractionAt:new Date()}});res.status(201).json(interaction);}catch(e){next(e)}});
 // Analytics
 app.get('/api/businesses/:businessId/analytics',auth,async(req,res,next)=>{try{
@@ -292,9 +258,9 @@ app.put('/api/business/:businessId/ai-settings', auth, async (req,res,next)=>{tr
 const planFeatures = {
   STARTER:['Reviews','AI reply drafts','Smart QR'],
   GROWTH:['Reviews','AI replies','Smart QR','Digital Menu','Customer CRM'],
-  PRO:['Reviews','AI replies','Smart QR','Digital Menu','Customer CRM','WhatsApp campaigns','Analytics'],
-  HIGH_TRAFFIC:['Reviews','AI replies','Smart QR','Digital Menu','Customer CRM','WhatsApp campaigns','Analytics','Multi-location'],
-  ALL_IN_ONE_YEARLY:['Reviews','AI replies','Smart QR','Digital Menu','Customer CRM','WhatsApp campaigns','Analytics','Multi-location','Priority support']
+  PRO:['Reviews','AI replies','Smart QR','Digital Menu','Customer CRM','Analytics'],
+  HIGH_TRAFFIC:['Reviews','AI replies','Smart QR','Digital Menu','Customer CRM','Analytics','Multi-location'],
+  ALL_IN_ONE_YEARLY:['Reviews','AI replies','Smart QR','Digital Menu','Customer CRM','Analytics','Multi-location','Priority support']
 };
 function hasFeature(sub, feature){ return !!sub && !!(planFeatures[sub.plan]||[]).includes(feature); }
 app.get('/api/business/:businessId/entitlements',auth,async(req,res,next)=>{try{
@@ -313,55 +279,6 @@ app.get('/public/qr/:slug',async(req,res,next)=>{try{
 }catch(e){next(e)}});
 
 app.get('/public/menu/:menuId',async(req,res,next)=>{try{const menu=await prisma.menu.findFirst({where:{id:req.params.menuId,isPublished:true},include:{business:{select:{id:true,name:true,logoUrl:true,phone:true}},items:{where:{available:true},orderBy:{category:'asc'}}}});if(!menu)return res.status(404).json({error:'Menu not found'});res.json(menu);}catch(e){next(e)}});
-
-// WhatsApp Business campaign foundation (consent required; provider adapter is configured by env)
-app.get('/api/businesses/:businessId/whatsapp/campaigns',auth,async(req,res,next)=>{try{const rows=await prisma.campaign.findMany({where:{businessId:req.params.businessId},orderBy:{scheduledAt:'desc'}});res.json(rows);}catch(e){next(e)}});
-app.post('/api/whatsapp/campaigns/preview',auth,async(req,res,next)=>{try{const p=z.object({businessId:z.string(),message:z.string().min(1),customerIds:z.array(z.string()).min(1)}).safeParse(req.body);if(!p.success)return res.status(400).json({error:z.flattenError(p.error)});const customers=await prisma.customer.findMany({where:{id:{in:p.data.customerIds},businessId:p.data.businessId},include:{consents:true}});const eligible=customers.filter(c=>c.phone&&c.consents.some(x=>x.type==='WHATSAPP_MARKETING'&&x.granted));res.json({eligibleCount:eligible.length,excludedCount:customers.length-eligible.length,eligible:eligible.map(c=>({id:c.id,name:c.name,phone:c.phone}))});}catch(e){next(e)}});
-app.post('/api/whatsapp/campaigns/send',auth,async(req,res,next)=>{try{
-  const p=z.object({businessId:z.string(),name:z.string().min(1),message:z.string().min(1),customerIds:z.array(z.string()).min(1),templateName:z.string().optional(),templateLanguage:z.string().default('en_US')}).safeParse(req.body);
-  if(!p.success)return res.status(400).json({error:z.flattenError(p.error)});
-  const allowed=await prisma.business.findFirst({where:{id:p.data.businessId,...(await businessScope(req))}});
-  if(!allowed)return res.status(403).json({error:'Business access denied'});
-  const customers=await prisma.customer.findMany({where:{id:{in:p.data.customerIds},businessId:p.data.businessId},include:{consents:true}});
-  const eligible=customers.filter(c=>c.phone&&c.consents.some(x=>x.type==='WHATSAPP_MARKETING'&&x.granted));
-  const campaign=await prisma.campaign.create({data:{businessId:p.data.businessId,name:p.data.name,message:p.data.message,status:whatsappConfigured()?'SENDING':'SIMULATED',sentCount:0,deliveredCount:0,failedCount:0}});
-  let sent=0,failed=0;
-  for(const c of eligible){
-    const msg=await prisma.campaignMessage.create({data:{campaignId:campaign.id,customerId:c.id,toPhone:c.phone,status:'QUEUED'}});
-    try{
-      const result=p.data.templateName
-        ? await sendTemplate(c.phone,p.data.templateName,p.data.templateLanguage)
-        : await sendText(c.phone,p.data.message);
-      const providerMessageId=result?.messages?.[0]?.id||null;
-      await prisma.campaignMessage.update({where:{id:msg.id},data:{status:'SENT',providerMessageId,sentAt:new Date()}});
-      await prisma.customerInteraction.create({data:{customerId:c.id,type:'CAMPAIGN_SENT',channel:'WHATSAPP',metadata:{campaignId:campaign.id,messageId:msg.id}}});
-      sent++;
-    }catch(err){
-      await prisma.campaignMessage.update({where:{id:msg.id},data:{status:'FAILED',errorMessage:String(err.message||err)}});
-      failed++;
-    }
-  }
-  const updated=await prisma.campaign.update({where:{id:campaign.id},data:{status:failed&&sent?'PARTIAL':failed?'FAILED':'SENT',sentCount:sent,failedCount:failed}});
-  res.status(201).json({campaign:updated,providerConfigured:whatsappConfigured(),eligibleCount:eligible.length,excludedCount:customers.length-eligible.length});
-}catch(e){next(e)}});
-
-app.get('/api/whatsapp/status/:businessId',auth,async(req,res,next)=>{try{
-  const business=await prisma.business.findFirst({where:{id:req.params.businessId,...(await businessScope(req))},include:{whatsappConnection:true}});
-  if(!business)return res.status(404).json({error:'Business not found'});
-  res.json({configured:whatsappConfigured(),connection:business.whatsappConnection});
-}catch(e){next(e)}});
-
-app.post('/api/whatsapp/connection',auth,async(req,res,next)=>{try{
-  const p=z.object({businessId:z.string(),phoneNumberId:z.string().optional(),wabaId:z.string().optional(),displayPhone:z.string().optional()}).safeParse(req.body);
-  if(!p.success)return res.status(400).json({error:z.flattenError(p.error)});
-  const business=await prisma.business.findFirst({where:{id:p.data.businessId,...(await businessScope(req))}});
-  if(!business)return res.status(403).json({error:'Business access denied'});
-  const connection=await prisma.whatsAppConnection.upsert({where:{businessId:business.id},create:{businessId:business.id,phoneNumberId:p.data.phoneNumberId,status:whatsappConfigured()?'CONNECTED':'CONFIG_PENDING',wabaId:p.data.wabaId,displayPhone:p.data.displayPhone,connectedAt:new Date()},update:{phoneNumberId:p.data.phoneNumberId,wabaId:p.data.wabaId,displayPhone:p.data.displayPhone,status:whatsappConfigured()?'CONNECTED':'CONFIG_PENDING',connectedAt:new Date()}});
-  await prisma.auditLog.create({data:{actorUserId:req.user.id,action:'WHATSAPP_CONNECTION_UPDATED',entity:'WhatsAppConnection',entityId:connection.id,metadata:{businessId:business.id}}});
-  await queueAdminPushEvent(prisma,{eventKey:'WHATSAPP_CONNECTION_UPDATED:'+connection.id+':'+connection.connectedAt.toISOString(),title:'WhatsApp connection updated',body:`WhatsApp connection status is now ${connection.status} for ${business.name}.`,category:'INTEGRATION',url:'/admin-panel'}).catch(e=>console.error('WhatsApp connection push queue failed:',e?.message||e));
-  res.json(connection);
-}catch(e){next(e)}});
-
 
 // Plans and manual approval workflow. No payment provider is connected.
 app.get('/api/plans',async(_req,res,next)=>{try{const plans=await prisma.planCatalog.findMany({where:{active:true},orderBy:{price:'asc'}});res.json(plans.map(p=>{let features=p.features;if(typeof features==='string'){try{features=JSON.parse(features)}catch{features=[]}}if(!Array.isArray(features)){features=features&&typeof features==='object'?Object.entries(features).filter(([,enabled])=>enabled===true).map(([key])=>key):[]}return {...p,features}}));}catch(e){next(e)}});
