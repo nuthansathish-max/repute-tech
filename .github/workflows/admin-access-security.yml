@@ -28,6 +28,7 @@ on:
       - 'tests/admin-access.test.js'
       - 'tests/admin-rbac.test.js'
       - 'tests/tenant-auth-isolation.test.js'
+      - 'tests/tenant-isolation-db.integration.test.js'
       - 'tenantAuth.js'
       - 'tests/admin-invitation-email.test.js'
       - 'tests/admin-invitation-body-parser.test.js'
@@ -42,7 +43,21 @@ permissions:
 jobs:
   verify-admin-access:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tenant_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tenant_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -74,6 +89,15 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
         run: npx prisma validate --schema=./schema.prisma
+      - name: Prepare isolated tenant integration database
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tenant_test
+        run: npx prisma db push --schema=./schema.prisma --skip-generate
+      - name: Run two-business database tenant isolation test
+        env:
+          TENANT_ISOLATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tenant_test
+          RUN_TENANT_DB_INTEGRATION: 'true'
+        run: node --test tests/tenant-isolation-db.integration.test.js
       - name: Run Admin access and invitation tests
         run: |
           npm run test:admin-access
