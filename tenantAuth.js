@@ -1,7 +1,7 @@
 import { hasGlobalSuperAdminAccess } from './admin-access.js';
 
 export function createTenantGuard({prisma, sessionUser}){
-  const publicApiPrefixes=['/api/auth/','/api/customer','/api/whatsapp/webhook','/api/plans'];
+  const publicApiPrefixes=['/api/auth/','/api/customer/','/api/whatsapp/webhook/','/api/plans/'];
   const publicApiExact=new Set(['/api/auth/config-status','/api/auth/login','/api/auth/signup','/api/auth/logout','/api/auth/me','/api/public/orders']);
 
   const isPublic=(path)=>{
