@@ -19,7 +19,6 @@ const tenantScopeFiles = await Promise.all([
   'orderRoutes.js',
   'owner-orders-route-fix.js',
   'customer-order-and-owner-management.js',
-  'whatsapp-automation.js',
   'advanced-analytics.js',
   'qr-history.js',
   'menu-image-storage.js',
