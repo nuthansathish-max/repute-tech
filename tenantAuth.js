@@ -30,9 +30,11 @@ export function createTenantGuard({prisma, sessionUser}){
   };
 
   async function resolveBusinessId(req){
-    if(req.params.businessId) return req.params.businessId;
-    if(req.body?.businessId) return String(req.body.businessId);
+    if(req.params.businessId) return String(req.params.businessId);
 
+    // Resolve the tenant from the target resource before considering any
+    // caller-supplied businessId. A body value must never change the scope
+    // of an existing review, plan request, QR code, order, menu, or customer.
     if(req.params.id){
       const id=String(req.params.id);
       if(req.path.includes('/reviews/')){
@@ -65,6 +67,10 @@ export function createTenantGuard({prisma, sessionUser}){
       const row=await prisma.customer.findUnique({where:{id:String(req.params.customerId)},select:{businessId:true}});
       return row?.businessId||null;
     }
+
+    // Body tenant IDs are accepted only for create-style routes that do not
+    // target an existing tenant-owned resource.
+    if(req.body?.businessId) return String(req.body.businessId);
     return null;
   }
 
