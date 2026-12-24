@@ -14,23 +14,12 @@ function response(){
   };
 }
 
-// Admin access DDL is unrelated to this tenant test. Intercept only its setup
-// statements; all business/resource/membership reads remain real PostgreSQL.
-const db = Object.create(prisma);
-db.$executeRawUnsafe = async (sql,...args) => {
-  if (/CREATE TABLE IF NOT EXISTS "Admin(?:Access|Permission|Invitation)"/.test(sql)) return 0;
-  return prisma.$executeRawUnsafe(sql,...args);
-};
-db.$queryRawUnsafe = async (sql,...args) => {
-  if (/SELECT "id","userId","role","isActive" FROM "AdminAccess"/.test(sql)) return [];
-  if (/SELECT "permission" FROM "AdminPermission"/.test(sql)) return [];
-  return prisma.$queryRawUnsafe(sql,...args);
-};
+const guardPrisma = prisma;
 
 test('two-business database tenant isolation: own resources pass; foreign resources fail closed', {skip:!enabled}, async()=>{
   const suffix = `tenant-it-${process.pid}-${Date.now()}`;
   const ids = { users:[], businesses:[], customers:[], menus:[], reviews:[], orders:[], qrs:[] };
-  const guard = createTenantGuard({prisma:db,sessionUser:async req=>req.testUser});
+  const guard = createTenantGuard({prisma:guardPrisma,sessionUser:async req=>req.testUser});
   async function run(userId,path,params={},body={},method='GET'){
     const req={path,method,params,body,testUser:{id:userId}};
     const res=response(); let called=false;
@@ -101,6 +90,7 @@ test('two-business database tenant isolation: own resources pass; foreign resour
     for(const id of ids.qrs) await prisma.smartQr.deleteMany({where:{id}});
     for(const id of ids.menus) await prisma.menu.deleteMany({where:{id}});
     for(const id of ids.customers) await prisma.customer.deleteMany({where:{id}});
+    await prisma.businessMember.deleteMany({where:{businessId:{in:ids.businesses}}});
     for(const id of ids.businesses) await prisma.business.deleteMany({where:{id}});
     for(const id of ids.users) await prisma.user.deleteMany({where:{id}});
   }
