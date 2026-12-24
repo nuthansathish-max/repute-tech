@@ -60,3 +60,19 @@ test('tenant guard still accepts an explicit body businessId for create-style ro
   assert.equal(req.businessMember.role,'OWNER');
   assert.equal(prisma.calls.fallbackLookups,0);
 });
+
+test('tenant guard fails closed for an unknown resource instead of falling back to the first business', async()=>{
+  const prisma=makePrisma({reviewBusinessId:null,member:{id:'membership-a',role:'OWNER'}});
+  const guard=createTenantGuard({prisma,sessionUser:async()=>({id:'user-a'})});
+  const req={path:'/api/reviews/missing-review',method:'PATCH',params:{id:'missing-review'},body:{businessId:'business-a'}};
+  const res=makeResponse();
+  let nextCalled=false;
+
+  await guard(req,res,()=>{nextCalled=true;});
+
+  assert.equal(nextCalled,false);
+  assert.equal(res.statusCode,404);
+  assert.deepEqual(res.payload,{error:'Resource not found'});
+  assert.equal(prisma.calls.memberLookups.length,0);
+  assert.equal(prisma.calls.fallbackLookups,0);
+});
