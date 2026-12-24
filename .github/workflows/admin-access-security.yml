@@ -27,6 +27,8 @@ on:
       - 'scripts/bootstrap-admin-access.js'
       - 'tests/admin-access.test.js'
       - 'tests/admin-rbac.test.js'
+      - 'tests/tenant-auth-isolation.test.js'
+      - 'tenantAuth.js'
       - 'tests/admin-invitation-email.test.js'
       - 'tests/admin-invitation-body-parser.test.js'
       - 'tests/db-pool.test.js'
@@ -81,5 +83,6 @@ jobs:
           node --test tests/db-pool.test.js
           node --test tests/admin-invitation-inline-script.test.js
           node --test tests/admin-rbac.test.js
+          node --test tests/tenant-auth-isolation.test.js
           node --test tests/auth-feedback.test.js
           npm run test:security
