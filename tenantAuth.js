@@ -29,6 +29,14 @@ export function createTenantGuard({prisma, sessionUser}){
     return true;
   };
 
+  function targetsExistingResource(req){
+    const path=String(req.path||'');
+    if(req.params?.qrId || req.params?.menuId || req.params?.customerId) return true;
+    if(!req.params?.id) return false;
+    return path.includes('/reviews/') || path.includes('/plan-requests/') ||
+      (path.includes('/qr/') && !path.endsWith('/scan')) || path.startsWith('/api/orders/');
+  }
+
   async function resolveBusinessId(req){
     if(req.params.businessId) return String(req.params.businessId);
 
@@ -112,6 +120,11 @@ export function createTenantGuard({prisma, sessionUser}){
       req.user=req.user||user;
       if(await hasGlobalSuperAdminAccess(prisma,user.id)) return next();
       let businessId=await resolveBusinessId(req);
+      // A missing target resource must not fall through to the user's first
+      // business (or a caller-supplied body businessId). Fail closed instead.
+      if(!businessId && targetsExistingResource(req)){
+        return res.status(404).json({error:'Resource not found'});
+      }
       if(!businessId){
         const owned=await prisma.business.findFirst({
           where:{members:{some:{userId:user.id}}},
