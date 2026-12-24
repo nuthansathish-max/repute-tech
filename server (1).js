@@ -152,7 +152,7 @@ app.get('/api/admin/security/db-role-diagnostic',auth,async(req,res,next)=>{
     if(process.env.RENDER_SERVICE_NAME!=='reputetech-admin-testing')return res.sendStatus(404);
     if(!(await isSuperAdminAccess(req.user.id)))return res.sendStatus(403);
     res.set('Cache-Control','no-store');
-    const rows=await prisma.$queryRaw\`SELECT current_user AS role_name, COALESCE(rolbypassrls,false) AS bypass_rls FROM pg_roles WHERE rolname=current_user\`;
+    const rows=await prisma.$queryRaw`SELECT current_user AS role_name, COALESCE(rolbypassrls,false) AS bypass_rls FROM pg_roles WHERE rolname=current_user`;
     const row=rows?.[0];
     if(!row)return res.status(503).json({error:'Database role could not be identified'});
     return res.json({roleName:String(row.role_name),bypassRls:Boolean(row.bypass_rls),environment:'testing'});
