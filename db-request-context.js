@@ -57,13 +57,13 @@ function assertionFor(context) {
   return context?.assertion || null;
 }
 
-async function runScopedOperation(baseClient, storage, operation) {
+function runScopedOperation(baseClient, storage, operation) {
   const context = storage.getStore();
   const assertion = assertionFor(context);
+  // Preserve PrismaPromise laziness when no request context is active.
   if (!assertion) return operation(baseClient);
   if (context.tx) {
-    await setAssertion(context.tx, assertion);
-    return operation(context.tx);
+    return setAssertion(context.tx, assertion).then(() => operation(context.tx));
   }
 
   return baseClient.$transaction(async tx => {
