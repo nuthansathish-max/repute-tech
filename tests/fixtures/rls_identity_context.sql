@@ -109,6 +109,17 @@ BEGIN
     ) THEN
       RETURN NULL;
     END IF;
+  ELSIF v_actor_type = 'public' THEN
+    IF jsonb_typeof(v_payload->'public_scope') IS DISTINCT FROM 'string'
+       OR v_payload->>'public_scope' NOT IN ('qr_scan', 'public_order')
+       OR jsonb_typeof(v_payload->'qr_id') IS DISTINCT FROM 'string'
+       OR jsonb_typeof(v_payload->'business_id') IS DISTINCT FROM 'string' THEN
+      RETURN NULL;
+    END IF;
+    IF v_payload->>'public_scope' = 'public_order'
+       AND jsonb_typeof(v_payload->'menu_id') IS DISTINCT FROM 'string' THEN
+      RETURN NULL;
+    END IF;
   ELSE
     RETURN NULL;
   END IF;
@@ -244,6 +255,55 @@ REVOKE ALL ON FUNCTION private.worker_has_scope(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.current_worker_name() TO repute_app_runtime;
 GRANT EXECUTE ON FUNCTION private.worker_has_scope(TEXT) TO repute_app_runtime;
 
+CREATE OR REPLACE FUNCTION private.current_public_scope()
+RETURNS TEXT
+LANGUAGE SQL
+STABLE
+SET search_path = pg_catalog, private
+AS $function$
+  SELECT CASE WHEN claims->>'actor_type' = 'public' THEN claims->>'public_scope' ELSE NULL END
+    FROM (SELECT private.assertion_claims() AS claims) verified
+$function$;
+
+CREATE OR REPLACE FUNCTION private.current_public_qr_id()
+RETURNS TEXT
+LANGUAGE SQL
+STABLE
+SET search_path = pg_catalog, private
+AS $function$
+  SELECT CASE WHEN claims->>'actor_type' = 'public' THEN claims->>'qr_id' ELSE NULL END
+    FROM (SELECT private.assertion_claims() AS claims) verified
+$function$;
+
+CREATE OR REPLACE FUNCTION private.current_public_business_id()
+RETURNS TEXT
+LANGUAGE SQL
+STABLE
+SET search_path = pg_catalog, private
+AS $function$
+  SELECT CASE WHEN claims->>'actor_type' = 'public' THEN claims->>'business_id' ELSE NULL END
+    FROM (SELECT private.assertion_claims() AS claims) verified
+$function$;
+
+CREATE OR REPLACE FUNCTION private.current_public_menu_id()
+RETURNS TEXT
+LANGUAGE SQL
+STABLE
+SET search_path = pg_catalog, private
+AS $function$
+  SELECT CASE WHEN claims->>'actor_type' = 'public' THEN claims->>'menu_id' ELSE NULL END
+    FROM (SELECT private.assertion_claims() AS claims) verified
+$function$;
+
+REVOKE ALL ON FUNCTION private.current_public_scope() FROM PUBLIC;
+REVOKE ALL ON FUNCTION private.current_public_qr_id() FROM PUBLIC;
+REVOKE ALL ON FUNCTION private.current_public_business_id() FROM PUBLIC;
+REVOKE ALL ON FUNCTION private.current_public_menu_id() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.current_public_scope() TO repute_app_runtime;
+GRANT EXECUTE ON FUNCTION private.current_public_qr_id() TO repute_app_runtime;
+GRANT EXECUTE ON FUNCTION private.current_public_business_id() TO repute_app_runtime;
+GRANT EXECUTE ON FUNCTION private.current_public_menu_id() TO repute_app_runtime;
+
 -- Minimal RLS-protected table proving that a raw user-id GUC cannot grant access.
 CREATE TABLE public.rls_test_resource (
   id TEXT PRIMARY KEY,
@@ -283,3 +343,59 @@ CREATE POLICY rls_test_worker_resource_insert
     AND private.worker_has_scope('TrialReminderDelivery')
   );
 GRANT SELECT, INSERT ON public.rls_test_worker_resource TO repute_app_runtime;
+
+-- Public QR scan context is constrained to one active QR and its business.
+CREATE TABLE public.rls_test_public_qr (
+  id TEXT PRIMARY KEY,
+  business_id TEXT NOT NULL,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  scan_count INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE public.rls_test_public_scan (
+  id TEXT PRIMARY KEY,
+  qr_id TEXT NOT NULL,
+  business_id TEXT NOT NULL
+);
+ALTER TABLE public.rls_test_public_qr ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.rls_test_public_scan ENABLE ROW LEVEL SECURITY;
+CREATE POLICY rls_test_public_qr_select
+  ON public.rls_test_public_qr
+  FOR SELECT TO repute_app_runtime
+  USING (
+    active
+    AND private.current_public_scope() = 'qr_scan'
+    AND id = private.current_public_qr_id()
+    AND business_id = private.current_public_business_id()
+  );
+CREATE POLICY rls_test_public_qr_update
+  ON public.rls_test_public_qr
+  FOR UPDATE TO repute_app_runtime
+  USING (
+    active
+    AND private.current_public_scope() = 'qr_scan'
+    AND id = private.current_public_qr_id()
+    AND business_id = private.current_public_business_id()
+  )
+  WITH CHECK (
+    active
+    AND private.current_public_scope() = 'qr_scan'
+    AND id = private.current_public_qr_id()
+    AND business_id = private.current_public_business_id()
+  );
+CREATE POLICY rls_test_public_scan_insert
+  ON public.rls_test_public_scan
+  FOR INSERT TO repute_app_runtime
+  WITH CHECK (
+    private.current_public_scope() = 'qr_scan'
+    AND qr_id = private.current_public_qr_id()
+    AND business_id = private.current_public_business_id()
+    AND EXISTS (
+      SELECT 1
+        FROM public.rls_test_public_qr q
+       WHERE q.id = qr_id
+         AND q.business_id = business_id
+         AND q.active = TRUE
+    )
+  );
+GRANT SELECT, UPDATE ON public.rls_test_public_qr TO repute_app_runtime;
+GRANT INSERT ON public.rls_test_public_scan TO repute_app_runtime;
