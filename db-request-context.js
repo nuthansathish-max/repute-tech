@@ -121,7 +121,8 @@ export function createRequestScopedPrisma(baseClient, storage = requestDbContext
 
           return target.$transaction(async tx => {
             await setAssertion(tx, assertion);
-            return storage.run({ ...context, tx }, () => arg(tx));
+            const scopedTx = createRequestScopedPrisma(tx, storage);
+            return storage.run({ ...context, tx }, () => arg(scopedTx));
           }, options);
         };
       }
