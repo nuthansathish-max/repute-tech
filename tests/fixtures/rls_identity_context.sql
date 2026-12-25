@@ -118,3 +118,20 @@ $function$;
 REVOKE ALL ON FUNCTION private.current_request_user_id() FROM PUBLIC;
 GRANT USAGE ON SCHEMA private TO repute_app_runtime;
 GRANT EXECUTE ON FUNCTION private.current_request_user_id() TO repute_app_runtime;
+
+-- Minimal RLS-protected table proving that a raw user-id GUC cannot grant access.
+CREATE TABLE public.rls_test_resource (
+  id TEXT PRIMARY KEY,
+  owner_user_id TEXT NOT NULL,
+  body TEXT NOT NULL
+);
+ALTER TABLE public.rls_test_resource ENABLE ROW LEVEL SECURITY;
+CREATE POLICY rls_test_resource_owner_select
+  ON public.rls_test_resource
+  FOR SELECT TO repute_app_runtime
+  USING (owner_user_id = private.current_request_user_id());
+CREATE POLICY rls_test_resource_owner_insert
+  ON public.rls_test_resource
+  FOR INSERT TO repute_app_runtime
+  WITH CHECK (owner_user_id = private.current_request_user_id());
+GRANT SELECT, INSERT ON public.rls_test_resource TO repute_app_runtime;
