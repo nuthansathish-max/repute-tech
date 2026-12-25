@@ -142,3 +142,5 @@ A targeted source/schema comparison confirms that runtime DDL is not yet represe
 - `Notification` is present in `schema.prisma` with its user/business relations and user-read-created index, while `notification-preload.js` also creates the table and only two indexes at runtime. The migration must preserve the schema's FK and delete behavior rather than copy the abbreviated runtime DDL blindly.
 
 These are verified schema-definition gaps, not proof that the live testing database lacks these tables or columns. Before creating migrations, compare the exact runtime DDL, Prisma model fields/relations/indexes, and a read-only catalog snapshot from the isolated testing database. Do not generate a migration from the runtime SQL alone. The current work has not changed any database schema.
+
+- The Admin access security workflow now includes `feature/rls-rollout-preparation` as a push branch and syntax-checks the four consolidated modules plus the expanded singleton test. The workflow is intended to validate this isolated branch; no production action is involved.
