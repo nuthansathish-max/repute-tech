@@ -2,59 +2,11 @@ import webpush from 'web-push';
 import crypto from 'node:crypto';
 import { ensureAdminAccessTables } from './admin-access.js';
 
-const tablePromises = new WeakMap();
 const activeDispatchers = new WeakSet();
 
-export function adminPushConfigured() {
-  return Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
-}
-
-export function adminPushPublicKey() {
-  return adminPushConfigured() ? process.env.VAPID_PUBLIC_KEY : '';
-}
-
-export async function ensureAdminPushTables(prisma) {
-  let pending = tablePromises.get(prisma);
-  if (!pending) {
-    pending = (async () => {
-      await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminPushSubscription" (
-        "id" TEXT PRIMARY KEY,
-        "userId" TEXT NOT NULL,
-        "endpoint" TEXT NOT NULL UNIQUE,
-        "p256dh" TEXT NOT NULL,
-        "auth" TEXT NOT NULL,
-        "expirationTime" BIGINT,
-        "userAgent" TEXT,
-        "enabled" BOOLEAN NOT NULL DEFAULT TRUE,
-        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )`);
-      await prisma.$executeRawUnsafe('CREATE INDEX IF NOT EXISTS "AdminPushSubscription_user_enabled_idx" ON "AdminPushSubscription" ("userId","enabled")');
-      await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminPushDelivery" (
-        "id" TEXT PRIMARY KEY,
-        "eventKey" TEXT NOT NULL,
-        "userId" TEXT NOT NULL,
-        "endpoint" TEXT NOT NULL,
-        "p256dh" TEXT NOT NULL,
-        "auth" TEXT NOT NULL,
-        "payload" JSONB NOT NULL,
-        "status" TEXT NOT NULL DEFAULT 'PENDING',
-        "attempts" INTEGER NOT NULL DEFAULT 0,
-        "nextAttemptAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        "lastError" TEXT,
-        "acceptedAt" TIMESTAMP(3),
-        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        UNIQUE ("eventKey","endpoint")
-      )`);
-      await prisma.$executeRawUnsafe('CREATE INDEX IF NOT EXISTS "AdminPushDelivery_retry_idx" ON "AdminPushDelivery" ("status","nextAttemptAt")');
-    })().catch(error => {
-      tablePromises.delete(prisma);
-      throw error;
-    });
-    tablePromises.set(prisma, pending);
-  }
-  return pending;
+/** Schema is provisioned only by versioned migrations. */
+export async function ensureAdminPushTables(_prisma) {
+  return true;
 }
 
 export function normalizeAdminPushPayload(event) {
