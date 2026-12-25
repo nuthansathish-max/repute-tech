@@ -147,7 +147,7 @@ BEGIN
        OR jsonb_typeof(v_payload->'business_id') IS DISTINCT FROM 'string' THEN
       RETURN NULL;
     END IF;
-    IF v_payload->>'public_scope' = 'public_order'
+    IF v_payload->>'public_scope' IN ('public_menu', 'public_order')
        AND jsonb_typeof(v_payload->'menu_id') IS DISTINCT FROM 'string' THEN
       RETURN NULL;
     END IF;
