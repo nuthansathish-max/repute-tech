@@ -316,3 +316,38 @@ The complete Admin access workflow passed on commit `ce5b5a49915e1563accb7e5a168
 Current application state: `db.js` now exports the request-scoped Prisma proxy, but `request-identity-middleware.js` is not yet registered in Express and `RLS_REQUEST_CONTEXT_ENABLED` remains false by default. Therefore no live request is setting an RLS assertion. This keeps the deployed application behavior unchanged while the next public-route, background-worker, Admin bootstrap, and transaction coverage work is completed.
 
 No Supabase database was modified, no Render service was deployed, and no PR was merged. The successful tests ran only in disposable GitHub Actions PostgreSQL 16 containers.
+
+
+## Actor and table policy matrix for the remaining rollout
+
+The user-session proof is not sufficient to enable RLS globally. Each table must be assigned one or more explicit actor contexts before policies are authored:
+
+| Table group | Intended actors | Minimum policy boundary |
+|---|---|---|
+| `User`, `Session` | User session; restricted bootstrap helper | User can resolve only their signed session rows. Token-hash bootstrap returns only the matching live session identity. No direct anon/authenticated access. |
+| `Business`, `BusinessMember`, `BusinessDetails`, `BusinessCategory` | Authenticated business member; verified Super Admin | Business membership is derived from the signed user ID. Admin bypass requires an active Super Admin grant, not an ordinary Admin role. |
+| `Review`, `ReviewSyncLog`, `GoogleConnection`, `Location` | Business owner/member; verified Admin; Google sync worker | Enforce business membership and same-business location/review relationships. Encrypted Google tokens remain backend-only. |
+| `Menu`, `MenuItem` | Business member; narrowly scoped public-menu reader | Business members manage only their tenant's menus. Public readers see only published menus/items reached through a valid public slug/QR context. |
+| `SmartQr`, `QrScan` | Business member; public QR scan context | Owners manage their QR records. Public scan context can increment only the matching active QR and create only its scan record. |
+| `Customer`, `Consent`, `CustomerInteraction`, `Order`, `OrderItem` | Business member; public-order context | Member access is tenant-scoped. Public order inserts derive business/menu/customer from a verified active QR and published menu; never trust caller-supplied business IDs. Child rows must match the parent tenant. |
+| `Campaign`, `CampaignMessage`, `WhatsAppConnection` | Business owner/member; campaign/WhatsApp worker | Tenant-scoped owner management. Delivery workers receive only the specific queue/action scope they need; provider secrets stay server-side. |
+| `Subscription`, `PlanRequest`, `SubscriptionPaymentSubmission` | Business owner; billing Admin/Super Admin | Business owner reads/submits only for their business. Approval/rejection and plan/catalog writes require mapped Admin permissions. |
+| `PlanCatalog`, `SubscriptionUpiSettings` | Public server read; Admin write | Public checkout gets only active plan/UPI display data through narrow server paths. Direct anonymous table grants remain absent. Admin writes require explicit subscription/billing permission. |
+| `Notification` | Recipient user; authorized business member for business notices; notification workers | Recipient can read/update only their own notifications. Business context must also match accessible tenant. Workers get narrow notification insert/delivery scopes. |
+| `AdminAccess`, `AdminPermission`, `AdminInvitation`, `AdminPasswordReset` | Admin owner/Super Admin; token bootstrap helper | Role and permission checks remain server-enforced. Invitation and reset token acceptance use single-purpose token-hash bootstrap functions; no general token-table reads. |
+| `AdminTwoFactor`, `AdminTwoFactorChallenge` | The owning Admin account; Super Admin security operations | Secret/recovery material is self-only and backend-only. Challenge tokens are single-use, expiring and attempt-limited. |
+| `AdminPushSubscription`, `AdminPushDelivery`, `AdminWebhookEndpoint`, `AdminWebhookDelivery` | Subscription owner/Admin; push or webhook worker | Owners manage only their own push endpoints; Super Admin manages webhook endpoints. Workers can claim and update only delivery rows and required endpoint data. |
+| `AdminAnnouncement`, `AdminAlertAction`, `AdminPlatformSetting`, `AuditLog`, `AdminRecoveryRecord`, `AdminIncident`, `AdminDangerousAction` | Super Admin/Admin with mapped permission; announcement/alert workers | Read/write by explicit Admin permission and ownership. Background publishing/delivery uses a distinct system assertion and table allowlist. Dangerous actions still require fresh password/2FA at the API layer. |
+| `TrialReminderDelivery` | Trial reminder worker only | No ordinary user writes. Worker may claim one reminder key per business and create the corresponding owner notifications. |
+
+### Public and worker contexts still to prove
+
+- **Published-menu read:** context derived from the requested published menu/QR slug; no arbitrary tenant-wide menu read.
+- **QR scan:** context derived from an active QR row; allow only scan insert and scan-count increment for that QR.
+- **Public order:** context derived by the authoritative QR/menu handler; allow only validated Customer/Order/OrderItem/CustomerInteraction writes. Resolve the duplicate `POST /api/public/orders` registration before finalizing the policy.
+- **Trial reminder worker:** allowlist `Subscription`, `Business`, `BusinessMember`, `Notification`, and `TrialReminderDelivery` actions needed for dispatch.
+- **Announcement worker:** allowlist `AdminAnnouncement`, `Business`, `BusinessMember`, and `Notification` actions needed for publishing.
+- **Push worker:** allowlist `AdminPushSubscription` and `AdminPushDelivery` claim/delivery updates.
+- **Webhook worker:** allowlist `AdminWebhookEndpoint` and `AdminWebhookDelivery` claim/delivery updates.
+
+No broad `USING (true)` policy, public table grant, or shared unrestricted worker identity is acceptable. These actor contexts must each have isolated PostgreSQL tests before any table in that group has RLS enabled.
