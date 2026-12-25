@@ -19,7 +19,24 @@ const sharedClientFiles = [
   'billing-pos.js',
   'qr-history.js',
   'owner-orders-route-fix.js',
-  'orderRoutes.js'
+  'orderRoutes.js',
+  'subscription-trial-columns.js',
+  'subscription-plan-sync.js',
+  'advanced-analytics.js',
+  'whatsapp-automation.js',
+  'whatsapp-order-automation.js',
+  'menu-image-storage.js',
+  'menu-item-edit-fix.js',
+  'billing-pos-entry-fix.js',
+  'billing-day-close-fix.js',
+  'billing-day-report.js',
+  'billing-invoice-redirect-fix.js',
+  'authoritative-business-status.js',
+  'business-account-flow.js',
+  'onboarding-guard.js',
+  'public-google-review-link.js',
+  'public-qr.js',
+  'business-status.js'
 ];
 
 test('main, Admin and route modules use the single shared Prisma client', async () => {
