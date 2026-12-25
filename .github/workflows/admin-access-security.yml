@@ -13,6 +13,9 @@ on:
       - 'feature-entitlements.js'
       - 'authoritative-public-order.js'
       - 'customer-order-and-owner-management.js'
+      - 'billing-pos.js'
+      - 'qr-history.js'
+      - 'owner-orders-route-fix.js'
       - 'tests/admin-prisma-singleton.test.js'
       - 'db-pool.js'
       - 'admin-auth.js'
@@ -76,6 +79,9 @@ jobs:
           node --check feature-entitlements.js
           node --check authoritative-public-order.js
           node --check customer-order-and-owner-management.js
+          node --check billing-pos.js
+          node --check qr-history.js
+          node --check owner-orders-route-fix.js
           node --check tests/admin-prisma-singleton.test.js
           node --check admin-access.js
           node --check db-pool.js
