@@ -1,0 +1,121 @@
+# Supabase RLS rollout preparation
+
+## Status and safety boundary
+
+This document is an implementation plan for the custom-session application. It is not an instruction to enable RLS across the production schema. The application does not use Supabase Auth for its primary user identity: it authenticates with the `rp_session` cookie and the application's `User` and `Session` tables.
+
+The rollout must remain staged. Production RLS, grants, roles, policies, migrations, and deployments are out of scope until the isolated PostgreSQL proof of concept and test-environment validation pass.
+
+## Verified architecture constraints
+
+- The main server uses the shared Prisma singleton from `db.js`.
+- `business-permissions.js`, `feature-entitlements.js`, and `authoritative-public-order.js` currently create independent Prisma clients. These must not be left outside a request identity strategy.
+- `business-permissions.js` performs runtime DDL to add `BusinessMember.permissions`.
+- Trial reminder and announcement services also create tables/indexes at runtime.
+- Session authentication reads `Session.tokenHash` and the associated `User` before a user identity is available to ordinary tenant policies.
+- Public QR scans and public order placement intentionally bypass the business permission middleware and need their own narrow data-access model.
+- Review sync, trial reminder, and announcement schedulers run with system-level data access inside the application process.
+- There are duplicate registrations for `POST /api/public/orders`; the actual first-match runtime behavior must be covered by an HTTP integration test before public-order policy design is finalized.
+
+## Required target architecture
+
+### 1. Separate database principals
+
+Use distinct principals for:
+- Schema migrations and controlled administration.
+- Normal application requests, with no superuser, create-role, create-database, ownership, or RLS-bypass capability.
+- Background workers, limited to the tables and operations required by each worker.
+- Public QR/order workflows, with narrowly constrained operations and no general tenant-table access.
+
+Never expose a privileged database credential or Supabase service-role credential to browser code.
+
+### 2. Request identity and pooled connections
+
+The request identity must be established inside a database transaction and remain transaction-local. Do not use session-level settings on pooled connections.
+
+A raw `app.user_id` GUC is untrusted input and must never be sufficient authorization. Any database policy that consumes request identity must first validate a cryptographically authenticated, short-lived assertion whose integrity cannot be forged by an ordinary database caller. The verification key must not be readable by the runtime role.
+
+The design must explicitly document the trust boundary: a compromised application server that holds the assertion-signing key may be able to mint assertions. RLS is defense in depth against query mistakes and database-role misuse; it does not protect against full compromise of the trusted application server.
+
+### 3. Bootstrap access
+
+Before the application knows the user ID, it needs a narrowly limited way to:
+- Resolve a single unexpired session from the presented session-token hash.
+- Resolve a single unexpired, unused Admin invitation or password-reset token.
+- Reject expired, revoked, used, or mismatched tokens without permitting table enumeration.
+
+Do not grant broad reads on `Session`, `AdminInvitation`, or `AdminPasswordReset` to the application runtime principal merely to make bootstrap work.
+
+### 4. Tenant authorization
+
+- Tenant access derives from `BusinessMember` membership, not a client-supplied business ID.
+- Ordinary platform Admin role labels do not bypass tenant membership.
+- A Super Admin exception requires an active, verified `AdminAccess` record with role `SUPER_ADMIN`.
+- Child-table policies derive ownership through their parent records.
+- UPDATE policies require both row visibility and a matching new-row check.
+- Add tenant-consistency constraints for relationships where independent foreign keys currently permit mismatched business IDs.
+
+### 5. Public and system workflows
+
+- Published menu reads expose only fields required to render the public menu.
+- QR scan writes can increment only the intended active QR counter or append a minimal scan record.
+- Public order creation derives the business from a validated active QR/menu, checks plan entitlement, and never trusts a submitted tenant ID.
+- Webhook processing validates provider signatures before writing.
+- Each scheduler/worker receives only the tables and operations it needs.
+- Admin invitations, resets, audit logs, encrypted Google tokens, and admin push subscriptions remain private by default.
+
+## Mandatory isolated proof-of-concept tests
+
+Run against disposable PostgreSQL in CI, not either Supabase project:
+
+1. Valid signed identity sees only its authorized tenant.
+2. Expired, malformed, tampered, and wrong-key assertions are rejected.
+3. Setting a forged plain `app.user_id` without a valid assertion grants no access.
+4. A reused pooled connection cannot retain the prior request identity.
+5. Expired and revoked session bootstrap fails.
+6. Invitation and reset-token bootstrap cannot enumerate unrelated rows and enforces single-use/expiry.
+7. Super Admin bypass requires an active `SUPER_ADMIN` grant; ordinary Admin and inactive grants fail.
+8. Worker principals cannot read or mutate tables outside their allowlist.
+9. Public QR scan cannot read business/customer data or mutate arbitrary QR fields.
+10. Public order placement cannot forge business IDs, select unpublished items, or bypass plan entitlement.
+11. Real HTTP route registration proves which duplicate public-order handler is active.
+12. Prisma interactive transactions behave correctly with the same pool mode/configuration used by the application.
+
+## Rollout gates
+
+### Gate A — application preparation
+- Consolidate active Prisma clients or provide one consistent request-aware database access layer.
+- Move every runtime DDL operation to reviewed, versioned migrations.
+- Identify all loaded modules and background workers.
+- Add HTTP integration coverage for duplicate public-order route registration.
+- No production changes.
+
+### Gate B — cryptographic identity proof
+- Select a database-verifiable assertion format and algorithm supported by the actual PostgreSQL installation.
+- Document signing-key custody, rotation, expiry, audience, and replay handling.
+- Prove invalid assertions fail closed and pooled transactions do not leak identity.
+- Do not install extensions or create functions in a live Supabase project as part of this gate.
+
+### Gate C — isolated policy proof
+- Create disposable roles, schemas, tables, and representative policies in CI.
+- Test grants and RLS using the actual non-owner runtime principal.
+- Verify no table owner, superuser, or BYPASSRLS privilege is present on the runtime role.
+- Verify worker and public-workflow access independently.
+
+### Gate D — testing Supabase review
+- Recheck project settings, grants, ownership, defaults, policies, and advisors.
+- Produce additive, reversible migration files and a rollback plan.
+- Apply only after all CI and review gates pass; keep production untouched.
+
+### Gate E — production rollout
+- Separate explicit change window and backup/recovery verification.
+- Apply role and policy changes in a staged sequence with a tested rollback.
+- Confirm all critical login, admin, tenant, public order, QR, worker, and recovery flows before declaring completion.
+
+## Current non-goals
+
+- Do not enable RLS on all tables in one blanket operation.
+- Do not add broad `USING (true)` policies.
+- Do not rely on `auth.uid()` for the custom `rp_session` identity.
+- Do not grant direct `anon` or `authenticated` access to application tables.
+- Do not merge the account-recovery PR or deploy production as part of this preparation.
