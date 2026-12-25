@@ -1,10 +1,9 @@
 import express from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from './db.js';
 import { getCookie, tokenHash } from './auth.js';
 import { queueAdminPushEvent } from './admin-push.js';
 import { hasGlobalSuperAdminAccess } from './admin-access.js';
 
-const prisma = new PrismaClient();
 const previousListen = express.application.listen;
 const originalGet = express.application.get;
 const originalPost = express.application.post;
