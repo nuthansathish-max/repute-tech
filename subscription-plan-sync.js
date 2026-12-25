@@ -1,6 +1,4 @@
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import { prisma } from './db.js';
 
 const plans = [
   { code:'STARTER', name:'Starter', price:499, billingInterval:'MONTH' },
