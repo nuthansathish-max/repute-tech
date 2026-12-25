@@ -257,3 +257,8 @@ All these operations occurred only inside disposable GitHub Actions PostgreSQL c
 ## Migration deployment process remains a separate blocker
 
 The repository's current package scripts expose `prisma migrate dev`, but the new additive SQL files are in the repository-level `migrations/` directory, not Prisma's `prisma/migrations/` deployment history. There is no verified production-safe runner/release step for applying these raw SQL files. The GitHub Actions workflow applies them with `psql` only to disposable databases. Do not remove runtime DDL or switch the Render service to a restricted DB role until a controlled migration execution path, backup/rollback plan, and target-environment schema comparison are in place.
+
+
+### Clean-database migration test passed
+
+The follow-up GitHub Actions run for commit `2dd269a4d9c3ea4b0f0edbfeba165bda4a9877e9` (run `51738893137`) completed successfully. It created a separate clean `migration_test` PostgreSQL database, installed only the six minimal pre-existing core tables needed by foreign-key/column migrations, and applied all 11 SQL migrations from an empty extension-table state. It then reapplied all 11 migrations to the Prisma-created `tenant_test` database to check idempotency. Both tenant-isolation database tests and the Admin access/singleton test suite passed. This verifies SQL creation and reapplication in disposable PostgreSQL; it does not verify migration execution against Supabase or production.
