@@ -142,6 +142,12 @@ test('signed request identity is verified and transaction-local under a restrict
     });
     assert.deepEqual(scopedRowsA, ['resource-a'], 'Prisma proxy installs transaction-local assertion for ordinary raw queries');
 
+    const scopedSessionIdsA = await requestDbContext.run({ assertion: validA }, async () => {
+      const rows = await scopedPrisma.session.findMany({ select: { id: true }, orderBy: { id: 'asc' } });
+      return rows.map(row => row.id);
+    });
+    assert.deepEqual(scopedSessionIdsA, [sessionA], 'Prisma model delegate operations also receive transaction-local identity');
+
     const scopedRowsB = await requestDbContext.run({ assertion: validB }, async () => {
       return scopedPrisma.$transaction(async tx => {
         const rows = await tx.$queryRawUnsafe('SELECT id FROM public.rls_test_resource ORDER BY id');
