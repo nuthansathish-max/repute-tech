@@ -181,3 +181,11 @@ For the runtime-managed object set reviewed so far, the catalog reports:
 - The checked-in `Business` model already contains `adminFeatureFlags`; `PlanRequest` already contains `isCustom`, `customDetails`, and `paidAt`; and `Subscription` already contains `trialStartedAt` and `trialEndsAt`. The runtime checks for those fields are therefore redundant for the current schema definition, though removing them must wait until schema/catalog parity is verified for every deployed environment.
 
 This confirms that the testing catalog is not identical to the full set of tables that active code may lazily create. It also means a blanket schema push or a migration copied from the runtime DDL could create only some objects while leaving other environments inconsistent. Next migration work must be additive, explicitly account for existing versus absent objects, preserve current data, and be exercised on a disposable PostgreSQL database before any Supabase migration is considered.
+
+
+## Safe schema alignment completed on the preparation branch
+
+- Added `permissions Json @default("{}")` to the Prisma `BusinessMember` model. This matches the read-only testing catalog result (JSONB, NOT NULL, default empty object) and the active middleware's raw SQL read.
+- Added additive, idempotent SQL migration `migrations/20261225_business_member_permissions.sql` using `ADD COLUMN IF NOT EXISTS`; it does not delete or overwrite existing permission values.
+- Kept the runtime DDL fallback in `business-permissions.js` for now. It must not be removed until the migration is proven applied to every target environment and the app has a verified migration process.
+- No database migration was applied to Supabase, Render, or production. CI has not yet reported a push run for this branch, so schema validation and test execution remain pending.
