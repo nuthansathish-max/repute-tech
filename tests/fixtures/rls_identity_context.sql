@@ -399,3 +399,71 @@ CREATE POLICY rls_test_public_scan_insert
   );
 GRANT SELECT, UPDATE ON public.rls_test_public_qr TO repute_app_runtime;
 GRANT INSERT ON public.rls_test_public_scan TO repute_app_runtime;
+
+-- Admin invitation acceptance uses a token-hash-only bootstrap surface.
+CREATE TABLE public.rls_test_admin_invitation (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  name TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL,
+  invited_by_user_id TEXT NOT NULL,
+  accepted_user_id TEXT,
+  expires_at TIMESTAMPTZ NOT NULL,
+  accepted_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+ALTER TABLE public.rls_test_admin_invitation ENABLE ROW LEVEL SECURITY;
+CREATE POLICY rls_test_admin_invitation_bootstrap_owner
+  ON public.rls_test_admin_invitation
+  FOR ALL TO rls_context_owner
+  USING (current_user = 'rls_context_owner')
+  WITH CHECK (current_user = 'rls_context_owner');
+GRANT SELECT, UPDATE ON public.rls_test_admin_invitation TO rls_context_owner;
+
+CREATE OR REPLACE FUNCTION private.lookup_admin_invitation(p_token_hash TEXT)
+RETURNS TABLE (
+  id TEXT,
+  email TEXT,
+  name TEXT,
+  invited_by_user_id TEXT
+)
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $function$
+  SELECT i.id, i.email, i.name, i.invited_by_user_id
+    FROM public.rls_test_admin_invitation i
+   WHERE i.token_hash = p_token_hash
+     AND i.status = 'PENDING'
+     AND i.expires_at > CURRENT_TIMESTAMP
+   LIMIT 1
+$function$;
+
+CREATE OR REPLACE FUNCTION private.accept_admin_invitation(p_token_hash TEXT, p_user_id TEXT)
+RETURNS TABLE (id TEXT, invited_by_user_id TEXT)
+LANGUAGE SQL
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $function$
+  UPDATE public.rls_test_admin_invitation i
+     SET status = 'ACCEPTED',
+         accepted_user_id = p_user_id,
+         accepted_at = CURRENT_TIMESTAMP,
+         updated_at = CURRENT_TIMESTAMP
+   WHERE i.token_hash = p_token_hash
+     AND i.status = 'PENDING'
+     AND i.expires_at > CURRENT_TIMESTAMP
+     AND p_user_id IS NOT NULL
+     AND length(p_user_id) > 0
+  RETURNING i.id, i.invited_by_user_id
+$function$;
+
+ALTER FUNCTION private.lookup_admin_invitation(TEXT) OWNER TO rls_context_owner;
+ALTER FUNCTION private.accept_admin_invitation(TEXT, TEXT) OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.lookup_admin_invitation(TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION private.accept_admin_invitation(TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.lookup_admin_invitation(TEXT) TO repute_app_runtime;
+GRANT EXECUTE ON FUNCTION private.accept_admin_invitation(TEXT, TEXT) TO repute_app_runtime;
