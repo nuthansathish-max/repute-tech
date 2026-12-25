@@ -142,7 +142,7 @@ BEGIN
     END IF;
   ELSIF v_actor_type = 'public' THEN
     IF jsonb_typeof(v_payload->'public_scope') IS DISTINCT FROM 'string'
-       OR v_payload->>'public_scope' NOT IN ('qr_scan', 'public_order')
+       OR v_payload->>'public_scope' NOT IN ('qr_scan', 'public_menu', 'public_order')
        OR jsonb_typeof(v_payload->'qr_id') IS DISTINCT FROM 'string'
        OR jsonb_typeof(v_payload->'business_id') IS DISTINCT FROM 'string' THEN
       RETURN NULL;
@@ -444,6 +444,46 @@ CREATE POLICY rls_test_public_scan_insert
 GRANT SELECT, UPDATE ON public.rls_test_public_qr TO repute_app_runtime;
 GRANT INSERT ON public.rls_test_public_scan TO repute_app_runtime;
 
+
+-- Published-menu reads are bound to one active QR, business, and selected menu.
+CREATE TABLE public.rls_test_public_menu (
+  id TEXT PRIMARY KEY,
+  business_id TEXT NOT NULL,
+  is_published BOOLEAN NOT NULL DEFAULT FALSE
+);
+CREATE TABLE public.rls_test_public_menu_item (
+  id TEXT PRIMARY KEY,
+  menu_id TEXT NOT NULL,
+  available BOOLEAN NOT NULL DEFAULT TRUE
+);
+ALTER TABLE public.rls_test_public_menu ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.rls_test_public_menu_item ENABLE ROW LEVEL SECURITY;
+CREATE POLICY rls_test_public_menu_select
+  ON public.rls_test_public_menu
+  FOR SELECT TO repute_app_runtime
+  USING (
+    is_published = TRUE
+    AND private.current_public_scope() IN ('public_menu', 'public_order')
+    AND id = private.current_public_menu_id()
+    AND business_id = private.current_public_business_id()
+    AND EXISTS (
+      SELECT 1 FROM public.rls_test_public_qr q
+       WHERE q.id = private.current_public_qr_id()
+         AND q.business_id = business_id
+         AND q.active = TRUE
+    )
+  );
+CREATE POLICY rls_test_public_menu_item_select
+  ON public.rls_test_public_menu_item
+  FOR SELECT TO repute_app_runtime
+  USING (
+    available = TRUE
+    AND EXISTS (
+      SELECT 1 FROM public.rls_test_public_menu m
+       WHERE m.id = menu_id
+    )
+  );
+GRANT SELECT ON public.rls_test_public_menu, public.rls_test_public_menu_item TO repute_app_runtime;
 
 -- AdminAccess and AdminInvitation use their production table/column names.
 CREATE TABLE IF NOT EXISTS public."AdminAccess" (
