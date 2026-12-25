@@ -344,11 +344,13 @@ test('signed request identity is verified and transaction-local under a restrict
       'accepted invitation token cannot be reused'
     );
 
-    const acceptedInvitation = await prisma.$transaction(async tx =>
-      tx.$queryRawUnsafe(
-        'SELECT * FROM private.accept_admin_invitation($1, $2)',
-        invitationTokenHash,
-        userA
+    const acceptedInvitation = await requestDbContext.run({ assertion: validA }, () =>
+      prisma.$transaction(async tx =>
+        tx.$queryRawUnsafe(
+          'SELECT * FROM private.accept_admin_invitation($1, $2)',
+          invitationTokenHash,
+          userA
+        )
       )
     );
     assert.equal(acceptedInvitation[0]?.id, 'invite-valid', 'single-use acceptance helper claims the invitation');
