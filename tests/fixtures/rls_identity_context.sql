@@ -40,6 +40,7 @@ DECLARE
   v_issued_at BIGINT;
   v_expires_at BIGINT;
   v_now BIGINT;
+  v_actor_type TEXT;
 BEGIN
   v_assertion := current_setting('app.request_assertion', TRUE);
   IF v_assertion IS NULL OR length(v_assertion) > 4096 THEN
@@ -67,21 +68,40 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  IF v_payload->>'sub' IS NULL
-     OR v_payload->>'kid' IS NULL
-     OR jsonb_typeof(v_payload->'sids') IS DISTINCT FROM 'array' THEN
+  IF jsonb_typeof(v_payload->'actor_type') IS DISTINCT FROM 'string'
+     OR v_payload->>'kid' IS NULL THEN
     RETURN NULL;
   END IF;
-  IF jsonb_array_length(v_payload->'sids') = 0 THEN
-    RETURN NULL;
-  END IF;
-  IF jsonb_array_length(v_payload->'sids') > 8
-     OR EXISTS (
-       SELECT 1
-         FROM jsonb_array_elements(v_payload->'sids') AS elements(value)
-        WHERE jsonb_typeof(elements.value) IS DISTINCT FROM 'string'
-           OR elements.value = '""'::jsonb
-     ) THEN
+
+  v_actor_type := v_payload->>'actor_type';
+  IF v_actor_type = 'user' THEN
+    IF jsonb_typeof(v_payload->'sub') IS DISTINCT FROM 'string'
+       OR jsonb_typeof(v_payload->'sids') IS DISTINCT FROM 'array'
+       OR jsonb_array_length(v_payload->'sids') = 0
+       OR jsonb_array_length(v_payload->'sids') > 8
+       OR EXISTS (
+         SELECT 1
+           FROM jsonb_array_elements(v_payload->'sids') AS elements(value)
+          WHERE jsonb_typeof(elements.value) IS DISTINCT FROM 'string'
+             OR elements.value = '""'::jsonb
+       ) THEN
+      RETURN NULL;
+    END IF;
+  ELSIF v_actor_type = 'worker' THEN
+    IF jsonb_typeof(v_payload->'worker') IS DISTINCT FROM 'string'
+       OR v_payload->>'worker' IS NULL
+       OR jsonb_typeof(v_payload->'scopes') IS DISTINCT FROM 'array'
+       OR jsonb_array_length(v_payload->'scopes') = 0
+       OR jsonb_array_length(v_payload->'scopes') > 16
+       OR EXISTS (
+         SELECT 1
+           FROM jsonb_array_elements(v_payload->'scopes') AS elements(value)
+          WHERE jsonb_typeof(elements.value) IS DISTINCT FROM 'string'
+             OR elements.value = '""'::jsonb
+       ) THEN
+      RETURN NULL;
+    END IF;
+  ELSE
     RETURN NULL;
   END IF;
 
@@ -136,7 +156,8 @@ CREATE POLICY session_read_signed_subject
   ON public."Session"
   FOR SELECT TO repute_app_runtime
   USING (
-    "userId" = (private.assertion_claims()->>'sub')
+    private.assertion_claims()->>'actor_type' = 'user'
+    AND "userId" = (private.assertion_claims()->>'sub')
     AND "id" IN (SELECT jsonb_array_elements_text(private.assertion_claims()->'sids'))
   );
 CREATE POLICY session_read_for_context_owner
@@ -172,7 +193,8 @@ SET search_path = pg_catalog, private, public
 AS $function$
   SELECT s."userId"
     FROM public."Session" s
-   WHERE s."id" IN (SELECT jsonb_array_elements_text(private.assertion_claims()->'sids'))
+   WHERE private.assertion_claims()->>'actor_type' = 'user'
+     AND s."id" IN (SELECT jsonb_array_elements_text(private.assertion_claims()->'sids'))
      AND s."userId" = (private.assertion_claims()->>'sub')
      AND s."expiresAt" > statement_timestamp()
    LIMIT 1
@@ -180,6 +202,39 @@ $function$;
 
 REVOKE ALL ON FUNCTION private.current_request_user_id() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.current_request_user_id() TO repute_app_runtime;
+
+CREATE OR REPLACE FUNCTION private.current_worker_name()
+RETURNS TEXT
+LANGUAGE SQL
+STABLE
+SET search_path = pg_catalog, private
+AS $function$
+  SELECT CASE WHEN claims->>'actor_type' = 'worker' THEN claims->>'worker' ELSE NULL END
+    FROM (SELECT private.assertion_claims() AS claims) verified
+$function$;
+
+CREATE OR REPLACE FUNCTION private.worker_has_scope(p_scope TEXT)
+RETURNS BOOLEAN
+LANGUAGE SQL
+STABLE
+SET search_path = pg_catalog, private
+AS $function$
+  SELECT COALESCE(
+    claims->>'actor_type' = 'worker'
+    AND EXISTS (
+      SELECT 1
+        FROM jsonb_array_elements_text(claims->'scopes') AS allowed(scope)
+       WHERE allowed.scope = p_scope
+    ),
+    FALSE
+  )
+    FROM (SELECT private.assertion_claims() AS claims) verified
+$function$;
+
+REVOKE ALL ON FUNCTION private.current_worker_name() FROM PUBLIC;
+REVOKE ALL ON FUNCTION private.worker_has_scope(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.current_worker_name() TO repute_app_runtime;
+GRANT EXECUTE ON FUNCTION private.worker_has_scope(TEXT) TO repute_app_runtime;
 
 -- Minimal RLS-protected table proving that a raw user-id GUC cannot grant access.
 CREATE TABLE public.rls_test_resource (
@@ -197,3 +252,26 @@ CREATE POLICY rls_test_resource_owner_insert
   FOR INSERT TO repute_app_runtime
   WITH CHECK (owner_user_id = private.current_request_user_id());
 GRANT SELECT, INSERT ON public.rls_test_resource TO repute_app_runtime;
+
+-- Worker-only queue/resource table proves signed worker allowlists.
+CREATE TABLE public.rls_test_worker_resource (
+  id TEXT PRIMARY KEY,
+  worker_name TEXT NOT NULL,
+  body TEXT NOT NULL
+);
+ALTER TABLE public.rls_test_worker_resource ENABLE ROW LEVEL SECURITY;
+CREATE POLICY rls_test_worker_resource_select
+  ON public.rls_test_worker_resource
+  FOR SELECT TO repute_app_runtime
+  USING (
+    worker_name = private.current_worker_name()
+    AND private.worker_has_scope('TrialReminderDelivery')
+  );
+CREATE POLICY rls_test_worker_resource_insert
+  ON public.rls_test_worker_resource
+  FOR INSERT TO repute_app_runtime
+  WITH CHECK (
+    worker_name = private.current_worker_name()
+    AND private.worker_has_scope('TrialReminderDelivery')
+  );
+GRANT SELECT, INSERT ON public.rls_test_worker_resource TO repute_app_runtime;
