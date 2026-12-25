@@ -159,6 +159,8 @@ BEGIN
        RETURN NULL;
      END IF;
 
+  END IF;
+
   v_key_id := v_payload->>'kid';
   v_issued_at := (v_payload->>'iat')::BIGINT;
   v_expires_at := (v_payload->>'exp')::BIGINT;
