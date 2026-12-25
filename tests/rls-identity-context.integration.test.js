@@ -182,6 +182,15 @@ test('signed request identity is verified and transaction-local under a restrict
       issuedAt: now,
       ttlSeconds: 30
     });
+    const publicDisabledQrToken = signPublicAssertion({
+      scope: 'qr_scan',
+      qrId: 'qr-public-disabled',
+      businessId: 'business-a',
+      secret: publicSecret,
+      keyId: 'rls-public-test-key',
+      issuedAt: now,
+      ttlSeconds: 30
+    });
 
     assert.equal(await identify(validA), userA, 'valid signed assertion resolves its session user');
     assert.equal(await identify(validB), userB, 'a second transaction resolves only its own user');
@@ -212,6 +221,25 @@ test('signed request identity is verified and transaction-local under a restrict
       return rows.map(row => row.id);
     });
     assert.deepEqual(publicQrRows, ['qr-public-a'], 'public QR context can see only its active QR');
+
+    const disabledQrRows = await requestDbContext.run({ assertion: publicDisabledQrToken }, async () => {
+      const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_public_qr ORDER BY id');
+      return rows.map(row => row.id);
+    });
+    assert.deepEqual(disabledQrRows, [], 'public context cannot read a QR after it has been disabled');
+
+    await assert.rejects(
+      requestDbContext.run({ assertion: publicDisabledQrToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_public_scan ("id", "qr_id", "business_id") VALUES ($1, $2, $3)',
+          'scan-disabled-qr',
+          'qr-public-disabled',
+          'business-a'
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'public context cannot scan a disabled QR'
+    );
 
     const publicScanUpdate = await requestDbContext.run({ assertion: publicQrToken }, () =>
       scopedPrisma.$queryRawUnsafe(
