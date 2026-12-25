@@ -111,7 +111,7 @@ export function createRequestScopedPrisma(baseClient, storage = requestDbContext
           if (!assertion) return target.$transaction(arg, options);
 
           if (context.tx) {
-            if (typeof arg === 'function') return arg(context.tx);
+            if (typeof arg === 'function') return arg(createRequestScopedPrisma(context.tx, storage));
             throw new Error('Batch Prisma transactions are not supported inside an active request transaction.');
           }
 
