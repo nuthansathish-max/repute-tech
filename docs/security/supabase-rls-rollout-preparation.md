@@ -252,3 +252,8 @@ GitHub Actions workflow `verify-admin-access` completed successfully on commit `
 A stronger follow-up has since been added: the workflow now creates a second clean `migration_test` database, installs only the minimal pre-existing core tables, and applies all migrations there before reapplying them to the Prisma-created database. The new clean-database fixture/workflow commit is `2dd269a4d9c3ea4b0f0edbfeba165bda4a9877e9`; its CI run was queued at the time of this note, so clean-database migration creation is still pending verification.
 
 All these operations occurred only inside disposable GitHub Actions PostgreSQL containers. No Supabase project was written to, and no Render deployment or merge occurred.
+
+
+## Migration deployment process remains a separate blocker
+
+The repository's current package scripts expose `prisma migrate dev`, but the new additive SQL files are in the repository-level `migrations/` directory, not Prisma's `prisma/migrations/` deployment history. There is no verified production-safe runner/release step for applying these raw SQL files. The GitHub Actions workflow applies them with `psql` only to disposable databases. Do not remove runtime DDL or switch the Render service to a restricted DB role until a controlled migration execution path, backup/rollback plan, and target-environment schema comparison are in place.
