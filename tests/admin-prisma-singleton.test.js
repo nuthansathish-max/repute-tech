@@ -11,10 +11,14 @@ const sharedClientFiles = [
   'admin-two-factor.js',
   'admin-dangerous-actions.js',
   'manual-subscription-upi.js',
-  'notification-preload.js'
+  'notification-preload.js',
+  'business-permissions.js',
+  'feature-entitlements.js',
+  'authoritative-public-order.js',
+  'customer-order-and-owner-management.js'
 ];
 
-test('main and Admin modules use the single shared Prisma client', async () => {
+test('main, Admin and route modules use the single shared Prisma client', async () => {
   for (const path of sharedClientFiles) {
     const source = await readFile(new URL('../' + path, import.meta.url), 'utf8');
     assert.ok(source.includes("import { prisma } from './db.js';"), path);
