@@ -44,6 +44,7 @@ on:
       - 'tests/admin-password-recovery.test.js'
       - 'schema.prisma'
       - 'migrations/**'
+      - 'tests/fixtures/migration_base_schema.sql'
       - 'admin-management.js'
       - 'admin-two-factor.js'
       - 'server.js'
