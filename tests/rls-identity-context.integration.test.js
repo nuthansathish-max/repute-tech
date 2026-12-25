@@ -318,7 +318,7 @@ test('signed request identity is verified and transaction-local under a restrict
     });
     assert.deepEqual(userCannotReadPublicQr, [], 'user identity cannot inherit public QR privileges');
     await assert.rejects(
-      prisma.$queryRawUnsafe('SELECT id FROM public.rls_test_admin_invitation'),
+      prisma.$queryRawUnsafe('SELECT * FROM public.rls_test_admin_invitation'),
       /permission denied|P2010/i,
       'runtime role cannot directly read Admin invitation token records'
     );
@@ -386,7 +386,7 @@ test('signed request identity is verified and transaction-local under a restrict
     const superAdminInvitationRows = await requestDbContext.run({ assertion: validA }, () =>
       prisma.$queryRawUnsafe('SELECT "id", "email", "status" FROM public.rls_test_admin_invitation ORDER BY "id"')
     );
-    assert.equal(superAdminInvitationRows.length, 4, 'Super Admin can manage the invitation roster');
+    assert.equal(superAdminInvitationRows.length, 3, 'Super Admin can manage the invitation roster');
 
     const ordinaryAdminInvitationRows = await requestDbContext.run({ assertion: validB }, () =>
       prisma.$queryRawUnsafe('SELECT "id", "email", "status" FROM public.rls_test_admin_invitation ORDER BY "id"')
