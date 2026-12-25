@@ -356,3 +356,10 @@ No broad `USING (true)` policy, public table grant, or shared unrestricted worke
 ## Worker actor proof-of-concept added (test-only)
 
 The disposable identity fixture now also supports a separately keyed `worker` actor assertion with a bounded list of table/action scopes. A dedicated policy helper exposes only the verified worker name and whether a named scope is present. The test-only worker resource table checks that a trial-reminder worker cannot read or write announcement-worker rows, that a worker assertion cannot become a user session, and that the worker key is separate from the user identity key. The current CI run for this extension is pending. This is not yet an application worker integration or a production migration; the real workers still need per-worker action inventories and separate authorization tests.
+
+
+### Worker scope proof passed in disposable PostgreSQL
+
+The worker extension passed on commit `3a9dbc99579ca2e21ef0e5cceb043126542500db` (run `51741591887`). The same restricted LOGIN role could access only rows matching the signed worker name and the `TrialReminderDelivery` scope. An announcement worker could not read the trial queue; worker assertions could not read user-session or user-tenant rows; a trial worker could not insert rows for another worker. The user, worker and database-signing keys were separate in the fixture. The expected denied insert and signing-key read appeared in PostgreSQL logs while all assertions passed. The complete workflow concluded `success`.
+
+A separate public QR scan proof has now been added and is awaiting CI. It tests one-QR/one-business capability, active QR enforcement, scan-only scope, and rejects foreign QR/business spoofing. This remains test-only.
