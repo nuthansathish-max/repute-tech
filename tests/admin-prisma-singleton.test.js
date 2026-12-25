@@ -20,7 +20,6 @@ const sharedClientFiles = [
   'qr-history.js',
   'owner-orders-route-fix.js',
   'orderRoutes.js',
-  'subscription-trial-columns.js',
   'subscription-plan-sync.js',
   'advanced-analytics.js',
   'whatsapp-automation.js',
