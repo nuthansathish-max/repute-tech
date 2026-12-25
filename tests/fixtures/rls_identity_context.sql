@@ -75,6 +75,15 @@ BEGIN
   IF jsonb_array_length(v_payload->'sids') = 0 THEN
     RETURN NULL;
   END IF;
+  IF jsonb_array_length(v_payload->'sids') > 8
+     OR EXISTS (
+       SELECT 1
+         FROM jsonb_array_elements(v_payload->'sids') AS elements(value)
+        WHERE jsonb_typeof(elements.value) IS DISTINCT FROM 'string'
+           OR elements.value = '""'::jsonb
+     ) THEN
+    RETURN NULL;
+  END IF;
 
   v_key_id := v_payload->>'kid';
   v_issued_at := (v_payload->>'iat')::BIGINT;
