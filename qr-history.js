@@ -1,11 +1,10 @@
 import express from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from './db.js';
 import { getCookie, tokenHash } from './auth.js';
 import { hasGlobalSuperAdminAccess } from './admin-access.js';
 
 // The QR list endpoint is intentionally kept here as a compatibility override.
 // Every displayed/downloaded QR must encode the public customer hub URL.
-const prisma = new PrismaClient();
 const previousGet = express.application.get;
 
 async function sessionUser(req) {
