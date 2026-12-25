@@ -30,6 +30,9 @@ test('versioned migrations own the runtime-managed Admin and notification tables
     '../migrations/20261225_admin_two_factor_tables.sql',
     '../migrations/20261225_admin_push_tables.sql',
     '../migrations/20261225_admin_announcements_trial_reminders.sql',
+    '../migrations/20261225_admin_recovery_dangerous_actions.sql',
+    '../migrations/20261225_admin_webhooks_settings.sql',
+    '../migrations/20261225_business_category_details.sql',
     '../migrations/20261225_existing_model_column_alignment.sql'
   ];
   for (const path of migrationFiles) {
