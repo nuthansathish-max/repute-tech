@@ -20,6 +20,37 @@ CREATE TABLE private.request_signing_keys (
 REVOKE ALL ON TABLE private.request_signing_keys FROM PUBLIC, repute_app_runtime;
 GRANT SELECT ON TABLE private.request_signing_keys TO rls_context_owner;
 
+-- Fixed-length HMAC hex strings are compared without an early exit on the first
+-- differing byte. This is a test-fixture mitigation, not a substitute for review
+-- of PostgreSQL/platform timing behavior.
+CREATE OR REPLACE FUNCTION private.constant_time_text_equal(p_left TEXT, p_right TEXT)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+IMMUTABLE
+STRICT
+SET search_path = pg_catalog
+AS $function$
+DECLARE
+  v_left BYTEA := convert_to(p_left, 'UTF8');
+  v_right BYTEA := convert_to(p_right, 'UTF8');
+  v_difference INTEGER := 0;
+  v_index INTEGER;
+BEGIN
+  IF octet_length(v_left) <> octet_length(v_right) THEN
+    RETURN FALSE;
+  END IF;
+  IF octet_length(v_left) = 0 THEN
+    RETURN TRUE;
+  END IF;
+  FOR v_index IN 0..octet_length(v_left) - 1 LOOP
+    v_difference := v_difference | (get_byte(v_left, v_index) # get_byte(v_right, v_index));
+  END LOOP;
+  RETURN v_difference = 0;
+END;
+$function$;
+REVOKE ALL ON FUNCTION private.constant_time_text_equal(TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.constant_time_text_equal(TEXT, TEXT) TO rls_context_owner;
+
 -- This SECURITY DEFINER helper only verifies a signed assertion and returns
 -- non-secret claims. Its NOLOGIN owner can read only the private signing-key table.
 CREATE OR REPLACE FUNCTION private.assertion_claims()
@@ -150,7 +181,7 @@ BEGIN
     'hex'
   );
 
-  IF v_expected_signature <> v_parts[2] THEN
+  IF NOT private.constant_time_text_equal(v_expected_signature, v_parts[2]) THEN
     RETURN NULL;
   END IF;
 
@@ -182,20 +213,33 @@ CREATE POLICY session_read_signed_subject
 CREATE POLICY session_read_for_context_owner
   ON public."Session"
   FOR SELECT TO rls_context_owner
-  USING (current_user = 'rls_context_owner');
+  USING (
+    current_user = 'rls_context_owner'
+    AND (
+      (
+        "userId" = private.assertion_claims()->>'sub'
+        AND "id" IN (SELECT jsonb_array_elements_text(private.assertion_claims()->'sids'))
+      )
+      OR "tokenHash" = current_setting('app.session_bootstrap_token_hash', TRUE)
+    )
+  );
 
 CREATE OR REPLACE FUNCTION private.lookup_session_identity(p_token_hash TEXT)
 RETURNS TABLE(user_id TEXT, session_id TEXT, expires_at TIMESTAMP(3))
-LANGUAGE SQL
-STABLE
+LANGUAGE plpgsql
+VOLATILE
 SECURITY DEFINER
 SET search_path = pg_catalog, private, public
 AS $function$
-  SELECT s."userId", s."id", s."expiresAt"
-    FROM public."Session" s
-   WHERE s."tokenHash" = p_token_hash
-     AND s."expiresAt" > statement_timestamp()
-   LIMIT 1
+BEGIN
+  PERFORM set_config('app.session_bootstrap_token_hash', p_token_hash, TRUE);
+  RETURN QUERY
+    SELECT s."userId", s."id", s."expiresAt"
+      FROM public."Session" s
+     WHERE s."tokenHash" = p_token_hash
+       AND s."expiresAt" > statement_timestamp()
+     LIMIT 1;
+END;
 $function$;
 
 GRANT CREATE ON SCHEMA private TO rls_context_owner;
@@ -424,11 +468,10 @@ AS $function$
      AND a."isActive" = TRUE
    LIMIT 1
 $function$;
-CREATE POLICY rls_admin_access_owner
+CREATE POLICY rls_admin_access_owner_read
   ON public."AdminAccess"
-  FOR ALL TO rls_context_owner
-  USING (current_user = 'rls_context_owner')
-  WITH CHECK (current_user = 'rls_context_owner');
+  FOR SELECT TO rls_context_owner
+  USING ("userId" = private.current_request_user_id());
 CREATE POLICY rls_admin_access_read
   ON public."AdminAccess"
   FOR SELECT TO repute_app_runtime
@@ -472,8 +515,14 @@ ALTER TABLE public."AdminInvitation" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY rls_admin_invitation_bootstrap_owner
   ON public."AdminInvitation"
   FOR ALL TO rls_context_owner
-  USING (current_user = 'rls_context_owner')
-  WITH CHECK (current_user = 'rls_context_owner');
+  USING (
+    current_user = 'rls_context_owner'
+    AND "tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
+  )
+  WITH CHECK (
+    current_user = 'rls_context_owner'
+    AND "tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
+  );
 CREATE POLICY rls_admin_invitation_super_admin
   ON public."AdminInvitation"
   FOR ALL TO repute_app_runtime
@@ -493,38 +542,46 @@ RETURNS TABLE (
   "name" TEXT,
   "invitedByUserId" TEXT
 )
-LANGUAGE SQL
-STABLE
+LANGUAGE plpgsql
+VOLATILE
 SECURITY DEFINER
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog, private, public
 AS $function$
-  SELECT i."id", i."email", i."name", i."invitedByUserId"
-    FROM public."AdminInvitation" i
-   WHERE i."tokenHash" = p_token_hash
-     AND i."status" = 'PENDING'
-     AND i."expiresAt" > CURRENT_TIMESTAMP
-   LIMIT 1
+BEGIN
+  PERFORM set_config('app.admin_invitation_token_hash', p_token_hash, TRUE);
+  RETURN QUERY
+    SELECT i."id", i."email", i."name", i."invitedByUserId"
+      FROM public."AdminInvitation" i
+     WHERE i."tokenHash" = p_token_hash
+       AND i."status" = 'PENDING'
+       AND i."expiresAt" > CURRENT_TIMESTAMP
+     LIMIT 1;
+END;
 $function$;
 
 CREATE OR REPLACE FUNCTION private.accept_admin_invitation(p_token_hash TEXT, p_user_id TEXT)
 RETURNS TABLE ("id" TEXT, "invitedByUserId" TEXT)
-LANGUAGE SQL
+LANGUAGE plpgsql
 VOLATILE
 SECURITY DEFINER
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog, private, public
 AS $function$
-  UPDATE public."AdminInvitation" i
-     SET "status" = 'ACCEPTED',
-         "acceptedUserId" = p_user_id,
-         "acceptedAt" = CURRENT_TIMESTAMP,
-         "updatedAt" = CURRENT_TIMESTAMP
-   WHERE i."tokenHash" = p_token_hash
-     AND i."status" = 'PENDING'
-     AND i."expiresAt" > CURRENT_TIMESTAMP
-     AND p_user_id IS NOT NULL
-     AND length(p_user_id) > 0
-     AND p_user_id = private.current_request_user_id()
-  RETURNING i."id", i."invitedByUserId"
+BEGIN
+  PERFORM set_config('app.admin_invitation_token_hash', p_token_hash, TRUE);
+  RETURN QUERY
+    UPDATE public."AdminInvitation" i
+       SET "status" = 'ACCEPTED',
+           "acceptedUserId" = p_user_id,
+           "acceptedAt" = CURRENT_TIMESTAMP,
+           "updatedAt" = CURRENT_TIMESTAMP
+     WHERE i."tokenHash" = p_token_hash
+       AND i."status" = 'PENDING'
+       AND i."expiresAt" > CURRENT_TIMESTAMP
+       AND p_user_id IS NOT NULL
+       AND length(p_user_id) > 0
+       AND p_user_id = private.current_request_user_id()
+    RETURNING i."id", i."invitedByUserId";
+END;
 $function$;
 
 ALTER FUNCTION private.lookup_admin_invitation(TEXT) OWNER TO rls_context_owner;
