@@ -1,6 +1,4 @@
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import { prisma } from './db.js';
 
 function normalize(value){
   return String(value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
