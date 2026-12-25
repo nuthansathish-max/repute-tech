@@ -42,26 +42,14 @@ test('Google Authenticator enrollment URI uses matching issuer and TOTP paramete
 });
 
 
-test('2FA schema initialization is shared across concurrent requests and cached per Prisma client', async () => {
-  const statements = [];
-  const client = { $executeRawUnsafe: async (sql) => { statements.push(sql); return 0; } };
-  await Promise.all([
+test('2FA schema compatibility helper performs no runtime DDL', async () => {
+  const client = { $executeRawUnsafe: async () => { throw new Error('runtime DDL must not execute'); } };
+  const results = await Promise.all([
     ensureAdminTwoFactorTables(client),
     ensureAdminTwoFactorTables(client),
     ensureAdminTwoFactorTables(client)
   ]);
-  const firstCount = statements.length;
-  assert.equal(firstCount, 10, 'one CREATE, eight additive column checks, and one challenge CREATE');
-  await ensureAdminTwoFactorTables(client);
-  assert.equal(statements.length, firstCount, 'subsequent calls must not rerun DDL');
-});
-
-test('2FA schema initialization can retry after a transient setup failure', async () => {
-  let attempts = 0;
-  const client = { $executeRawUnsafe: async () => { attempts += 1; if (attempts === 1) throw new Error('temporary database error'); return 0; } };
-  await assert.rejects(ensureAdminTwoFactorTables(client), /temporary database error/);
-  await ensureAdminTwoFactorTables(client);
-  assert.equal(attempts, 11, 'failed first statement is retried, then the remaining nine complete');
+  assert.deepEqual(results, [true, true, true]);
 });
 
 test('admin 2FA is temporarily disabled without deleting its implementation or records', () => {
