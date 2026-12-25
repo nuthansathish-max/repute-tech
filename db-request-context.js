@@ -28,8 +28,45 @@ export function signRequestAssertion({
   const payload = Buffer.from(JSON.stringify({
     iss: 'reputetechs.in',
     aud: 'repute-db',
+    actor_type: 'user',
     sub: String(userId),
     sids: ids,
+    kid: String(keyId),
+    iat: issuedAt,
+    exp: issuedAt + ttlSeconds
+  })).toString('base64url');
+  const signature = createHmac('sha256', secret).update(payload).digest('hex');
+  return payload + '.' + signature;
+}
+
+export function signWorkerAssertion({
+  workerName,
+  scopes,
+  secret = process.env.RLS_WORKER_HMAC_KEY,
+  keyId = process.env.RLS_WORKER_IDENTITY_KEY_ID || 'worker-primary',
+  issuedAt = Math.floor(Date.now() / 1000),
+  ttlSeconds = 45
+}) {
+  const allowedScopes = [...new Set((scopes || []).map(value => String(value || '')).filter(Boolean))];
+  if (!workerName || allowedScopes.length === 0 || allowedScopes.length > 16) {
+    throw new Error('A worker assertion requires a worker name and one to sixteen scopes.');
+  }
+  if (typeof secret !== 'string' || Buffer.byteLength(secret, 'utf8') < 32) {
+    throw new Error('RLS_WORKER_HMAC_KEY must contain at least 32 bytes.');
+  }
+  if (!Number.isInteger(ttlSeconds) || ttlSeconds < 1 || ttlSeconds > 60) {
+    throw new Error('Worker assertion lifetime must be between 1 and 60 seconds.');
+  }
+  if (!Number.isInteger(issuedAt) || !keyId) {
+    throw new Error('Worker assertion issue time and key ID are required.');
+  }
+
+  const payload = Buffer.from(JSON.stringify({
+    iss: 'reputetechs.in',
+    aud: 'repute-db',
+    actor_type: 'worker',
+    worker: String(workerName),
+    scopes: allowedScopes,
     kid: String(keyId),
     iat: issuedAt,
     exp: issuedAt + ttlSeconds
