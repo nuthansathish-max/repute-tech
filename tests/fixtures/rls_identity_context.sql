@@ -523,6 +523,7 @@ AS $function$
      AND i."expiresAt" > CURRENT_TIMESTAMP
      AND p_user_id IS NOT NULL
      AND length(p_user_id) > 0
+     AND p_user_id = private.current_request_user_id()
   RETURNING i."id", i."invitedByUserId"
 $function$;
 
