@@ -32,6 +32,7 @@ test('signed request identity is verified and transaction-local under a restrict
   const adminPrisma = new PrismaClient({ datasources: { db: { url: process.env.ADMIN_DATABASE_URL || process.env.DATABASE_URL } } });
   const scopedPrisma = prisma;
   const secret = randomBytes(32).toString('hex');
+  const workerSecret = randomBytes(32).toString('hex');
   const userA = 'rls-user-' + randomUUID();
   const userB = 'rls-user-' + randomUUID();
   const sessionA = 'rls-session-' + randomUUID();
@@ -107,14 +108,21 @@ test('signed request identity is verified and transaction-local under a restrict
       expiresAt
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO private.request_signing_keys ("key_id", "secret", "enabled") VALUES ($1, $2, TRUE) ON CONFLICT ("key_id") DO UPDATE SET "secret" = EXCLUDED."secret", "enabled" = TRUE',
+      'INSERT INTO private.request_signing_keys ("key_id", "secret", "enabled") VALUES ($1, $2, TRUE), ($3, $4, TRUE) ON CONFLICT ("key_id") DO UPDATE SET "secret" = EXCLUDED."secret", "enabled" = TRUE',
       'rls-test-key',
-      secret
+      secret,
+      'rls-worker-test-key',
+      workerSecret
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public.rls_test_resource ("id", "owner_user_id", "body") VALUES ($1, $2, $3), ($4, $5, $6)',
       'resource-a', userA, 'private A data',
       'resource-b', userB, 'private B data'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public.rls_test_worker_resource ("id", "worker_name", "body") VALUES ($1, $2, $3), ($4, $5, $6)',
+      'trial-reminder-row', 'trial_reminder', 'trial queue data',
+      'announcement-row', 'announcement_publisher', 'announcement queue data'
     );
 
     const lookupA = await lookupSessionIdentity(tokenHashA);
@@ -130,6 +138,22 @@ test('signed request identity is verified and transaction-local under a restrict
     const now = Math.floor(Date.now() / 1000);
     const validA = signAssertion(makeClaims({ userId: lookupA.user_id, sessionIds: [lookupA.session_id, lookupAdminA.session_id], now }), secret);
     const validB = signAssertion(makeClaims({ userId: lookupB.user_id, sessionIds: [lookupB.session_id], now }), secret);
+    const workerToken = signWorkerAssertion({
+      workerName: 'trial_reminder',
+      scopes: ['TrialReminderDelivery'],
+      secret: workerSecret,
+      keyId: 'rls-worker-test-key',
+      issuedAt: now,
+      ttlSeconds: 45
+    });
+    const announcementWorkerToken = signWorkerAssertion({
+      workerName: 'announcement_publisher',
+      scopes: ['AdminAnnouncement'],
+      secret: workerSecret,
+      keyId: 'rls-worker-test-key',
+      issuedAt: now,
+      ttlSeconds: 45
+    });
 
     assert.equal(await identify(validA), userA, 'valid signed assertion resolves its session user');
     assert.equal(await identify(validB), userB, 'a second transaction resolves only its own user');
@@ -138,6 +162,44 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(await visibleSessionIds(null), [], 'Session RLS exposes no sessions without a signed assertion');
     assert.deepEqual(await visibleResourceIds(validA), ['resource-a'], 'RLS exposes only the signed-in user\'s rows');
     assert.deepEqual(await visibleResourceIds(validB), ['resource-b'], 'a separate signed assertion sees only the second user\'s rows');
+    const workerRows = await requestDbContext.run({ assertion: workerToken }, async () => {
+      const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_worker_resource ORDER BY id');
+      return rows.map(row => row.id);
+    });
+    assert.deepEqual(workerRows, ['trial-reminder-row'], 'a worker assertion can access only its allowlisted worker rows');
+
+    const otherWorkerRows = await requestDbContext.run({ assertion: announcementWorkerToken }, async () => {
+      const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_worker_resource ORDER BY id');
+      return rows.map(row => row.id);
+    });
+    assert.deepEqual(otherWorkerRows, [], 'a different worker scope cannot read the trial reminder queue');
+
+    const workerCannotReadUserRows = await requestDbContext.run({ assertion: workerToken }, async () => {
+      const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_resource ORDER BY id');
+      return rows.map(row => row.id);
+    });
+    assert.deepEqual(workerCannotReadUserRows, [], 'worker assertions do not become user identities');
+
+    await requestDbContext.run({ assertion: workerToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'INSERT INTO public.rls_test_worker_resource ("id", "worker_name", "body") VALUES ($1, $2, $3)',
+        'trial-reminder-created',
+        'trial_reminder',
+        'worker created row'
+      )
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: workerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_worker_resource ("id", "worker_name", "body") VALUES ($1, $2, $3)',
+          'cross-worker-created',
+          'announcement_publisher',
+          'must be denied'
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'a worker cannot write rows assigned to another worker'
+    );
     const scopedRowsA = await requestDbContext.run({ assertion: validA }, async () => {
       const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_resource ORDER BY id');
       return rows.map(row => row.id);
@@ -299,7 +361,9 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."Session" WHERE "id" IN ($1, $2, $3)', sessionA, sessionB, sessionAdminA).catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."User" WHERE "id" IN ($1, $2)', userA, userB).catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_resource WHERE "id" LIKE $1', 'resource-%').catch(() => {});
-    await adminPrisma.$executeRawUnsafe('DELETE FROM private.request_signing_keys WHERE "key_id" = $1', 'rls-test-key').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_worker_resource WHERE "id" LIKE $1', '%-row%').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_worker_resource WHERE "id" LIKE $1', '%-created').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM private.request_signing_keys WHERE "key_id" IN ($1, $2)', 'rls-test-key', 'rls-worker-test-key').catch(() => {});
     await prisma.$disconnect();
     await adminPrisma.$disconnect();
   }
