@@ -144,3 +144,25 @@ A targeted source/schema comparison confirms that runtime DDL is not yet represe
 These are verified schema-definition gaps, not proof that the live testing database lacks these tables or columns. Before creating migrations, compare the exact runtime DDL, Prisma model fields/relations/indexes, and a read-only catalog snapshot from the isolated testing database. Do not generate a migration from the runtime SQL alone. The current work has not changed any database schema.
 
 - The Admin access security workflow now includes `feature/rls-rollout-preparation` as a push branch and syntax-checks the four consolidated modules plus the expanded singleton test. The workflow is intended to validate this isolated branch; no production action is involved.
+
+
+## Expanded runtime DDL inventory (source review)
+
+The targeted review found additional runtime schema creation/alteration beyond the first group. The following operations must be reconciled with the Prisma schema and isolated database catalog before they are removed from application startup:
+
+| Runtime source | Runtime-managed objects | Prisma schema status |
+|---|---|---|
+| `admin-dangerous-actions.js` | `AdminRecoveryRecord`, `AdminIncident`, `AdminDangerousAction` and indexes | All three models absent |
+| `admin-management.js` | `AdminWebhookEndpoint`, `AdminWebhookDelivery`, `AdminAlertAction`, `AdminPlatformSetting`; adds `Business.adminFeatureFlags` and `PlanRequest.isCustom/customDetails/paidAt` | Four models absent; confirm column presence in the corresponding models |
+| `subscription-trial-columns.js` | `Subscription.trialStartedAt`, `Subscription.trialEndsAt` | Confirm fields are present in the current model before retiring script |
+| `notification-preload.js` | `Notification` table and indexes | Model exists; runtime DDL is abbreviated and omits schema relations/FKs, so do not use it as the canonical migration |
+| `business-permissions.js` | `BusinessMember.permissions` | Field absent from model |
+| `admin-access.js` | `AdminAccess`, `AdminPermission`, `AdminInvitation` and indexes | All three models absent |
+| `admin-two-factor.js` | `AdminTwoFactor`, `AdminTwoFactorChallenge`, diagnostic columns and indexes/constraints | Both models absent |
+| `admin-push.js` | `AdminPushSubscription`, `AdminPushDelivery` and indexes | Both models absent |
+| `trial-reminder-scheduler.js` | `TrialReminderDelivery` | Model absent |
+| `announcement-service.js` | `AdminAnnouncement` and index | Model absent |
+
+The repository currently has one checked-in SQL migration, `migrations/20261223_admin_password_recovery_tokens.sql`. It creates `AdminPasswordReset`, which *is* represented in `schema.prisma`; it enables RLS and revokes direct `anon`/`authenticated` access, but has no policy. This is compatible with the current server-mediated token flow only if the application database principal is intentionally allowed to access it; it is not a ready-to-use end-user RLS policy.
+
+The current `schema.prisma` contains 26 models. In addition to the missing runtime-created models listed above, the current source inventory is not yet proven exhaustive: generated SQL strings, helper functions, and less frequently used route modules still require a complete scan. No migration was generated from this inventory because the exact live testing catalog and existing data must be reconciled first.
