@@ -137,7 +137,7 @@ test('signed request identity is verified and transaction-local under a restrict
       'qr-public-disabled', 'business-a'
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO public.rls_test_admin_invitation ("id", "email", "name", "token_hash", "status", "invited_by_user_id", "expires_at") VALUES ($1, $2, $3, $4, $5, $6, $7), ($8, $9, $10, $11, $12, $13, $14), ($15, $16, $17, $18, $19, $20, $21)',
+      'INSERT INTO public.rls_test_admin_invitation ("id", "email", "name", "tokenHash", "status", "invitedByUserId", "expiresAt") VALUES ($1, $2, $3, $4, $5, $6, $7), ($8, $9, $10, $11, $12, $13, $14), ($15, $16, $17, $18, $19, $20, $21)',
       'invite-valid', 'valid@example.test', 'Valid Invite', invitationTokenHash, 'PENDING', userA, new Date(Date.now() + 3600000),
       'invite-expired', 'expired@example.test', 'Expired Invite', expiredInvitationTokenHash, 'PENDING', userA, new Date(Date.now() - 60000),
       'invite-accepted', 'accepted@example.test', 'Accepted Invite', acceptedInvitationTokenHash, 'ACCEPTED', userA, new Date(Date.now() + 3600000)
@@ -323,7 +323,7 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.equal(invitationLookup.length, 1, 'token bootstrap finds one pending unexpired invitation');
     assert.equal(invitationLookup[0].id, 'invite-valid');
     assert.equal(invitationLookup[0].email, 'valid@example.test');
-    assert.equal('token_hash' in invitationLookup[0], false, 'bootstrap does not return the token hash');
+    assert.equal('tokenHash' in invitationLookup[0], false, 'bootstrap does not return the token hash');
     assert.deepEqual(
       await prisma.$queryRawUnsafe('SELECT * FROM private.lookup_admin_invitation($1)', expiredInvitationTokenHash),
       [],
@@ -351,11 +351,11 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(acceptedAgain, [], 'the same invitation token cannot be accepted twice');
 
     const acceptedState = await adminPrisma.$queryRawUnsafe(
-      'SELECT "status", "accepted_user_id" FROM public.rls_test_admin_invitation WHERE "id" = $1',
+      'SELECT "status", "acceptedUserId" FROM public.rls_test_admin_invitation WHERE "id" = $1',
       'invite-valid'
     );
     assert.equal(acceptedState[0]?.status, 'ACCEPTED');
-    assert.equal(acceptedState[0]?.accepted_user_id, userA);
+    assert.equal(acceptedState[0]?.acceptedUserId, userA);
 
     const userCannotReadWorkerRows = await requestDbContext.run({ assertion: validA }, async () => {
       const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_worker_resource ORDER BY id');
