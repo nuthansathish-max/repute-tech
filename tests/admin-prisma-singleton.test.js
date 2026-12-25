@@ -36,7 +36,8 @@ const sharedClientFiles = [
   'onboarding-guard.js',
   'public-google-review-link.js',
   'public-qr.js',
-  'business-status.js'
+  'business-status.js',
+  'customerJourney.js'
 ];
 
 test('main, Admin and route modules use the single shared Prisma client', async () => {
