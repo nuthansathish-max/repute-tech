@@ -12,51 +12,9 @@ let installed = false;
 // Temporary production switch: preserve implementation and records while enrollment is paused.
 export const ADMIN_TWO_FACTOR_ENABLED = false;
 
-const adminTwoFactorTablePromises = new WeakMap();
-
-export async function ensureAdminTwoFactorTables(client = prisma) {
-  let pending = adminTwoFactorTablePromises.get(client);
-  if (!pending) {
-    pending = (async () => {
-  await client.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminTwoFactor" (
-    "userId" TEXT PRIMARY KEY,
-    "secretEnc" TEXT NOT NULL,
-    "enabled" BOOLEAN NOT NULL DEFAULT FALSE,
-    "recoveryHashes" JSONB NOT NULL DEFAULT '[]'::jsonb,
-    "lastUsedStep" BIGINT,
-    "setupSecretFingerprint" TEXT,
-    "lastAttemptAt" TIMESTAMP(3),
-    "lastAttemptCodeLength" INTEGER,
-    "lastAttemptDigitsOnly" BOOLEAN,
-    "lastAttemptSecretFingerprintMatches" BOOLEAN,
-    "lastAttemptTotpMatched" BOOLEAN,
-    "lastAttemptMatchedStepOffset" INTEGER,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-  )`);
-  await client.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastUsedStep" BIGINT');
-  await client.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "setupSecretFingerprint" TEXT');
-  await client.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastAttemptAt" TIMESTAMP(3)');
-  await client.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastAttemptCodeLength" INTEGER');
-  await client.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastAttemptDigitsOnly" BOOLEAN');
-  await client.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastAttemptSecretFingerprintMatches" BOOLEAN');
-  await client.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastAttemptTotpMatched" BOOLEAN');
-  await client.$executeRawUnsafe('ALTER TABLE "AdminTwoFactor" ADD COLUMN IF NOT EXISTS "lastAttemptMatchedStepOffset" INTEGER');
-  await client.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminTwoFactorChallenge" (
-    "tokenHash" TEXT PRIMARY KEY,
-    "userId" TEXT NOT NULL,
-    "attempts" INTEGER NOT NULL DEFAULT 0,
-    "expiresAt" TIMESTAMP(3) NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-  )`);
-      return true;
-    })().catch(error => {
-      adminTwoFactorTablePromises.delete(client);
-      throw error;
-    });
-    adminTwoFactorTablePromises.set(client, pending);
-  }
-  return pending;
+/** Schema is provisioned only by versioned migrations. */
+export async function ensureAdminTwoFactorTables(_client = prisma) {
+  return true;
 }
 
 export async function getAdminTwoFactor(userId) {
