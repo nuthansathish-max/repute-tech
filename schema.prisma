@@ -517,3 +517,27 @@ model AdminPushDelivery {
   @@unique([eventKey, endpoint])
   @@index([status, nextAttemptAt], map: "AdminPushDelivery_retry_idx")
 }
+
+
+model AdminAnnouncement {
+  id String @id
+  title String
+  message String
+  audience String @default("ALL")
+  businessIds Json @default("[]")
+  status String @default("DRAFT")
+  publishAt DateTime?
+  expiresAt DateTime?
+  publishedAt DateTime?
+  createdByUserId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  @@index([status, publishAt], map: "AdminAnnouncement_status_publishAt_idx")
+}
+
+model TrialReminderDelivery {
+  businessId String
+  reminderKey String
+  createdAt DateTime @default(now())
+  @@id([businessId, reminderKey])
+}
