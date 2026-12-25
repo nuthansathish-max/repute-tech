@@ -181,18 +181,23 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(concurrentA, ['resource-a'], 'concurrent request context A stays isolated');
     assert.deepEqual(concurrentB, ['resource-b'], 'concurrent request context B stays isolated');
 
+    let middlewareSignCount = 0;
     const identityMiddleware = createRequestIdentityMiddleware({
       enabled: true,
       lookupSessionIdentity,
       tokenHashFn: value => value,
-      signAssertion: ({ userId: id, sessionIds }) => signRequestAssertion({
+      signAssertion: ({ userId: id, sessionIds }) => {
+        middlewareSignCount += 1;
+        return signRequestAssertion({
         userId: id,
         sessionIds,
         secret,
         keyId: 'rls-test-key',
         issuedAt: now,
-        ttlSeconds: 45
-      }),
+        ttlSeconds: 45,
+        issuedAt: Math.floor(Date.now() / 1000)
+        });
+      },
       storage: requestDbContext
     });
     const middlewareRows = await new Promise((resolve, reject) => {
@@ -211,6 +216,7 @@ test('signed request identity is verified and transaction-local under a restrict
       );
     });
     assert.deepEqual(middlewareRows, ['resource-a'], 'request middleware combines same-user business and Admin sessions');
+    assert.ok(middlewareSignCount >= 2, 'the Prisma wrapper refreshes a short-lived assertion for the database operation');
 
     const conflictingCookieRows = await new Promise((resolve, reject) => {
       identityMiddleware(
