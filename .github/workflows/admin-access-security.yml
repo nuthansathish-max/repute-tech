@@ -158,6 +158,7 @@ jobs:
       - name: Run Admin access and invitation tests
         run: |
           npm run test:admin-access
+          node --test tests/admin-prisma-singleton.test.js
           npm run test:admin-invitation-email
           npm run test:admin-password-recovery
           npm run test:admin-invitation-body
