@@ -628,3 +628,21 @@ model AdminPlatformSetting {
   updatedByUserId String?
   updatedAt DateTime @default(now()) @updatedAt
 }
+
+
+model BusinessCategory {
+  businessId String @id @map("business_id")
+  category String
+  customCategory String? @map("custom_category")
+  createdAt DateTime @default(now()) @map("created_at")
+  @@map("BusinessCategory")
+}
+
+model BusinessDetails {
+  businessId String @id @map("business_id")
+  ownerCount Int @default(1) @map("owner_count")
+  address String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  @@map("BusinessDetails")
+}
