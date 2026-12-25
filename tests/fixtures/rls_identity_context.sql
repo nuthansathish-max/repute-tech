@@ -400,6 +400,56 @@ CREATE POLICY rls_test_public_scan_insert
 GRANT SELECT, UPDATE ON public.rls_test_public_qr TO repute_app_runtime;
 GRANT INSERT ON public.rls_test_public_scan TO repute_app_runtime;
 
+
+-- Minimal AdminAccess proof: only the owning user or active Super Admin can read.
+CREATE TABLE public.rls_test_admin_access (
+  user_id TEXT PRIMARY KEY,
+  role TEXT NOT NULL CHECK (role IN ('ADMIN', 'SUPER_ADMIN')),
+  is_active BOOLEAN NOT NULL DEFAULT TRUE
+);
+ALTER TABLE public.rls_test_admin_access ENABLE ROW LEVEL SECURITY;
+CREATE POLICY rls_test_admin_access_owner
+  ON public.rls_test_admin_access
+  FOR ALL TO rls_context_owner
+  USING (current_user = 'rls_context_owner')
+  WITH CHECK (current_user = 'rls_context_owner');
+CREATE POLICY rls_test_admin_access_read
+  ON public.rls_test_admin_access
+  FOR SELECT TO repute_app_runtime
+  USING (
+    user_id = private.current_request_user_id()
+    OR private.current_admin_role() = 'SUPER_ADMIN'
+  );
+CREATE POLICY rls_test_admin_access_manage
+  ON public.rls_test_admin_access
+  FOR INSERT TO repute_app_runtime
+  WITH CHECK (private.current_admin_role() = 'SUPER_ADMIN');
+CREATE POLICY rls_test_admin_access_update
+  ON public.rls_test_admin_access
+  FOR UPDATE TO repute_app_runtime
+  USING (private.current_admin_role() = 'SUPER_ADMIN')
+  WITH CHECK (private.current_admin_role() = 'SUPER_ADMIN');
+GRANT SELECT, INSERT, UPDATE ON public.rls_test_admin_access TO repute_app_runtime;
+GRANT SELECT ON public.rls_test_admin_access TO rls_context_owner;
+
+CREATE OR REPLACE FUNCTION private.current_admin_role()
+RETURNS TEXT
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+  SELECT a.role
+    FROM public.rls_test_admin_access a
+   WHERE a.user_id = private.current_request_user_id()
+     AND a.is_active = TRUE
+   LIMIT 1
+$function$;
+ALTER FUNCTION private.current_admin_role() OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.current_admin_role() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.current_admin_role() TO repute_app_runtime;
+GRANT EXECUTE ON FUNCTION private.current_request_user_id() TO rls_context_owner;
+
 -- Admin invitation acceptance uses a token-hash-only bootstrap surface.
 CREATE TABLE public.rls_test_admin_invitation (
   id TEXT PRIMARY KEY,
@@ -419,6 +469,16 @@ CREATE POLICY rls_test_admin_invitation_bootstrap_owner
   FOR ALL TO rls_context_owner
   USING (current_user = 'rls_context_owner')
   WITH CHECK (current_user = 'rls_context_owner');
+CREATE POLICY rls_test_admin_invitation_super_admin
+  ON public.rls_test_admin_invitation
+  FOR ALL TO repute_app_runtime
+  USING (private.current_admin_role() = 'SUPER_ADMIN')
+  WITH CHECK (private.current_admin_role() = 'SUPER_ADMIN');
+GRANT SELECT ("id", "email", "name", "status", "invitedByUserId", "acceptedUserId", "expiresAt", "acceptedAt", "revokedAt", "createdAt", "updatedAt")
+  ON public.rls_test_admin_invitation TO repute_app_runtime;
+GRANT INSERT ON public.rls_test_admin_invitation TO repute_app_runtime;
+GRANT UPDATE ("status", "acceptedUserId", "acceptedAt", "revokedAt", "updatedAt")
+  ON public.rls_test_admin_invitation TO repute_app_runtime;
 GRANT SELECT, UPDATE ON public.rls_test_admin_invitation TO rls_context_owner;
 
 CREATE OR REPLACE FUNCTION private.lookup_admin_invitation(p_token_hash TEXT)
