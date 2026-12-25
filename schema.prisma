@@ -111,6 +111,7 @@ model BusinessMember {
   userId String
   businessId String
   role UserRole
+  permissions Json @default("{}")
   user User @relation(fields:[userId],references:[id])
   business Business @relation(fields:[businessId],references:[id])
   @@unique([userId,businessId])
