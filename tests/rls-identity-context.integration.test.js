@@ -378,7 +378,7 @@ test('signed request identity is verified and transaction-local under a restrict
     const adminAccessRowsB = await requestDbContext.run({ assertion: validB }, () =>
       prisma.$queryRawUnsafe('SELECT "userId", role FROM public."AdminAccess" ORDER BY "userId"')
     );
-    assert.deepEqual(adminAccessRowsB, [{ user_id: userB, role: 'ADMIN' }], 'ordinary Admin can read only their own AdminAccess row');
+    assert.deepEqual(adminAccessRowsB, [{ userId: userB, role: 'ADMIN' }], 'ordinary Admin can read only their own AdminAccess row');
 
     const adminAccessRowsA = await requestDbContext.run({ assertion: validA }, () =>
       prisma.$queryRawUnsafe('SELECT "userId", role FROM public."AdminAccess" ORDER BY "userId"')
