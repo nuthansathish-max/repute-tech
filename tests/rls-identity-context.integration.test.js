@@ -97,6 +97,13 @@ test('signed request identity is verified and transaction-local under a restrict
       userB
     );
     await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public.rls_test_admin_access ("user_id", "role", "is_active") VALUES ($1, $2, TRUE), ($3, $4, TRUE)',
+      userA,
+      'SUPER_ADMIN',
+      userB,
+      'ADMIN'
+    );
+    await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."Session" ("id", "userId", "tokenHash", "expiresAt") VALUES ($1, $2, $3, $4), ($5, $6, $7, $8), ($9, $10, $11, $12)',
       sessionA,
       userA,
@@ -357,6 +364,72 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.equal(acceptedState[0]?.status, 'ACCEPTED');
     assert.equal(acceptedState[0]?.acceptedUserId, userA);
 
+    const adminRoleA = await requestDbContext.run({ assertion: validA }, () =>
+      prisma.$queryRawUnsafe('SELECT private.current_admin_role() AS role')
+    );
+    const adminRoleB = await requestDbContext.run({ assertion: validB }, () =>
+      prisma.$queryRawUnsafe('SELECT private.current_admin_role() AS role')
+    );
+    assert.equal(adminRoleA[0]?.role, 'SUPER_ADMIN');
+    assert.equal(adminRoleB[0]?.role, 'ADMIN');
+
+    const adminAccessRowsB = await requestDbContext.run({ assertion: validB }, () =>
+      prisma.$queryRawUnsafe('SELECT user_id, role FROM public.rls_test_admin_access ORDER BY user_id')
+    );
+    assert.deepEqual(adminAccessRowsB, [{ user_id: userB, role: 'ADMIN' }], 'ordinary Admin can read only their own AdminAccess row');
+
+    const adminAccessRowsA = await requestDbContext.run({ assertion: validA }, () =>
+      prisma.$queryRawUnsafe('SELECT user_id, role FROM public.rls_test_admin_access ORDER BY user_id')
+    );
+    assert.equal(adminAccessRowsA.length, 2, 'Super Admin can read the AdminAccess roster');
+
+    const superAdminInvitationRows = await requestDbContext.run({ assertion: validA }, () =>
+      prisma.$queryRawUnsafe('SELECT "id", "email", "status" FROM public.rls_test_admin_invitation ORDER BY "id"')
+    );
+    assert.equal(superAdminInvitationRows.length, 4, 'Super Admin can manage the invitation roster');
+
+    const ordinaryAdminInvitationRows = await requestDbContext.run({ assertion: validB }, () =>
+      prisma.$queryRawUnsafe('SELECT "id", "email", "status" FROM public.rls_test_admin_invitation ORDER BY "id"')
+    );
+    assert.deepEqual(ordinaryAdminInvitationRows, [], 'ordinary Admin cannot read the invitation roster');
+
+    await requestDbContext.run({ assertion: validA }, () =>
+      prisma.$executeRawUnsafe(
+        'INSERT INTO public.rls_test_admin_invitation ("id", "email", "name", "tokenHash", "status", "invitedByUserId", "expiresAt") VALUES ($1, $2, $3, $4, $5, $6, $7)',
+        'invite-created-super',
+        'created@example.test',
+        'Created Invite',
+        randomBytes(32).toString('hex'),
+        'PENDING',
+        userA,
+        new Date(Date.now() + 3600000)
+      )
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: validB }, () =>
+        prisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_admin_invitation ("id", "email", "name", "tokenHash", "status", "invitedByUserId", "expiresAt") VALUES ($1, $2, $3, $4, $5, $6, $7)',
+          'invite-created-admin',
+          'ordinary@example.test',
+          'Ordinary Invite',
+          randomBytes(32).toString('hex'),
+          'PENDING',
+          userB,
+          new Date(Date.now() + 3600000)
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'ordinary Admin cannot create invitations'
+    );
+
+    await assert.rejects(
+      requestDbContext.run({ assertion: validA }, () =>
+        prisma.$queryRawUnsafe('SELECT "tokenHash" FROM public.rls_test_admin_invitation')
+      ),
+      /permission denied|P2010/i,
+      'even Super Admin cannot read stored invitation token hashes'
+    );
+
     const userCannotReadWorkerRows = await requestDbContext.run({ assertion: validA }, async () => {
       const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_worker_resource ORDER BY id');
       return rows.map(row => row.id);
@@ -551,6 +624,7 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_scan WHERE "id" LIKE $1', 'scan-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_qr WHERE "id" LIKE $1', 'qr-public-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_admin_invitation WHERE "id" LIKE $1', 'invite-%').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_admin_access WHERE "user_id" IN ($1, $2)', userA, userB).catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM private.request_signing_keys WHERE "key_id" IN ($1, $2, $3)', 'rls-test-key', 'rls-worker-test-key', 'rls-public-test-key').catch(() => {});
     await prisma.$disconnect();
     await adminPrisma.$disconnect();
