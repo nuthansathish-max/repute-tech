@@ -51,6 +51,7 @@ on:
       - 'tests/fixtures/migration_base_schema.sql'
       - 'tests/fixtures/rls_identity_context.sql'
       - 'tests/rls-identity-context.integration.test.js'
+      - 'tests/public-order-route-registration.test.js'
       - 'admin-management.js'
       - 'admin-two-factor.js'
       - 'server.js'
@@ -133,6 +134,9 @@ jobs:
           node --check customerJourney.js
           node --check tests/admin-prisma-singleton.test.js
           node --check tests/rls-identity-context.integration.test.js
+          node --check authoritative-public-order.js
+          node --check customer-order-and-owner-management.js
+          node --check tests/public-order-route-registration.test.js
           node --check admin-access.js
           node --check db-pool.js
           node --check db.js
@@ -202,6 +206,7 @@ jobs:
           node --test tests/db-pool.test.js
           node --test tests/admin-invitation-inline-script.test.js
           node --test tests/admin-rbac.test.js
+          node --test tests/public-order-route-registration.test.js
           node --test tests/tenant-auth-isolation.test.js
           node --test tests/auth-feedback.test.js
           npm run test:security
