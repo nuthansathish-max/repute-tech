@@ -74,6 +74,7 @@ model User {
   notifications Notification[]
   planRequests PlanRequest[]
   adminPasswordResets AdminPasswordReset[]
+  paymentSubmissions SubscriptionPaymentSubmission[]
   adminAccess AdminAccess?
   createdAt DateTime @default(now())
 }
@@ -105,6 +106,7 @@ model Business {
   googleConnections GoogleConnection[]
   notifications Notification[]
   planRequests PlanRequest[]
+  paymentSubmissions SubscriptionPaymentSubmission[]
   whatsappConnection WhatsAppConnection?
 }
 model BusinessMember {
@@ -304,6 +306,7 @@ model PlanRequest {
   updatedAt DateTime @updatedAt
   business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
   user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  paymentSubmissions SubscriptionPaymentSubmission[]
   @@index([businessId,status,createdAt])
   @@index([userId,createdAt])
 }
@@ -645,4 +648,36 @@ model BusinessDetails {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
   @@map("BusinessDetails")
+}
+
+
+model SubscriptionUpiSettings {
+  id String @id
+  upiId String @default("")
+  accountName String @default("")
+  qrDataUrl String?
+  instructions String @default("")
+  updatedByUserId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model SubscriptionPaymentSubmission {
+  id String @id
+  planRequestId String
+  businessId String
+  userId String
+  utr String
+  proofDataUrl String?
+  status String @default("PENDING")
+  reviewNote String?
+  reviewedByUserId String?
+  reviewedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  planRequest PlanRequest @relation(fields: [planRequestId], references: [id], onDelete: Cascade)
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([status, createdAt(sort: Desc)], map: "SubscriptionPaymentSubmission_status_created_idx")
+  @@index([businessId, createdAt(sort: Desc)], map: "SubscriptionPaymentSubmission_business_idx")
 }
