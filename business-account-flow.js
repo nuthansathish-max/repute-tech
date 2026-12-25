@@ -54,20 +54,11 @@ async function readJsonBody(req){
   });
 }
 
-async function ensureCategoryTable(){
-  await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "BusinessCategory" ("business_id" TEXT PRIMARY KEY, "category" TEXT NOT NULL, "custom_category" TEXT, "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
-}
-
-async function ensureBusinessDetailsTable(){
-  await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "BusinessDetails" ("business_id" TEXT PRIMARY KEY, "owner_count" INTEGER NOT NULL DEFAULT 1, "address" TEXT, "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
-}
-
-async function ensureCustomPlanColumns(){await prisma.$executeRawUnsafe(`ALTER TABLE "PlanRequest" ADD COLUMN IF NOT EXISTS "isCustom" BOOLEAN NOT NULL DEFAULT FALSE`);await prisma.$executeRawUnsafe(`ALTER TABLE "PlanRequest" ADD COLUMN IF NOT EXISTS "customDetails" TEXT`)}
-
-async function ensureTrialColumns(){
-  await prisma.$executeRawUnsafe(`ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "trialStartedAt" TIMESTAMP(3)`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "trialEndsAt" TIMESTAMP(3)`);
-}
+// Business metadata and plan/trial columns are provisioned by versioned SQL migrations.
+async function ensureCategoryTable(){ return true; }
+async function ensureBusinessDetailsTable(){ return true; }
+async function ensureCustomPlanColumns(){ return true; }
+async function ensureTrialColumns(){ return true; }
 
 function mappedPrismaType(category){
   if(category==='restaurant_hotel_cafe')return 'RESTAURANT';
