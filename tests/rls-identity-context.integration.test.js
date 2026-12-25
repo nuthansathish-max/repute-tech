@@ -1,0 +1,137 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { PrismaClient } from '@prisma/client';
+
+const enabled = process.env.RUN_RLS_IDENTITY_TEST === 'true';
+
+function signAssertion(claims, secret) {
+  const payload = Buffer.from(JSON.stringify(claims)).toString('base64url');
+  const signature = createHmac('sha256', secret).update(payload).digest('hex');
+  return payload + '.' + signature;
+}
+
+function makeClaims({ userId, sessionId, now, overrides = {} }) {
+  return {
+    iss: 'reputetechs.in',
+    aud: 'repute-db',
+    sub: userId,
+    sid: sessionId,
+    kid: 'rls-test-key',
+    iat: now,
+    exp: now + 45,
+    ...overrides
+  };
+}
+
+test('signed request identity is verified and transaction-local under a restricted role', { skip: !enabled }, async () => {
+  const prisma = new PrismaClient();
+  const secret = randomBytes(32).toString('hex');
+  const userA = 'rls-user-' + randomUUID();
+  const userB = 'rls-user-' + randomUUID();
+  const sessionA = 'rls-session-' + randomUUID();
+  const sessionB = 'rls-session-' + randomUUID();
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+  async function identify(token, rawUserId) {
+    return prisma.$transaction(async tx => {
+      await tx.$executeRawUnsafe('SET LOCAL ROLE repute_app_runtime');
+      if (rawUserId) {
+        await tx.$queryRawUnsafe("SELECT set_config('app.user_id', $1, TRUE)", rawUserId);
+      }
+      if (token) {
+        await tx.$queryRawUnsafe("SELECT set_config('app.request_assertion', $1, TRUE)", token);
+      }
+      const rows = await tx.$queryRawUnsafe(
+        'SELECT private.current_request_user_id() AS user_id'
+      );
+      return rows[0]?.user_id ?? null;
+    });
+  }
+
+  try {
+    await prisma.$executeRawUnsafe(
+      'INSERT INTO public."User" ("id") VALUES ($1), ($2) ON CONFLICT ("id") DO NOTHING',
+      userA,
+      userB
+    );
+    await prisma.$executeRawUnsafe(
+      'INSERT INTO public."Session" ("id", "userId", "expiresAt") VALUES ($1, $2, $3), ($4, $5, $6)',
+      sessionA,
+      userA,
+      expiresAt,
+      sessionB,
+      userB,
+      expiresAt
+    );
+    await prisma.$executeRawUnsafe(
+      'INSERT INTO private.request_signing_keys ("key_id", "secret", "enabled") VALUES ($1, $2, TRUE) ON CONFLICT ("key_id") DO UPDATE SET "secret" = EXCLUDED."secret", "enabled" = TRUE',
+      'rls-test-key',
+      secret
+    );
+
+    const now = Math.floor(Date.now() / 1000);
+    const validA = signAssertion(makeClaims({ userId: userA, sessionId: sessionA, now }), secret);
+    const validB = signAssertion(makeClaims({ userId: userB, sessionId: sessionB, now }), secret);
+
+    assert.equal(await identify(validA), userA, 'valid signed assertion resolves its session user');
+    assert.equal(await identify(validB), userB, 'a second transaction resolves only its own user');
+    assert.equal(
+      await prisma.$queryRawUnsafe('SELECT private.current_request_user_id() AS user_id').then(rows => rows[0]?.user_id ?? null),
+      null,
+      'transaction-local assertion is cleared when the transaction ends'
+    );
+    assert.equal(await identify(null, userB), null, 'a plain app.user_id GUC cannot impersonate a user');
+
+    const [payloadA, signatureA] = validA.split('.');
+    const changedSignature = (signatureA[0] === '0' ? '1' : '0') + signatureA.slice(1);
+    assert.equal(await identify(payloadA + '.' + changedSignature), null, 'tampered signature is rejected');
+
+    const changedPayload = signAssertion(
+      makeClaims({ userId: userB, sessionId: sessionA, now }),
+      secret
+    ).split('.')[0] + '.' + signatureA;
+    assert.equal(await identify(changedPayload), null, 'a payload changed without a new signature is rejected');
+
+    const expired = signAssertion(
+      makeClaims({ userId: userA, sessionId: sessionA, now, overrides: { iat: now - 90, exp: now - 1 } }),
+      secret
+    );
+    assert.equal(await identify(expired), null, 'expired assertions are rejected');
+
+    const tooLong = signAssertion(
+      makeClaims({ userId: userA, sessionId: sessionA, now, overrides: { exp: now + 120 } }),
+      secret
+    );
+    assert.equal(await identify(tooLong), null, 'assertions longer than the 60-second maximum are rejected');
+
+    const wrongAudience = signAssertion(
+      makeClaims({ userId: userA, sessionId: sessionA, now, overrides: { aud: 'wrong-service' } }),
+      secret
+    );
+    assert.equal(await identify(wrongAudience), null, 'wrong audience is rejected');
+
+    const wrongSessionUser = signAssertion(
+      makeClaims({ userId: userA, sessionId: sessionB, now }),
+      secret
+    );
+    assert.equal(await identify(wrongSessionUser), null, 'session/user mismatch is rejected');
+
+    await prisma.$executeRawUnsafe('DELETE FROM public."Session" WHERE "id" = $1', sessionA);
+    assert.equal(await identify(validA), null, 'revoked/deleted sessions invalidate an otherwise valid assertion');
+
+    await assert.rejects(
+      prisma.$transaction(async tx => {
+        await tx.$executeRawUnsafe('SET LOCAL ROLE repute_app_runtime');
+        await tx.$queryRawUnsafe('SELECT secret FROM private.request_signing_keys');
+      }),
+      /permission denied|not authorized|P2010/i,
+      'runtime role cannot read the signing key table'
+    );
+  } finally {
+    await prisma.$executeRawUnsafe('DELETE FROM public."Session" WHERE "id" IN ($1, $2)', sessionA, sessionB).catch(() => {});
+    await prisma.$executeRawUnsafe('DELETE FROM public."User" WHERE "id" IN ($1, $2)', userA, userB).catch(() => {});
+    await prisma.$executeRawUnsafe('DELETE FROM private.request_signing_keys WHERE "key_id" = $1', 'rls-test-key').catch(() => {});
+    await prisma.$disconnect();
+  }
+});
