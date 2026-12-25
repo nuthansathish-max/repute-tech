@@ -14,15 +14,23 @@ on:
       - 'admin-auth.js'
       - 'admin-invitations.js'
       - 'admin-invitation-email.js'
+      - 'admin-password-recovery-email.js'
+      - 'tests/admin-password-recovery.test.js'
+      - 'schema.prisma'
       - 'admin-management.js'
       - 'admin-two-factor.js'
       - 'server.js'
       - 'server (1).js'
       - 'security-middleware.js'
       - 'tests/security-hardening.test.js'
+      - 'tests/error-pages.test.js'
       - 'scripts/bootstrap-admin-access.js'
       - 'tests/admin-access.test.js'
       - 'tests/admin-rbac.test.js'
+      - 'tests/tenant-auth-isolation.test.js'
+      - 'tests/tenant-isolation-db.integration.test.js'
+      - 'tests/active-business-permissions.integration.test.js'
+      - 'tenantAuth.js'
       - 'tests/admin-invitation-email.test.js'
       - 'tests/admin-invitation-body-parser.test.js'
       - 'tests/db-pool.test.js'
@@ -36,7 +44,21 @@ permissions:
 jobs:
   verify-admin-access:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tenant_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tenant_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,6 +76,8 @@ jobs:
           node --check admin-auth.js
           node --check admin-invitations.js
           node --check admin-invitation-email.js
+          node --check admin-password-recovery-email.js
+          node --check tests/admin-password-recovery.test.js
           node --check tests/admin-invitation-body-parser.test.js
           node --check admin-management.js
           node --check admin-two-factor.js
@@ -62,13 +86,31 @@ jobs:
           node --check security-middleware.js
           node --check tests/security-hardening.test.js
           node --check scripts/bootstrap-admin-access.js
+      - name: Validate Prisma schema
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+        run: npx prisma validate --schema=./schema.prisma
+      - name: Prepare isolated tenant integration database
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tenant_test
+        run: npx prisma db push --schema=./schema.prisma --skip-generate
+      - name: Run two-business database tenant isolation test
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tenant_test
+          TENANT_ISOLATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tenant_test
+          RUN_TENANT_DB_INTEGRATION: 'true'
+        run: |
+          node --test tests/tenant-isolation-db.integration.test.js
+          node --test tests/active-business-permissions.integration.test.js
       - name: Run Admin access and invitation tests
         run: |
           npm run test:admin-access
           npm run test:admin-invitation-email
+          npm run test:admin-password-recovery
           npm run test:admin-invitation-body
           node --test tests/db-pool.test.js
           node --test tests/admin-invitation-inline-script.test.js
           node --test tests/admin-rbac.test.js
+          node --test tests/tenant-auth-isolation.test.js
           node --test tests/auth-feedback.test.js
           npm run test:security

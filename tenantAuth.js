@@ -1,7 +1,7 @@
 import { hasGlobalSuperAdminAccess } from './admin-access.js';
 
 export function createTenantGuard({prisma, sessionUser}){
-  const publicApiPrefixes=['/api/auth/','/api/customer','/api/whatsapp/webhook','/api/plans'];
+  const publicApiPrefixes=['/api/auth/','/api/customer/','/api/whatsapp/webhook/','/api/plans/'];
   const publicApiExact=new Set(['/api/auth/config-status','/api/auth/login','/api/auth/signup','/api/auth/logout','/api/auth/me','/api/public/orders']);
 
   const isPublic=(path)=>{
@@ -29,10 +29,20 @@ export function createTenantGuard({prisma, sessionUser}){
     return true;
   };
 
-  async function resolveBusinessId(req){
-    if(req.params.businessId) return req.params.businessId;
-    if(req.body?.businessId) return String(req.body.businessId);
+  function targetsExistingResource(req){
+    const path=String(req.path||'');
+    if(req.params?.qrId || req.params?.menuId || req.params?.customerId) return true;
+    if(!req.params?.id) return false;
+    return path.includes('/reviews/') || path.includes('/plan-requests/') ||
+      (path.includes('/qr/') && !path.endsWith('/scan')) || path.startsWith('/api/orders/');
+  }
 
+  async function resolveBusinessId(req){
+    if(req.params.businessId) return String(req.params.businessId);
+
+    // Resolve the tenant from the target resource before considering any
+    // caller-supplied businessId. A body value must never change the scope
+    // of an existing review, plan request, QR code, order, menu, or customer.
     if(req.params.id){
       const id=String(req.params.id);
       if(req.path.includes('/reviews/')){
@@ -65,6 +75,10 @@ export function createTenantGuard({prisma, sessionUser}){
       const row=await prisma.customer.findUnique({where:{id:String(req.params.customerId)},select:{businessId:true}});
       return row?.businessId||null;
     }
+
+    // Body tenant IDs are accepted only for create-style routes that do not
+    // target an existing tenant-owned resource.
+    if(req.body?.businessId) return String(req.body.businessId);
     return null;
   }
 
@@ -106,6 +120,11 @@ export function createTenantGuard({prisma, sessionUser}){
       req.user=req.user||user;
       if(await hasGlobalSuperAdminAccess(prisma,user.id)) return next();
       let businessId=await resolveBusinessId(req);
+      // A missing target resource must not fall through to the user's first
+      // business (or a caller-supplied body businessId). Fail closed instead.
+      if(!businessId && targetsExistingResource(req)){
+        return res.status(404).json({error:'Resource not found'});
+      }
       if(!businessId){
         const owned=await prisma.business.findFirst({
           where:{members:{some:{userId:user.id}}},

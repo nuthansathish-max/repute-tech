@@ -21,6 +21,7 @@ import { getAdminAccessForUser, getAdminAccessStatusForUser, hasAdminPermission 
 import { publishDueAnnouncements, startAnnouncementScheduler } from './announcement-service.js';
 import { createRateLimiter, isAllowedFrontendAssetPath } from './security-middleware.js';
 import { renderErrorPage } from './error-pages.js';
+import { sendAdminPasswordResetEmail, sendAdminPasswordChangedEmail } from './admin-password-recovery-email.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -112,6 +113,7 @@ async function isSuperAdminAccess(userId){
   const access=await getAdminAccessForUser(prisma,userId);
   return access?.role==='SUPER_ADMIN';
 }
+
 async function businessScope(req){
   return await isSuperAdminAccess(req.user.id)?{}:{members:{some:{userId:req.user.id}}};
 }
@@ -125,6 +127,112 @@ function verifyState(state){const raw=Buffer.from(state,'base64url').toString();
 const signupSchema=z.object({name:z.string().min(2).max(80),email:z.string().email(),password:z.string().min(8).max(200)});
 app.post('/api/auth/signup',async(req,res,next)=>{try{const p=signupSchema.safeParse(req.body);if(!p.success)return res.status(400).json({error:z.flattenError(p.error)});const email=p.data.email.toLowerCase();const exists=await prisma.user.findUnique({where:{email}});if(exists)return res.status(409).json({error:'Email already registered'});const user=await prisma.user.create({data:{name:p.data.name,email,passwordHash:hashPassword(p.data.password)}});const token=randomToken();await prisma.session.create({data:{tokenHash:tokenHash(token),userId:user.id,expiresAt:new Date(Date.now()+14*864e5)}});setSessionCookie(res,token);res.status(201).json({user:{id:user.id,name:user.name,email:user.email,role:user.role},onboardingRequired:true,onboardingUrl:'/business-setup'})}catch(e){next(e)}});
 app.post('/api/auth/login',async(req,res,next)=>{try{const p=z.object({email:z.string().email(),password:z.string().min(1)}).safeParse(req.body);if(!p.success)return res.status(400).json({error:'Invalid login'});const user=await prisma.user.findUnique({where:{email:p.data.email.toLowerCase()}});if(!user?.passwordHash||!verifyPassword(p.data.password,user.passwordHash))return res.status(401).json({error:'Invalid email or password'});const accessStatus=await getAdminAccessStatusForUser(prisma,user.id);const adminAccess=await getAdminAccessForUser(prisma,user.id);if(ADMIN_TWO_FACTOR_ENABLED && adminAccess){const twoFactor=await getAdminTwoFactor(user.id);if(twoFactor?.enabled){clearSessionCookie(res);await startAdminTwoFactorChallenge(user.id,res);return res.json({twoFactorRequired:true,user:{id:user.id,name:user.name,email:user.email,role:user.role}})}const setupToken=randomToken();await prisma.session.create({data:{tokenHash:tokenHash(setupToken),userId:user.id,expiresAt:new Date(Date.now()+15*60*1000)}});setSessionCookie(res,setupToken,1);return res.json({twoFactorSetupRequired:true,user:{id:user.id,name:user.name,email:user.email,role:user.role}})}const token=randomToken();await prisma.session.create({data:{tokenHash:tokenHash(token),userId:user.id,expiresAt:new Date(Date.now()+14*864e5)}});setSessionCookie(res,token);res.json({user:{id:user.id,name:user.name,email:user.email,role:user.role}})}catch(e){next(e)}});
+
+const adminRecoveryResponse={ok:true,message:'If an eligible Admin account exists, a recovery link will be sent.'};
+app.post('/api/admin/recovery/request',createRateLimiter({
+  name:'admin-password-recovery-request',windowMs:15*60*1000,max:5,
+  message:'Too many recovery requests. Please wait 15 minutes and try again.'
+}),async(req,res,next)=>{
+  res.set('Cache-Control','no-store');
+  try{
+    const email=String(req.body?.email||'').trim().toLowerCase();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return res.status(202).json(adminRecoveryResponse);
+    const user=await prisma.user.findUnique({where:{email},select:{id:true,email:true,name:true}});
+    if(!user)return res.status(202).json(adminRecoveryResponse);
+    const accessStatus=await getAdminAccessStatusForUser(prisma,user.id);
+    const adminAccess=await getAdminAccessForUser(prisma,user.id);
+    if(!adminAccess||(accessStatus&&!accessStatus.isActive))return res.status(202).json(adminRecoveryResponse);
+
+    const now=new Date();
+    await prisma.adminPasswordReset.updateMany({where:{userId:user.id,usedAt:null},data:{usedAt:now}});
+    const rawToken=randomToken();
+    const expiresAt=new Date(Date.now()+30*60*1000);
+    await prisma.adminPasswordReset.create({data:{userId:user.id,tokenHash:tokenHash(rawToken),expiresAt}});
+    await prisma.auditLog.create({data:{actorUserId:null,action:'ADMIN_PASSWORD_RESET_REQUESTED',entity:'User',entityId:user.id,metadata:{delivery:'EMAIL_OR_TEST_PREVIEW'}}});
+
+    const testPreviewAllowed=process.env.RENDER_SERVICE_NAME==='reputetech-admin-testing'
+      && process.env.ADMIN_RECOVERY_TEST_MODE==='true'
+      && String(process.env.ADMIN_RECOVERY_TEST_EMAIL||'').trim().toLowerCase()===email;
+    const baseUrl=process.env.ADMIN_RECOVERY_BASE_URL
+      || (process.env.RENDER_SERVICE_NAME==='reputetech-admin-testing'
+        ? 'https://reputetech-admin-testing.onrender.com'
+        : 'https://reputetechs.in');
+    const parsedBase=new URL(baseUrl);
+    if(parsedBase.protocol!=='https:')throw new Error('Admin recovery base URL must use HTTPS');
+    const resetUrl=new URL('/admin-reset-password',parsedBase.origin);
+    resetUrl.hash='token='+encodeURIComponent(rawToken);
+
+    const emailConfigured=Boolean(process.env.RESEND_API_KEY&&process.env.RESEND_FROM&&process.env.RESEND_REPLY_TO);
+    if(testPreviewAllowed&&!emailConfigured){
+      return res.status(202).json({...adminRecoveryResponse,testOnlyResetUrl:resetUrl.toString()});
+    }
+    try{
+      await sendAdminPasswordResetEmail({to:user.email,name:user.name,resetUrl:resetUrl.toString(),expiresAt});
+    }catch(emailError){
+      console.warn('Admin password recovery email unavailable:',String(emailError?.message||'email delivery failed').slice(0,180));
+      if(testPreviewAllowed){
+        return res.status(202).json({...adminRecoveryResponse,testOnlyResetUrl:resetUrl.toString()});
+      }
+      await prisma.adminPasswordReset.updateMany({where:{tokenHash:tokenHash(rawToken),usedAt:null},data:{usedAt:new Date()}});
+    }
+    return res.status(202).json(adminRecoveryResponse);
+  }catch(error){next(error)}
+});
+
+app.post('/api/admin/recovery/reset',createRateLimiter({
+  name:'admin-password-recovery-reset',windowMs:15*60*1000,max:10,
+  message:'Too many password reset attempts. Please wait 15 minutes and try again.'
+}),async(req,res,next)=>{
+  res.set('Cache-Control','no-store');
+  try{
+    const token=String(req.body?.token||'');
+    const password=String(req.body?.password||'');
+    if(!/^[a-f0-9]{64}$/i.test(token)||password.length<8||password.length>200){
+      return res.status(400).json({error:'This recovery link is invalid or expired. Request a new link.'});
+    }
+    const now=new Date();
+    const reset=await prisma.adminPasswordReset.findFirst({
+      where:{tokenHash:tokenHash(token),usedAt:null,expiresAt:{gt:now}},
+      include:{user:{select:{id:true,email:true,name:true}}}
+    });
+    if(!reset)return res.status(400).json({error:'This recovery link is invalid or expired. Request a new link.'});
+    const accessStatus=await getAdminAccessStatusForUser(prisma,reset.userId);
+    const adminAccess=await getAdminAccessForUser(prisma,reset.userId);
+    if(!adminAccess||(accessStatus&&!accessStatus.isActive))return res.status(400).json({error:'This recovery link is invalid or expired. Request a new link.'});
+    const passwordHash=hashPassword(password);
+    try{
+      await prisma.$transaction(async tx=>{
+        const claimed=await tx.adminPasswordReset.updateMany({
+          where:{id:reset.id,usedAt:null,expiresAt:{gt:now}},
+          data:{usedAt:now}
+        });
+        if(claimed.count!==1)throw new Error('RECOVERY_TOKEN_ALREADY_USED');
+        await tx.user.update({where:{id:reset.userId},data:{passwordHash}});
+        await tx.session.deleteMany({where:{userId:reset.userId}});
+        await tx.adminPasswordReset.updateMany({
+          where:{userId:reset.userId,id:{not:reset.id},usedAt:null},
+          data:{usedAt:now}
+        });
+        await tx.auditLog.create({data:{
+          actorUserId:null,action:'ADMIN_PASSWORD_RESET_COMPLETED',entity:'User',entityId:reset.userId,
+          metadata:{method:'ONE_TIME_EMAIL_LINK',sessionsRevoked:true}
+        }});
+      });
+    }catch(error){
+      if(error?.message==='RECOVERY_TOKEN_ALREADY_USED')return res.status(400).json({error:'This recovery link is invalid or expired. Request a new link.'});
+      throw error;
+    }
+    await sendAdminPasswordChangedEmail({to:reset.user.email,name:reset.user.name}).catch(error=>{
+      console.warn('Admin password change notification unavailable:',String(error?.message||'email delivery failed').slice(0,180));
+    });
+    clearSessionCookie(res);
+    const clearAdminCookie=['rp_admin_session=','Max-Age=0','Path=/','HttpOnly','SameSite=Lax'];
+    if(process.env.NODE_ENV==='production')clearAdminCookie.push('Secure');
+    res.append('Set-Cookie',clearAdminCookie.join('; '));
+    return res.json({ok:true});
+  }catch(error){next(error)}
+});
+
 app.post('/api/auth/logout',async(req,res,next)=>{try{const token=getCookie(req,'rp_session');if(token)await prisma.session.deleteMany({where:{tokenHash:tokenHash(token)}});clearSessionCookie(res);res.json({ok:true})}catch(e){next(e)}});
 app.get('/api/auth/me',async(req,res,next)=>{try{const user=await sessionUser(req);if(!user)return res.status(401).json({error:'Not signed in'});res.json({user:{id:user.id,name:user.name,email:user.email,role:user.role}})}catch(e){next(e)}});
 
@@ -396,7 +504,13 @@ app.use((err,req,res,next)=>{
   if(res.headersSent) return next(err);
   const requestedStatus=Number(err.statusCode||err.status||500);
   const status=[400,401,403,404,429,500,503].includes(requestedStatus)?requestedStatus:500;
-  if(req.path.startsWith('/api/')) return res.status(status).json({error:err.message||'Internal server error'});
+  if(req.path.startsWith('/api/')) {
+    // Keep actionable client errors, but never return unexpected server/provider/DB details.
+    const publicMessage = status >= 500
+      ? 'An unexpected server error occurred. Please try again later.'
+      : (err.message || 'Request failed');
+    return res.status(status).json({error:publicMessage});
+  }
   return res.status(status).type('html').set('Cache-Control','no-store').send(renderErrorPage(status));
 });
 

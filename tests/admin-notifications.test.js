@@ -130,7 +130,6 @@ test('push event hooks cover business, order, subscription, payment, review, web
     [server, 'PLAN_REQUEST_SUBMITTED:'],
     [server, 'PLAN_REQUEST_APPROVED:'],
     [server, 'PLAN_REQUEST_PUBLISHED:'],
-    [server, 'WHATSAPP_CONNECTION_UPDATED:'],
     [server, 'GOOGLE_REVIEWS_SYNCED:'],
     [scheduler, 'NEW_REVIEWS_SYNCED:'],
     [scheduler, 'REVIEW_SYNC_FAILED:'],

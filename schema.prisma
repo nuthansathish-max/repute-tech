@@ -73,6 +73,7 @@ model User {
   googleConnections GoogleConnection[]
   notifications Notification[]
   planRequests PlanRequest[]
+  adminPasswordResets AdminPasswordReset[]
   createdAt DateTime @default(now())
 }
 model Business {
@@ -401,4 +402,16 @@ model OrderItem {
   order Order @relation(fields:[orderId],references:[id],onDelete:Cascade)
   menuItem MenuItem? @relation(fields:[menuItemId],references:[id],onDelete:SetNull)
   @@index([orderId])
+}
+
+
+model AdminPasswordReset {
+  id String @id @default(cuid())
+  userId String
+  tokenHash String @unique
+  expiresAt DateTime
+  usedAt DateTime?
+  createdAt DateTime @default(now())
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  @@index([userId,expiresAt])
 }
