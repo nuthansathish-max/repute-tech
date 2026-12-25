@@ -16,6 +16,7 @@ on:
       - 'billing-pos.js'
       - 'qr-history.js'
       - 'owner-orders-route-fix.js'
+      - 'orderRoutes.js'
       - 'tests/admin-prisma-singleton.test.js'
       - 'db-pool.js'
       - 'admin-auth.js'
@@ -82,6 +83,7 @@ jobs:
           node --check billing-pos.js
           node --check qr-history.js
           node --check owner-orders-route-fix.js
+          node --check orderRoutes.js
           node --check tests/admin-prisma-singleton.test.js
           node --check admin-access.js
           node --check db-pool.js
