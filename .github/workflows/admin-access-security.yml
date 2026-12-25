@@ -150,11 +150,19 @@ jobs:
       - name: Apply additive SQL migrations to disposable PostgreSQL
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tenant_test
+          PGPASSWORD: postgres
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE anon NOLOGIN"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE authenticated NOLOGIN"
+          createdb -h localhost -U postgres migration_test
+          MIGRATION_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/migration_test
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/fixtures/migration_base_schema.sql
           for migration in migrations/*.sql; do
-            echo "Applying $migration"
+            echo "Applying $migration to clean migration_test database"
+            psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          for migration in migrations/*.sql; do
+            echo "Reapplying $migration to Prisma-created tenant_test database"
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
       - name: Run two-business database tenant isolation test
