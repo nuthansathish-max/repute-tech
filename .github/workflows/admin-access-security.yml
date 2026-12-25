@@ -45,6 +45,8 @@ on:
       - 'schema.prisma'
       - 'migrations/**'
       - 'tests/fixtures/migration_base_schema.sql'
+      - 'tests/fixtures/rls_identity_context.sql'
+      - 'tests/rls-identity-context.integration.test.js'
       - 'admin-management.js'
       - 'admin-two-factor.js'
       - 'server.js'
@@ -123,6 +125,7 @@ jobs:
           node --check business-status.js
           node --check customerJourney.js
           node --check tests/admin-prisma-singleton.test.js
+          node --check tests/rls-identity-context.integration.test.js
           node --check admin-access.js
           node --check db-pool.js
           node --check tests/db-pool.test.js
@@ -162,10 +165,16 @@ jobs:
             echo "Applying $migration to clean migration_test database"
             psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/fixtures/rls_identity_context.sql
           for migration in migrations/*.sql; do
             echo "Reapplying $migration to Prisma-created tenant_test database"
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
+      - name: Verify signed RLS identity context on disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/migration_test
+          RUN_RLS_IDENTITY_TEST: 'true'
+        run: node --test tests/rls-identity-context.integration.test.js
       - name: Run two-business database tenant isolation test
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tenant_test
