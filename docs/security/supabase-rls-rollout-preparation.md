@@ -153,8 +153,8 @@ The targeted review found additional runtime schema creation/alteration beyond t
 | Runtime source | Runtime-managed objects | Prisma schema status |
 |---|---|---|
 | `admin-dangerous-actions.js` | `AdminRecoveryRecord`, `AdminIncident`, `AdminDangerousAction` and indexes | All three models absent |
-| `admin-management.js` | `AdminWebhookEndpoint`, `AdminWebhookDelivery`, `AdminAlertAction`, `AdminPlatformSetting`; adds `Business.adminFeatureFlags` and `PlanRequest.isCustom/customDetails/paidAt` | Four models absent; confirm column presence in the corresponding models |
-| `subscription-trial-columns.js` | `Subscription.trialStartedAt`, `Subscription.trialEndsAt` | Confirm fields are present in the current model before retiring script |
+| `admin-management.js` | `AdminWebhookEndpoint`, `AdminWebhookDelivery`, `AdminAlertAction`, `AdminPlatformSetting`; checks `Business.adminFeatureFlags` and `PlanRequest.isCustom/customDetails/paidAt` | Four models absent; the checked-in `Business` and `PlanRequest` models already include these columns |
+| `subscription-trial-columns.js` | `Subscription.trialStartedAt`, `Subscription.trialEndsAt` | Both fields already exist in the checked-in `Subscription` model; the startup script appears redundant for schema shape |
 | `notification-preload.js` | `Notification` table and indexes | Model exists; runtime DDL is abbreviated and omits schema relations/FKs, so do not use it as the canonical migration |
 | `business-permissions.js` | `BusinessMember.permissions` | Field absent from model |
 | `admin-access.js` | `AdminAccess`, `AdminPermission`, `AdminInvitation` and indexes | All three models absent |
@@ -166,3 +166,18 @@ The targeted review found additional runtime schema creation/alteration beyond t
 The repository currently has one checked-in SQL migration, `migrations/20261223_admin_password_recovery_tokens.sql`. It creates `AdminPasswordReset`, which *is* represented in `schema.prisma`; it enables RLS and revokes direct `anon`/`authenticated` access, but has no policy. This is compatible with the current server-mediated token flow only if the application database principal is intentionally allowed to access it; it is not a ready-to-use end-user RLS policy.
 
 The current `schema.prisma` contains 26 models. In addition to the missing runtime-created models listed above, the current source inventory is not yet proven exhaustive: generated SQL strings, helper functions, and less frequently used route modules still require a complete scan. No migration was generated from this inventory because the exact live testing catalog and existing data must be reconciled first.
+
+
+## Read-only comparison with the isolated Supabase testing catalog
+
+A read-only catalog check was run against Supabase testing project `reputetech-admin-testing` (`kteoyixrmhdbjepixeyp`). It performed only `SELECT`/catalog reads; no SQL writes or migrations were executed.
+
+For the runtime-managed object set reviewed so far, the catalog reports:
+
+- Present: `AdminAccess`, `AdminPermission`, `AdminInvitation`, `AdminAlertAction`, `AdminAnnouncement`, `AdminWebhookEndpoint`, `AdminWebhookDelivery`, `TrialReminderDelivery`, `Notification`, and the core `Business`, `BusinessMember`, `PlanRequest`, and `Subscription` tables.
+- Absent: `AdminTwoFactor`, `AdminTwoFactorChallenge`, `AdminPushSubscription`, `AdminPushDelivery`, `AdminRecoveryRecord`, `AdminIncident`, `AdminDangerousAction`, and `AdminPlatformSetting`.
+- `AdminPasswordReset` is present and is represented in the Prisma schema and the checked-in password recovery SQL migration.
+- The testing database has `BusinessMember.permissions` as non-null JSONB with default `{}`, but the Prisma model still lacks that field. This is a real schema/client-model drift to fix in code and migration history, not a reason to recreate the column.
+- The checked-in `Business` model already contains `adminFeatureFlags`; `PlanRequest` already contains `isCustom`, `customDetails`, and `paidAt`; and `Subscription` already contains `trialStartedAt` and `trialEndsAt`. The runtime checks for those fields are therefore redundant for the current schema definition, though removing them must wait until schema/catalog parity is verified for every deployed environment.
+
+This confirms that the testing catalog is not identical to the full set of tables that active code may lazily create. It also means a blanket schema push or a migration copied from the runtime DDL could create only some objects while leaving other environments inconsistent. Next migration work must be additive, explicitly account for existing versus absent objects, preserve current data, and be exercised on a disposable PostgreSQL database before any Supabase migration is considered.
