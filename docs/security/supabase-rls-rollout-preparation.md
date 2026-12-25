@@ -198,3 +198,17 @@ This confirms that the testing catalog is not identical to the full set of table
 - The SQL preserves the existing CHECK constraints for allowed Admin roles and invitation statuses. Prisma schema itself does not express those CHECK constraints, so the SQL migration remains the source for them.
 - The isolated testing catalog already contains these three tables and their expected unique/functional indexes. The migration is therefore expected to be a no-op for those existing objects; it is intended to establish the same schema in a clean environment.
 - Neither migration has been applied to Supabase. Prisma schema validation and disposable-PostgreSQL execution are still required before treating this as verified.
+
+
+## Active entry-point Prisma clients: expanded coverage
+
+A second entry-point trace found additional active modules outside the first four:
+
+- `billing-pos.js` is imported by `server.js` and now uses the shared `db.js` Prisma singleton.
+- `qr-history.js` is imported by `server.js` and now uses the shared singleton.
+- `owner-orders-route-fix.js` is imported by `server.js` and now uses the shared singleton.
+- `orderRoutes.js` is imported by `bootstrap.js` and now uses the shared singleton.
+
+The singleton regression test and Admin access workflow syntax/path coverage were extended for these active modules. The review also found independent Prisma clients in `public-order.js`, `public-all-order-route.js`, `order-preload.js`, and other legacy/alternate modules. They were not changed because the production entry-point trace reviewed so far does not import them; their reachability must be rechecked before treating them as active. `public-order.js` contains legacy runtime DDL for an `OrderReview` table, which is not in the current Prisma model inventory; do not migrate that table merely because an unreferenced module contains its setup code.
+
+The current shared-client refactor therefore covers the active imports identified in `server.js` and `bootstrap.js`, not every JavaScript file in the repository. A complete import-graph scan remains a rollout gate.
