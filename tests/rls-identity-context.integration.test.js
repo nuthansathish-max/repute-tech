@@ -121,7 +121,7 @@ test('signed request identity is verified and transaction-local under a restrict
       expiresAt
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO private.request_signing_keys ("key_id", "secret", "enabled") VALUES ($1, $2, $3, TRUE), ($4, $5, $6, TRUE), ($5, $6, TRUE) ON CONFLICT ("key_id") DO UPDATE SET "secret" = EXCLUDED."secret", "enabled" = TRUE',
+      'INSERT INTO private.request_signing_keys ("key_id", "secret", "enabled") VALUES ($1, $2, TRUE), ($3, $4, TRUE), ($5, $6, TRUE) ON CONFLICT ("key_id") DO UPDATE SET "secret" = EXCLUDED."secret", "enabled" = TRUE',
       'rls-test-key',
       secret,
       'rls-worker-test-key',
