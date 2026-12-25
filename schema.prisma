@@ -457,3 +457,29 @@ model AdminInvitation {
   updatedAt DateTime @default(now()) @updatedAt
   @@index([status, expiresAt], map: "AdminInvitation_expiry_idx")
 }
+
+
+model AdminTwoFactor {
+  userId String @id
+  secretEnc String
+  enabled Boolean @default(false)
+  recoveryHashes Json @default("[]")
+  lastUsedStep BigInt?
+  setupSecretFingerprint String?
+  lastAttemptAt DateTime?
+  lastAttemptCodeLength Int?
+  lastAttemptDigitsOnly Boolean?
+  lastAttemptSecretFingerprintMatches Boolean?
+  lastAttemptTotpMatched Boolean?
+  lastAttemptMatchedStepOffset Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model AdminTwoFactorChallenge {
+  tokenHash String @id
+  userId String
+  attempts Int @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
