@@ -370,3 +370,16 @@ A separate public QR scan proof has now been added and is awaiting CI. It tests 
 The combined user, worker, and public-QR identity proof passed on commit `479470f6be4b7b775db9075c507b73b4293ab8e8` (run `51741780461`). The test verified that a short-lived public assertion can see and increment only its own active QR, create a scan record only for that QR and its signed business, and cannot spoof another business ID or QR. A disabled QR is hidden and cannot be scanned. A public-order-scoped assertion cannot use the QR-scan capability; user assertions cannot inherit public QR access. All deliberately rejected cross-scope inserts were asserted by the test, and the full Admin access workflow concluded `success`.
 
 The public-order write path is still pending. It needs a separate policy proof for published menu, active menu items, Customer, Order, OrderItem, and CustomerInteraction, and must wait for the duplicate `POST /api/public/orders` route registration to be resolved. No public-order policy is being treated as complete yet.
+
+## Public menu and checkout isolation proof (test-only)
+
+- The public assertion fixture now accepts a distinct `public_menu` scope and requires the signed QR, business, and selected menu identifiers. Its read policy exposes only the selected published menu and available menu items after validating the QR is active and belongs to the same business.
+- The `public_order` scope may identify that same active QR for checkout validation, but it cannot use the QR scan-counter update capability.
+- Public checkout assertions now also require a 64-character SHA-256 customer phone hash. The fixture exposes only a customer row whose business and phone hash both match the signed checkout context; a different phone in the same business and the same phone hash in another business remain hidden.
+- These are disposable PostgreSQL policy tests only. They do not change the public ordering route, persist phone hashes in production, or enable RLS in Supabase. The authoritative route must compute the phone hash server-side after validating the submitted phone number and must not accept a caller-supplied hash.
+
+## Background-worker runtime review
+
+- The disposable worker assertion test proves a signed worker can be restricted to its named worker and explicit table/action scope. It does not yet prove that the real schedulers run with those assertions.
+- The active review-sync scheduler, trial-reminder scheduler, and announcement publisher currently receive/use a shared Prisma client directly. They need a separate worker identity and narrowly defined table/action allowlists before their tables can be placed behind RLS.
+- Do not enable RLS on scheduler-owned tables until the real worker entry points, transaction boundaries, and notification writes are integrated with worker-scoped database context and tested end-to-end.
