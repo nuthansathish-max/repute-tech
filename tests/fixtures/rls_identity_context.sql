@@ -154,7 +154,10 @@ BEGIN
     IF v_payload->>'public_scope' = 'public_order'
        AND (
          jsonb_typeof(v_payload->'customer_phone_hash') IS DISTINCT FROM 'string'
-         OR v_payload->>'customer_phone_hash' !~ '^[a-fA-F0-9]{64}
+         OR v_payload->>'customer_phone_hash' !~ '^[a-fA-F0-9]{64}$'
+       ) THEN
+       RETURN NULL;
+     END IF;
 
   v_key_id := v_payload->>'kid';
   v_issued_at := (v_payload->>'iat')::BIGINT;
