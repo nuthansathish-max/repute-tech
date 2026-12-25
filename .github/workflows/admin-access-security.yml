@@ -29,6 +29,7 @@ on:
       - 'tests/admin-rbac.test.js'
       - 'tests/tenant-auth-isolation.test.js'
       - 'tests/tenant-isolation-db.integration.test.js'
+      - 'tests/active-business-permissions.integration.test.js'
       - 'tenantAuth.js'
       - 'tests/admin-invitation-email.test.js'
       - 'tests/admin-invitation-body-parser.test.js'
@@ -95,9 +96,12 @@ jobs:
         run: npx prisma db push --schema=./schema.prisma --skip-generate
       - name: Run two-business database tenant isolation test
         env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tenant_test
           TENANT_ISOLATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tenant_test
           RUN_TENANT_DB_INTEGRATION: 'true'
-        run: node --test tests/tenant-isolation-db.integration.test.js
+        run: |
+          node --test tests/tenant-isolation-db.integration.test.js
+          node --test tests/active-business-permissions.integration.test.js
       - name: Run Admin access and invitation tests
         run: |
           npm run test:admin-access
