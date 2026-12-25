@@ -407,7 +407,7 @@ CREATE POLICY rls_test_public_qr_select
   FOR SELECT TO repute_app_runtime
   USING (
     active
-    AND private.current_public_scope() = 'qr_scan'
+    AND private.current_public_scope() IN ('qr_scan', 'public_menu', 'public_order')
     AND id = private.current_public_qr_id()
     AND business_id = private.current_public_business_id()
   );
