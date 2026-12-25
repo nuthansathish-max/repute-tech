@@ -292,3 +292,10 @@ The workflow log includes expected PostgreSQL denial messages for the deliberate
 The same run also passed schema validation, clean and repeatable SQL migrations, the two-business tenant-isolation tests, and Admin access/singleton tests. This is a proof of the database helper pattern only. The application does not yet issue these assertions or guarantee that all Prisma operations run inside the correct transaction-local context. Do not enable RLS or switch the live runtime role on this basis alone.
 
 Read-only inspection of the Supabase testing project confirms `pgcrypto` 1.3 is installed in schema `extensions`; `pgjwt` is not installed. No extension or database changes were made to Supabase.
+
+
+## Prisma transaction-context wrapper preparation
+
+Added `db-request-context.js` as an isolated helper (not yet wired into the production `db.js` export). It uses `AsyncLocalStorage` and a Prisma client proxy to install the signed assertion with `set_config(..., TRUE)` in the same interactive transaction as each model or raw query. Explicit interactive transactions inherit the same context. Batch `$transaction([...])` calls are intentionally rejected under a request context, so the two active application call sites were converted to interactive transactions: the public QR scan counter update and business notification fan-out. Their behavior is intended to remain the same.
+
+The integration test now connects as an actual restricted `repute_app_runtime` LOGIN role (not merely `SET ROLE` from a superuser), and separately uses an Admin test connection only for fixture setup/cleanup. It tests raw queries, Prisma model delegates, explicit interactive transactions, and concurrent AsyncLocalStorage contexts. The workflow run for this latest wrapper test is pending; no production entry point imports the wrapper yet.
