@@ -179,6 +179,13 @@ test('signed request identity is verified and transaction-local under a restrict
       return rows.map(row => row.id);
     });
     assert.deepEqual(workerCannotReadUserRows, [], 'worker assertions do not become user identities');
+    const userCannotReadWorkerRows = await requestDbContext.run({ assertion: validA }, async () => {
+      const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_worker_resource ORDER BY id');
+      return rows.map(row => row.id);
+    });
+    assert.deepEqual(userCannotReadWorkerRows, [], 'user assertions do not inherit worker queue privileges');
+
+    assert.deepEqual(await visibleSessionIds(workerToken), [], 'worker assertions cannot read user session rows');
 
     await requestDbContext.run({ assertion: workerToken }, () =>
       scopedPrisma.$executeRawUnsafe(
