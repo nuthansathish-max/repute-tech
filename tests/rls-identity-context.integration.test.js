@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { prisma, lookupSessionIdentity } from '../db.js';
-import { requestDbContext, signRequestAssertion, signWorkerAssertion } from '../db-request-context.js';
+import { requestDbContext, signRequestAssertion, signWorkerAssertion, signPublicAssertion } from '../db-request-context.js';
 import { createRequestIdentityMiddleware } from '../request-identity-middleware.js';
 
 const enabled = process.env.RUN_RLS_IDENTITY_TEST === 'true';
@@ -33,6 +33,7 @@ test('signed request identity is verified and transaction-local under a restrict
   const scopedPrisma = prisma;
   const secret = randomBytes(32).toString('hex');
   const workerSecret = randomBytes(32).toString('hex');
+  const publicSecret = randomBytes(32).toString('hex');
   const userA = 'rls-user-' + randomUUID();
   const userB = 'rls-user-' + randomUUID();
   const sessionA = 'rls-session-' + randomUUID();
@@ -108,11 +109,13 @@ test('signed request identity is verified and transaction-local under a restrict
       expiresAt
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO private.request_signing_keys ("key_id", "secret", "enabled") VALUES ($1, $2, TRUE), ($3, $4, TRUE) ON CONFLICT ("key_id") DO UPDATE SET "secret" = EXCLUDED."secret", "enabled" = TRUE',
+      'INSERT INTO private.request_signing_keys ("key_id", "secret", "enabled") VALUES ($1, $2, TRUE), ($3, $4, TRUE), ($5, $6, TRUE) ON CONFLICT ("key_id") DO UPDATE SET "secret" = EXCLUDED."secret", "enabled" = TRUE',
       'rls-test-key',
       secret,
       'rls-worker-test-key',
-      workerSecret
+      workerSecret,
+      'rls-public-test-key',
+      publicSecret
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public.rls_test_resource ("id", "owner_user_id", "body") VALUES ($1, $2, $3), ($4, $5, $6)',
@@ -123,6 +126,12 @@ test('signed request identity is verified and transaction-local under a restrict
       'INSERT INTO public.rls_test_worker_resource ("id", "worker_name", "body") VALUES ($1, $2, $3), ($4, $5, $6)',
       'trial-reminder-row', 'trial_reminder', 'trial queue data',
       'announcement-row', 'announcement_publisher', 'announcement queue data'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public.rls_test_public_qr ("id", "business_id", "active", "scan_count") VALUES ($1, $2, TRUE, 0), ($3, $4, TRUE, 0), ($5, $6, FALSE, 0)',
+      'qr-public-a', 'business-a',
+      'qr-public-b', 'business-b',
+      'qr-public-disabled', 'business-a'
     );
 
     const lookupA = await lookupSessionIdentity(tokenHashA);
@@ -154,6 +163,25 @@ test('signed request identity is verified and transaction-local under a restrict
       issuedAt: now,
       ttlSeconds: 45
     });
+    const publicQrToken = signPublicAssertion({
+      scope: 'qr_scan',
+      qrId: 'qr-public-a',
+      businessId: 'business-a',
+      secret: publicSecret,
+      keyId: 'rls-public-test-key',
+      issuedAt: now,
+      ttlSeconds: 30
+    });
+    const publicOrderToken = signPublicAssertion({
+      scope: 'public_order',
+      qrId: 'qr-public-a',
+      businessId: 'business-a',
+      menuId: 'menu-public-a',
+      secret: publicSecret,
+      keyId: 'rls-public-test-key',
+      issuedAt: now,
+      ttlSeconds: 30
+    });
 
     assert.equal(await identify(validA), userA, 'valid signed assertion resolves its session user');
     assert.equal(await identify(validB), userB, 'a second transaction resolves only its own user');
@@ -179,6 +207,73 @@ test('signed request identity is verified and transaction-local under a restrict
       return rows.map(row => row.id);
     });
     assert.deepEqual(workerCannotReadUserRows, [], 'worker assertions do not become user identities');
+    const publicQrRows = await requestDbContext.run({ assertion: publicQrToken }, async () => {
+      const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_public_qr ORDER BY id');
+      return rows.map(row => row.id);
+    });
+    assert.deepEqual(publicQrRows, ['qr-public-a'], 'public QR context can see only its active QR');
+
+    const publicScanUpdate = await requestDbContext.run({ assertion: publicQrToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'UPDATE public.rls_test_public_qr SET scan_count = scan_count + 1 WHERE id = $1 RETURNING scan_count',
+        'qr-public-a'
+      )
+    );
+    assert.equal(Number(publicScanUpdate[0]?.scan_count), 1, 'public QR context can increment only its QR counter');
+
+    const foreignQrUpdate = await requestDbContext.run({ assertion: publicQrToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'UPDATE public.rls_test_public_qr SET scan_count = scan_count + 1 WHERE id = $1 RETURNING scan_count',
+        'qr-public-b'
+      )
+    );
+    assert.deepEqual(foreignQrUpdate, [], 'public QR context cannot update another business QR');
+
+    await requestDbContext.run({ assertion: publicQrToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'INSERT INTO public.rls_test_public_scan ("id", "qr_id", "business_id") VALUES ($1, $2, $3)',
+        'scan-public-a',
+        'qr-public-a',
+        'business-a'
+      )
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: publicQrToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_public_scan ("id", "qr_id", "business_id") VALUES ($1, $2, $3)',
+          'scan-spoof-business',
+          'qr-public-a',
+          'business-b'
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'public scan cannot spoof the business ID'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: publicQrToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_public_scan ("id", "qr_id", "business_id") VALUES ($1, $2, $3)',
+          'scan-foreign-qr',
+          'qr-public-b',
+          'business-b'
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'public scan cannot write another QR'
+    );
+
+    const publicOrderCannotScan = await requestDbContext.run({ assertion: publicOrderToken }, async () => {
+      const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_public_qr ORDER BY id');
+      return rows.map(row => row.id);
+    });
+    assert.deepEqual(publicOrderCannotScan, [], 'public-order context cannot use the QR scan scope');
+
+    const userCannotReadPublicQr = await requestDbContext.run({ assertion: validA }, async () => {
+      const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_public_qr ORDER BY id');
+      return rows.map(row => row.id);
+    });
+    assert.deepEqual(userCannotReadPublicQr, [], 'user identity cannot inherit public QR privileges');
+
     const userCannotReadWorkerRows = await requestDbContext.run({ assertion: validA }, async () => {
       const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_worker_resource ORDER BY id');
       return rows.map(row => row.id);
@@ -370,7 +465,9 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_resource WHERE "id" LIKE $1', 'resource-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_worker_resource WHERE "id" LIKE $1', '%-row%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_worker_resource WHERE "id" LIKE $1', '%-created').catch(() => {});
-    await adminPrisma.$executeRawUnsafe('DELETE FROM private.request_signing_keys WHERE "key_id" IN ($1, $2)', 'rls-test-key', 'rls-worker-test-key').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_scan WHERE "id" LIKE $1', 'scan-%').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_qr WHERE "id" LIKE $1', 'qr-public-%').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM private.request_signing_keys WHERE "key_id" IN ($1, $2, $3)', 'rls-test-key', 'rls-worker-test-key', 'rls-public-test-key').catch(() => {});
     await prisma.$disconnect();
     await adminPrisma.$disconnect();
   }
