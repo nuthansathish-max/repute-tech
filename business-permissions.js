@@ -1,9 +1,8 @@
-import { PrismaClient } from '@prisma/client';
+import { prisma } from './db.js';
 import { getCookie, tokenHash } from './auth.js';
 import { isPlanFeatureEnabled } from './feature-entitlements.js';
 import { getAdminAccessForUser } from './admin-access.js';
 
-const prisma = new PrismaClient();
 
 export const PERMISSION_KEYS = [
   'DASHBOARD','REVIEWS','AI','QR','MENU','CUSTOMERS',
