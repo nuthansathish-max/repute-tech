@@ -26,29 +26,10 @@ async function requireFreshSecurity(user, password) {
   if (!twoFactor?.enabled) return 'Enable authenticator-based 2FA before requesting or approving a destructive action.';
   return null;
 }
-async function ensureReadinessTables() {
- await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminRecoveryRecord" ("id" TEXT PRIMARY KEY,"type" TEXT NOT NULL,"status" TEXT NOT NULL,"summary" TEXT NOT NULL,"evidenceRef" TEXT,"actorUserId" TEXT NOT NULL,"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
- await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "AdminRecoveryRecord_createdAt_idx" ON "AdminRecoveryRecord" ("createdAt" DESC)`);
- await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminIncident" ("id" TEXT PRIMARY KEY,"title" TEXT NOT NULL,"severity" TEXT NOT NULL,"details" TEXT NOT NULL,"status" TEXT NOT NULL DEFAULT 'OPEN',"reportedByUserId" TEXT NOT NULL,"resolvedByUserId" TEXT,"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"resolvedAt" TIMESTAMP(3))`);
- await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "AdminIncident_status_createdAt_idx" ON "AdminIncident" ("status","createdAt" DESC)`);
-}
-async function ensureDangerousTable() {
-  await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminDangerousAction" (
-    "id" TEXT PRIMARY KEY,
-    "actionType" TEXT NOT NULL,
-    "entityId" TEXT NOT NULL,
-    "entityLabel" TEXT NOT NULL,
-    "reason" TEXT NOT NULL,
-    "status" TEXT NOT NULL DEFAULT 'PENDING',
-    "requestedByUserId" TEXT NOT NULL,
-    "approvedByUserId" TEXT,
-    "rejectedByUserId" TEXT,
-    "expiresAt" TIMESTAMP(3) NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-  )`);
-  await prisma.$executeRawUnsafe('CREATE INDEX IF NOT EXISTS "AdminDangerousAction_status_createdAt_idx" ON "AdminDangerousAction" ("status","createdAt" DESC)');
-}
+// Schema is provisioned only by versioned SQL migrations.
+async function ensureReadinessTables() { return true; }
+async function ensureDangerousTable() { return true; }
+
 async function deleteBusiness(tx, businessId, actorId, business) {
   await tx.auditLog.create({data:{actorUserId:actorId,action:'ADMIN_BUSINESS_DELETED_AFTER_DUAL_APPROVAL',entity:'Business',entityId:business.id,metadata:{businessName:business.name,memberCount:business.members.length}}});
   await tx.$executeRawUnsafe('DELETE FROM "CampaignMessage" WHERE "campaignId" IN (SELECT "id" FROM "Campaign" WHERE "businessId" = $1)',businessId);
