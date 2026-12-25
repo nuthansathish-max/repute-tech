@@ -344,6 +344,15 @@ test('signed request identity is verified and transaction-local under a restrict
       'accepted invitation token cannot be reused'
     );
 
+    const crossUserInvitationAcceptance = await requestDbContext.run({ assertion: validB }, () =>
+      prisma.$queryRawUnsafe(
+        'SELECT * FROM private.accept_admin_invitation($1, $2)',
+        invitationTokenHash,
+        userA
+      )
+    );
+    assert.deepEqual(crossUserInvitationAcceptance, [], 'a signed-in user cannot accept an invitation as a different user');
+
     const acceptedInvitation = await requestDbContext.run({ assertion: validA }, () =>
       prisma.$transaction(async tx =>
         tx.$queryRawUnsafe(
