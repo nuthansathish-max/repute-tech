@@ -20,7 +20,7 @@ const runtimeFiles = [
 test('runtime services do not create or alter database schema', async () => {
   for (const path of runtimeFiles) {
     const source = await readFile(new URL(path, import.meta.url), 'utf8');
-    assert.doesNotMatch(source, /\\b(?:CREATE|ALTER|DROP)\\s+(?:TABLE|INDEX|TYPE|FUNCTION|POLICY|ROLE)\\b/i, path);
+    assert.doesNotMatch(source, /\b(?:CREATE|ALTER|DROP)\s+(?:TABLE|INDEX|TYPE|FUNCTION|POLICY|ROLE)\b/i, path);
   }
 });
 
@@ -37,6 +37,6 @@ test('versioned migrations own the runtime-managed Admin and notification tables
   ];
   for (const path of migrationFiles) {
     const source = await readFile(new URL(path, import.meta.url), 'utf8');
-    assert.match(source, /\\b(?:CREATE|ALTER)\\s+(?:TABLE|INDEX)\\b/i, path);
+    assert.match(source, /\b(?:CREATE|ALTER)\s+(?:TABLE|INDEX)\b/i, path);
   }
 });
