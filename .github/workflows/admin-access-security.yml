@@ -172,7 +172,8 @@ jobs:
           done
       - name: Verify signed RLS identity context on disposable PostgreSQL
         env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/migration_test
+          DATABASE_URL: postgresql://repute_app_runtime:test-only-password@localhost:5432/migration_test
+          ADMIN_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/migration_test
           RUN_RLS_IDENTITY_TEST: 'true'
         run: node --test tests/rls-identity-context.integration.test.js
       - name: Run two-business database tenant isolation test
