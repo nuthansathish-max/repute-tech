@@ -215,6 +215,37 @@ test('signed request identity is verified and transaction-local under a restrict
     });
     assert.deepEqual(ownerInvitationRowsWithToken, [{ id: 'invite-valid' }],
       'Admin helper owner can see only the invitation matching the scoped token hash');
+    const ownerCannotUpdateOtherInvitation = await adminPrisma.$transaction(async tx => {
+      await tx.$executeRawUnsafe('SET LOCAL ROLE rls_context_owner');
+      await tx.$queryRawUnsafe(
+        "SELECT set_config('app.admin_invitation_token_hash', $1, TRUE)",
+        invitationTokenHash
+      );
+      return tx.$executeRawUnsafe(
+        'UPDATE public."AdminInvitation" SET "status" = $1 WHERE "id" = $2',
+        'REVOKED',
+        'invite-expired'
+      );
+    });
+    assert.equal(ownerCannotUpdateOtherInvitation, 0,
+      'Admin helper owner cannot update an invitation outside the token-scoped row');
+
+    await assert.rejects(
+      adminPrisma.$transaction(async tx => {
+        await tx.$executeRawUnsafe('SET LOCAL ROLE rls_context_owner');
+        await tx.$queryRawUnsafe(
+          "SELECT set_config('app.admin_invitation_token_hash', $1, TRUE)",
+          invitationTokenHash
+        );
+        return tx.$executeRawUnsafe(
+          'UPDATE public."AdminInvitation" SET "tokenHash" = $1 WHERE "id" = $2',
+          randomBytes(32).toString('hex'),
+          'invite-valid'
+        );
+      }),
+      /row-level security|violates row-level security|P2010/i,
+      'Admin helper owner cannot move a row outside its token-scoped policy'
+    );
     const workerToken = signWorkerAssertion({
       workerName: 'trial_reminder',
       scopes: ['TrialReminderDelivery'],
