@@ -55,6 +55,14 @@ test('db.js owns the singleton and exports the request-scoped Prisma proxy', asy
   assert.ok(source.includes('globalForPrisma.__reputeTechPrisma = basePrisma'));
 });
 
+test('active QR and notification routes use interactive transactions', async () => {
+  for (const path of ['server (1).js', 'notification-preload.js']) {
+    const source = await readFile(new URL('../' + path, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /\$transaction\s*\(\s*\[/, path);
+    assert.doesNotMatch(source, /\$transaction\s*\(\s*unique\.map/, path);
+  }
+});
+
 test('embedded Admin Accounts layout fills its dashboard frame and has no return link', async () => {
   const source = await readFile(new URL('../admin-invitations.js', import.meta.url), 'utf8');
   assert.ok(source.includes('.wrap{width:100%;max-width:none;margin:0;padding:0}'));
