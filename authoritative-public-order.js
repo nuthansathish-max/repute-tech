@@ -1,8 +1,7 @@
 import express from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from './db.js';
 import { isPlanFeatureEnabled } from './feature-entitlements.js';
 
-const prisma = new PrismaClient();
 let installed = false;
 let installing = false;
 
