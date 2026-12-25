@@ -299,3 +299,20 @@ Read-only inspection of the Supabase testing project confirms `pgcrypto` 1.3 is 
 Added `db-request-context.js` and wired its Prisma proxy into the shared `db.js` export. With no AsyncLocalStorage request identity present, the proxy passes operations directly through and preserves PrismaPromise laziness; when identity is present, it installs a freshly signed assertion transaction-locally for each model or raw query. Explicit interactive transactions receive a scoped transaction proxy so the identity is refreshed before each operation. Batch `$transaction([...])` calls are intentionally rejected under a request context, so the two active application call sites were converted to interactive transactions: the public QR scan counter update and business notification fan-out. Their behavior is intended to remain the same.
 
 Added `request-identity-middleware.js` as an opt-in middleware factory. It recognizes both `rp_session` and `rp_admin_session`, combines them only when they resolve to the same user, and fails closed on conflicting identities. It is not yet registered in Express; `RLS_REQUEST_CONTEXT_ENABLED` remains false by default. The integration test connects as an actual restricted `repute_app_runtime` LOGIN role and separately uses an Admin test connection only for fixture setup/cleanup. It tests raw queries, Prisma model delegates, explicit interactive transactions, concurrent AsyncLocalStorage contexts, and same-user dual-session handling. CI for the current proxy/middleware integration is pending; the live app is not yet setting request context.
+
+
+### Shared Prisma proxy and request middleware proof passed
+
+The complete Admin access workflow passed on commit `ce5b5a49915e1563accb7e5a16806694b67f6acf` (run `51741149790`):
+
+- JavaScript syntax checks passed, including `db.js`, `db-request-context.js`, and `request-identity-middleware.js`.
+- Prisma schema validation passed; the expanded schema synchronized successfully to the disposable tenant database.
+- All 11 SQL migrations applied to a clean migration database and reapplied to the Prisma-created database successfully.
+- The signed identity proof passed using the actual `db.js` request-scoped Prisma proxy and a restricted LOGIN role. It covered raw queries, Prisma model delegates, explicit interactive transactions, concurrent contexts, multiple same-user session cookies, and conflicting-user cookie fail-closed behavior.
+- Two-business tenant isolation passed.
+- Admin access, invitation, security, and singleton-client tests passed. The combined Admin access command reported 20 passing tests; the singleton source checks covered 17 active modules.
+- The workflow job concluded `success`.
+
+Current application state: `db.js` now exports the request-scoped Prisma proxy, but `request-identity-middleware.js` is not yet registered in Express and `RLS_REQUEST_CONTEXT_ENABLED` remains false by default. Therefore no live request is setting an RLS assertion. This keeps the deployed application behavior unchanged while the next public-route, background-worker, Admin bootstrap, and transaction coverage work is completed.
+
+No Supabase database was modified, no Render service was deployed, and no PR was merged. The successful tests ran only in disposable GitHub Actions PostgreSQL 16 containers.
