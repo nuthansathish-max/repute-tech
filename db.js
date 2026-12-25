@@ -3,5 +3,17 @@
 import { PrismaClient } from '@prisma/client';
 
 const globalForPrisma = globalThis;
-export const prisma = globalForPrisma.__reputeTechPrisma || new PrismaClient();
-globalForPrisma.__reputeTechPrisma = prisma;
+const basePrisma = globalForPrisma.__reputeTechPrisma || new PrismaClient();
+globalForPrisma.__reputeTechPrisma = basePrisma;
+export const prisma = basePrisma;
+
+// Called only by the opt-in request identity middleware after its DB helper
+// migration has been applied. The helper returns no token hash or secret.
+export async function lookupSessionIdentity(tokenHash) {
+  if (!tokenHash) return null;
+  const rows = await basePrisma.$queryRawUnsafe(
+    'SELECT user_id, session_id FROM private.lookup_session_identity($1)',
+    tokenHash
+  );
+  return rows?.[0] || null;
+}
