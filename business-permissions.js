@@ -221,10 +221,6 @@ export function createBusinessPermissionMiddleware({
   getAdminAccess = getAdminAccessForUser,
   isPlanFeatureEnabled: planFeatureCheck = isPlanFeatureEnabled
 } = {}) {
-  const permissionColumnReady = prismaClient.$executeRawUnsafe(
-    'ALTER TABLE "BusinessMember" ADD COLUMN IF NOT EXISTS "permissions" JSONB NOT NULL DEFAULT \'{}\'::jsonb'
-  ).catch(() => 0);
-
   return async function businessPermissionMiddleware(req, res, next) {
   try {
     // These endpoints are intentionally public customer actions. They validate
@@ -268,8 +264,6 @@ export function createBusinessPermissionMiddleware({
     // Platform Admin role labels do not bypass business-member permissions.
 
     if (!(await enforceAdminFeature(req, res, user, prismaClient, planFeatureCheck))) return;
-
-    await permissionColumnReady;
     const resolvedBusinessId = await businessIdForRequest(req, prismaClient);
     if (!resolvedBusinessId && isResourceScopedPath(req.path)) {
       return res.status(404).json({ error: 'Resource not found' });
@@ -283,8 +277,6 @@ export function createBusinessPermissionMiddleware({
       }))?.id;
     // Fail closed: a protected business route must never continue when no tenant can be resolved.
     if (!businessId) return res.status(403).json({ error: 'Business access could not be verified.' });
-
-    await permissionColumnReady;
     const rows = await prismaClient.$queryRawUnsafe(
       `SELECT role, permissions FROM "BusinessMember" WHERE "userId"=$1 AND "businessId"=$2 LIMIT 1`,
       user.id, businessId
