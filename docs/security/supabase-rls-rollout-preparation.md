@@ -351,3 +351,8 @@ The user-session proof is not sufficient to enable RLS globally. Each table must
 - **Webhook worker:** allowlist `AdminWebhookEndpoint` and `AdminWebhookDelivery` claim/delivery updates.
 
 No broad `USING (true)` policy, public table grant, or shared unrestricted worker identity is acceptable. These actor contexts must each have isolated PostgreSQL tests before any table in that group has RLS enabled.
+
+
+## Worker actor proof-of-concept added (test-only)
+
+The disposable identity fixture now also supports a separately keyed `worker` actor assertion with a bounded list of table/action scopes. A dedicated policy helper exposes only the verified worker name and whether a named scope is present. The test-only worker resource table checks that a trial-reminder worker cannot read or write announcement-worker rows, that a worker assertion cannot become a user session, and that the worker key is separate from the user identity key. The current CI run for this extension is pending. This is not yet an application worker integration or a production migration; the real workers still need per-worker action inventories and separate authorization tests.
