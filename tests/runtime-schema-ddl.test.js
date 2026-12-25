@@ -9,7 +9,10 @@ const runtimeFiles = [
   '../admin-push.js',
   '../announcement-service.js',
   '../notification-preload.js',
-  '../trial-reminder-scheduler.js'
+  '../trial-reminder-scheduler.js',
+  '../admin-dangerous-actions.js',
+  '../admin-management.js',
+  '../subscription-trial-columns.js'
 ];
 
 test('runtime services do not create or alter database schema', async () => {
