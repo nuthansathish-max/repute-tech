@@ -2,7 +2,7 @@ name: Admin access security checks
 
 on:
   push:
-    branches: [feature/admin-access-security]
+    branches: [feature/admin-access-security, feature/rls-rollout-preparation]
   pull_request:
     branches: [main]
     paths:
@@ -10,6 +10,10 @@ on:
       - 'tests/auth-feedback.test.js'
       - 'admin-access.js'
       - 'business-permissions.js'
+      - 'feature-entitlements.js'
+      - 'authoritative-public-order.js'
+      - 'customer-order-and-owner-management.js'
+      - 'tests/admin-prisma-singleton.test.js'
       - 'db-pool.js'
       - 'admin-auth.js'
       - 'admin-invitations.js'
@@ -69,6 +73,10 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check business-permissions.js
+          node --check feature-entitlements.js
+          node --check authoritative-public-order.js
+          node --check customer-order-and-owner-management.js
+          node --check tests/admin-prisma-singleton.test.js
           node --check admin-access.js
           node --check db-pool.js
           node --check tests/db-pool.test.js
