@@ -14,5 +14,6 @@ CREATE TABLE public."Notification" (
 CREATE TABLE public."Session" (
   "id" TEXT PRIMARY KEY,
   "userId" TEXT NOT NULL,
+  "tokenHash" TEXT NOT NULL UNIQUE,
   "expiresAt" TIMESTAMP(3) NOT NULL
 );
