@@ -110,7 +110,9 @@ EXCEPTION
 END;
 $function$;
 
+GRANT CREATE ON SCHEMA private TO rls_context_owner;
 ALTER FUNCTION private.assertion_claims() OWNER TO rls_context_owner;
+REVOKE CREATE ON SCHEMA private FROM rls_context_owner;
 REVOKE ALL ON FUNCTION private.assertion_claims() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.assertion_claims() TO repute_app_runtime;
 
