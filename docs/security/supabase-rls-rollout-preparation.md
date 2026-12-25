@@ -189,3 +189,12 @@ This confirms that the testing catalog is not identical to the full set of table
 - Added additive, idempotent SQL migration `migrations/20261225_business_member_permissions.sql` using `ADD COLUMN IF NOT EXISTS`; it does not delete or overwrite existing permission values.
 - Kept the runtime DDL fallback in `business-permissions.js` for now. It must not be removed until the migration is proven applied to every target environment and the app has a verified migration process.
 - No database migration was applied to Supabase, Render, or production. CI has not yet reported a push run for this branch, so schema validation and test execution remain pending.
+
+
+## Admin access schema modeling progress
+
+- Added Prisma models for `AdminAccess`, `AdminPermission`, and `AdminInvitation`, including the User/AdminAccess and AdminAccess/AdminPermission relations, unique constraints, and ordinary indexes.
+- Added `migrations/20261225_admin_access_tables.sql` with additive `CREATE TABLE IF NOT EXISTS` statements and the case-insensitive/partial invitation indexes used by the current runtime setup.
+- The SQL preserves the existing CHECK constraints for allowed Admin roles and invitation statuses. Prisma schema itself does not express those CHECK constraints, so the SQL migration remains the source for them.
+- The isolated testing catalog already contains these three tables and their expected unique/functional indexes. The migration is therefore expected to be a no-op for those existing objects; it is intended to establish the same schema in a clean environment.
+- Neither migration has been applied to Supabase. Prisma schema validation and disposable-PostgreSQL execution are still required before treating this as verified.
