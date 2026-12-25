@@ -127,58 +127,12 @@ export const ADMIN_PERMISSION_TEMPLATES = Object.freeze({
   }
 });
 
-let tableSetupPromise = null;
-
 /**
- * Additive, idempotent setup for the separate Admin access store.
- * This deliberately does not modify User.role or BusinessMember records.
+ * Schema creation is owned by versioned SQL migrations. Runtime requests must
+ * never attempt DDL; keep this compatibility helper for existing callers.
  */
-export async function ensureAdminAccessTables(prisma) {
-  if (!tableSetupPromise) {
-    tableSetupPromise = (async () => {
-      await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminAccess" (
-        "id" TEXT PRIMARY KEY,
-        "userId" TEXT NOT NULL UNIQUE REFERENCES "User"("id") ON DELETE CASCADE,
-        "role" TEXT NOT NULL CHECK ("role" IN ('ADMIN','SUPER_ADMIN')),
-        "isActive" BOOLEAN NOT NULL DEFAULT TRUE,
-        "grantedByUserId" TEXT,
-        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )`);
-      await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminPermission" (
-        "id" TEXT PRIMARY KEY,
-        "adminAccessId" TEXT NOT NULL REFERENCES "AdminAccess"("id") ON DELETE CASCADE,
-        "permission" TEXT NOT NULL,
-        "grantedByUserId" TEXT,
-        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        UNIQUE ("adminAccessId","permission")
-      )`);
-      await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminInvitation" (
-        "id" TEXT PRIMARY KEY,
-        "email" TEXT NOT NULL,
-        "name" TEXT NOT NULL,
-        "tokenHash" TEXT NOT NULL UNIQUE,
-        "status" TEXT NOT NULL DEFAULT 'PENDING' CHECK ("status" IN ('PENDING','ACCEPTED','EXPIRED','REVOKED')),
-        "invitedByUserId" TEXT NOT NULL,
-        "acceptedUserId" TEXT,
-        "expiresAt" TIMESTAMP(3) NOT NULL,
-        "acceptedAt" TIMESTAMP(3),
-        "revokedAt" TIMESTAMP(3),
-        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )`);
-      await prisma.$executeRawUnsafe('CREATE INDEX IF NOT EXISTS "AdminPermission_access_idx" ON "AdminPermission" ("adminAccessId")');
-      await prisma.$executeRawUnsafe('CREATE INDEX IF NOT EXISTS "AdminInvitation_email_status_idx" ON "AdminInvitation" (LOWER("email"),"status")');
-      await prisma.$executeRawUnsafe('CREATE INDEX IF NOT EXISTS "AdminInvitation_expiry_idx" ON "AdminInvitation" ("status","expiresAt")');
-      await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "AdminInvitation_one_pending_per_email"
-        ON "AdminInvitation" (LOWER("email")) WHERE "status"='PENDING'`);
-      return true;
-    })().catch(error => {
-      tableSetupPromise = null;
-      throw error;
-    });
-  }
-  return tableSetupPromise;
+export async function ensureAdminAccessTables(_prisma) {
+  return true;
 }
 
 /** Resolve an access row into a safe, normalized permission snapshot. */
