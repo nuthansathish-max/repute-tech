@@ -34,6 +34,9 @@ test('signed request identity is verified and transaction-local under a restrict
   const secret = randomBytes(32).toString('hex');
   const workerSecret = randomBytes(32).toString('hex');
   const publicSecret = randomBytes(32).toString('hex');
+  const invitationTokenHash = randomBytes(32).toString('hex');
+  const expiredInvitationTokenHash = randomBytes(32).toString('hex');
+  const acceptedInvitationTokenHash = randomBytes(32).toString('hex');
   const userA = 'rls-user-' + randomUUID();
   const userB = 'rls-user-' + randomUUID();
   const sessionA = 'rls-session-' + randomUUID();
@@ -132,6 +135,12 @@ test('signed request identity is verified and transaction-local under a restrict
       'qr-public-a', 'business-a',
       'qr-public-b', 'business-b',
       'qr-public-disabled', 'business-a'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public.rls_test_admin_invitation ("id", "email", "name", "token_hash", "status", "invited_by_user_id", "expires_at") VALUES ($1, $2, $3, $4, $5, $6, $7), ($8, $9, $10, $11, $12, $13, $14), ($15, $16, $17, $18, $19, $20, $21)',
+      'invite-valid', 'valid@example.test', 'Valid Invite', invitationTokenHash, 'PENDING', userA, new Date(Date.now() + 3600000),
+      'invite-expired', 'expired@example.test', 'Expired Invite', expiredInvitationTokenHash, 'PENDING', userA, new Date(Date.now() - 60000),
+      'invite-accepted', 'accepted@example.test', 'Accepted Invite', acceptedInvitationTokenHash, 'ACCEPTED', userA, new Date(Date.now() + 3600000)
     );
 
     const lookupA = await lookupSessionIdentity(tokenHashA);
@@ -301,6 +310,52 @@ test('signed request identity is verified and transaction-local under a restrict
       return rows.map(row => row.id);
     });
     assert.deepEqual(userCannotReadPublicQr, [], 'user identity cannot inherit public QR privileges');
+    await assert.rejects(
+      prisma.$queryRawUnsafe('SELECT id FROM public.rls_test_admin_invitation'),
+      /permission denied|P2010/i,
+      'runtime role cannot directly read Admin invitation token records'
+    );
+
+    const invitationLookup = await prisma.$queryRawUnsafe(
+      'SELECT * FROM private.lookup_admin_invitation($1)',
+      invitationTokenHash
+    );
+    assert.equal(invitationLookup.length, 1, 'token bootstrap finds one pending unexpired invitation');
+    assert.equal(invitationLookup[0].id, 'invite-valid');
+    assert.equal(invitationLookup[0].email, 'valid@example.test');
+    assert.equal('token_hash' in invitationLookup[0], false, 'bootstrap does not return the token hash');
+    assert.deepEqual(
+      await prisma.$queryRawUnsafe('SELECT * FROM private.lookup_admin_invitation($1)', expiredInvitationTokenHash),
+      [],
+      'expired invitation token cannot be bootstrapped'
+    );
+    assert.deepEqual(
+      await prisma.$queryRawUnsafe('SELECT * FROM private.lookup_admin_invitation($1)', acceptedInvitationTokenHash),
+      [],
+      'accepted invitation token cannot be reused'
+    );
+
+    const acceptedInvitation = await prisma.$transaction(async tx =>
+      tx.$queryRawUnsafe(
+        'SELECT * FROM private.accept_admin_invitation($1, $2)',
+        invitationTokenHash,
+        userA
+      )
+    );
+    assert.equal(acceptedInvitation[0]?.id, 'invite-valid', 'single-use acceptance helper claims the invitation');
+    const acceptedAgain = await prisma.$queryRawUnsafe(
+      'SELECT * FROM private.accept_admin_invitation($1, $2)',
+      invitationTokenHash,
+      userA
+    );
+    assert.deepEqual(acceptedAgain, [], 'the same invitation token cannot be accepted twice');
+
+    const acceptedState = await adminPrisma.$queryRawUnsafe(
+      'SELECT "status", "accepted_user_id" FROM public.rls_test_admin_invitation WHERE "id" = $1',
+      'invite-valid'
+    );
+    assert.equal(acceptedState[0]?.status, 'ACCEPTED');
+    assert.equal(acceptedState[0]?.accepted_user_id, userA);
 
     const userCannotReadWorkerRows = await requestDbContext.run({ assertion: validA }, async () => {
       const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_worker_resource ORDER BY id');
@@ -495,6 +550,7 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_worker_resource WHERE "id" LIKE $1', '%-created').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_scan WHERE "id" LIKE $1', 'scan-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_qr WHERE "id" LIKE $1', 'qr-public-%').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_admin_invitation WHERE "id" LIKE $1', 'invite-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM private.request_signing_keys WHERE "key_id" IN ($1, $2, $3)', 'rls-test-key', 'rls-worker-test-key', 'rls-public-test-key').catch(() => {});
     await prisma.$disconnect();
     await adminPrisma.$disconnect();
