@@ -1,0 +1,12 @@
+-- Minimal pre-existing application tables required by the additive SQL migrations.
+-- Used only in a disposable GitHub Actions PostgreSQL database.
+CREATE TABLE public."User" ("id" TEXT PRIMARY KEY);
+CREATE TABLE public."Business" ("id" TEXT PRIMARY KEY);
+CREATE TABLE public."PlanRequest" ("id" TEXT PRIMARY KEY);
+CREATE TABLE public."Subscription" ("id" TEXT PRIMARY KEY);
+CREATE TABLE public."BusinessMember" ("id" TEXT PRIMARY KEY);
+CREATE TABLE public."Notification" (
+  "id" TEXT PRIMARY KEY,
+  "businessId" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
