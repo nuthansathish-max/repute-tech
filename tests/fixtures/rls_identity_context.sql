@@ -666,49 +666,6 @@ REVOKE ALL ON FUNCTION private.accept_admin_invitation(TEXT, TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.lookup_admin_invitation(TEXT) TO repute_app_runtime;
 GRANT EXECUTE ON FUNCTION private.accept_admin_invitation(TEXT, TEXT) TO repute_app_runtime;
 
-       ) THEN
-      RETURN NULL;
-    END IF;
-  ELSE
-    RETURN NULL;
-  END IF;
-
-  v_key_id := v_payload->>'kid';
-  v_issued_at := (v_payload->>'iat')::BIGINT;
-  v_expires_at := (v_payload->>'exp')::BIGINT;
-  v_now := floor(extract(epoch FROM statement_timestamp()))::BIGINT;
-
-  IF v_issued_at > v_now + 5
-     OR v_expires_at <= v_now
-     OR v_expires_at <= v_issued_at
-     OR v_expires_at - v_issued_at > 60 THEN
-    RETURN NULL;
-  END IF;
-
-  SELECT secret
-    INTO v_secret
-    FROM private.request_signing_keys
-   WHERE key_id = v_key_id AND enabled = TRUE;
-
-  IF v_secret IS NULL THEN
-    RETURN NULL;
-  END IF;
-
-  v_expected_signature := encode(
-    extensions.hmac(v_payload_segment, v_secret, 'sha256'),
-    'hex'
-  );
-
-  IF NOT private.constant_time_text_equal(v_expected_signature, v_parts[2]) THEN
-    RETURN NULL;
-  END IF;
-
-  RETURN v_payload;
-EXCEPTION
-  WHEN OTHERS THEN
-    RETURN NULL;
-END;
-$function$;
 
 GRANT CREATE ON SCHEMA private TO rls_context_owner;
 ALTER FUNCTION private.assertion_claims() OWNER TO rls_context_owner;
