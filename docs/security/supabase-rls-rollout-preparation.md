@@ -262,3 +262,16 @@ The repository's current package scripts expose `prisma migrate dev`, but the ne
 ### Clean-database migration test passed
 
 The follow-up GitHub Actions run for commit `2dd269a4d9c3ea4b0f0edbfeba165bda4a9877e9` (run `51738893137`) completed successfully. It created a separate clean `migration_test` PostgreSQL database, installed only the six minimal pre-existing core tables needed by foreign-key/column migrations, and applied all 11 SQL migrations from an empty extension-table state. It then reapplied all 11 migrations to the Prisma-created `tenant_test` database to check idempotency. Both tenant-isolation database tests and the Admin access/singleton test suite passed. This verifies SQL creation and reapplication in disposable PostgreSQL; it does not verify migration execution against Supabase or production.
+
+
+## Signed identity proof-of-concept added (test-only)
+
+A disposable-PostgreSQL proof has been added in `tests/fixtures/rls_identity_context.sql` and `tests/rls-identity-context.integration.test.js`. It is not a production migration and is not applied to Supabase. The proof uses:
+
+- A dedicated `NOLOGIN`, `NOBYPASSRLS` helper-owner role with access only to the private signing-key table and the restricted session bootstrap path.
+- A `SECURITY DEFINER` assertion verifier with a fixed search path; it validates HMAC-SHA256 signature, issuer, audience, subject/session claims, expiry, and a maximum 60-second lifetime.
+- A separate session bootstrap function that returns only the matching live session identity for a supplied token hash; its owner is also NOLOGIN and is constrained by a dedicated Session RLS policy.
+- An invoker-context identity function that reads Session under the runtime role's own RLS policy, rather than bypassing RLS.
+- A sample RLS-protected resource table to test own-row visibility, cross-user isolation, insert checks, invalid/tampered/expired assertions, raw `app.user_id` spoofing, transaction-local context clearing, session revocation, and denial of direct signing-key reads.
+
+The workflow now runs this proof against a separate disposable PostgreSQL database. Its result is pending; do not treat the helper design as production-approved until the test passes and the remaining request-wide transaction/pool integration is proven.
