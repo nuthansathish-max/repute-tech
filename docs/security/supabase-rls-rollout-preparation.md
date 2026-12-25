@@ -275,3 +275,20 @@ A disposable-PostgreSQL proof has been added in `tests/fixtures/rls_identity_con
 - A sample RLS-protected resource table to test own-row visibility, cross-user isolation, insert checks, invalid/tampered/expired assertions, raw `app.user_id` spoofing, transaction-local context clearing, session revocation, and denial of direct signing-key reads.
 
 The workflow now runs this proof against a separate disposable PostgreSQL database. Its result is pending; do not treat the helper design as production-approved until the test passes and the remaining request-wide transaction/pool integration is proven.
+
+
+### Signed identity and RLS proof passed in disposable PostgreSQL
+
+GitHub Actions completed successfully on commit `f777393fdf5ba1a4e942298ae14740037e2e14a6` (run `51739534437`). The test-only signed identity proof passed against PostgreSQL 16 and exercised:
+
+- HMAC-SHA256 verification with issuer/audience, subject/session claims, short expiry, and maximum lifetime checks.
+- Session bootstrap by token hash through a narrow SECURITY DEFINER function owned by a NOLOGIN, NOBYPASSRLS role.
+- Session-table RLS that exposes only the session matching the signed assertion to the runtime role.
+- An invoker-context identity function and a sample RLS table enforcing own-row reads and inserts.
+- Cross-user read/insert denial, raw `app.user_id` spoof denial, invalid/tampered/expired assertion rejection, session/user mismatch, transaction-local context clearing, session revocation, and inability of the runtime role to read signing keys.
+
+The workflow log includes expected PostgreSQL denial messages for the deliberately rejected cross-tenant insert and direct signing-key read; the Node assertions passed and the workflow job concluded `success`.
+
+The same run also passed schema validation, clean and repeatable SQL migrations, the two-business tenant-isolation tests, and Admin access/singleton tests. This is a proof of the database helper pattern only. The application does not yet issue these assertions or guarantee that all Prisma operations run inside the correct transaction-local context. Do not enable RLS or switch the live runtime role on this basis alone.
+
+Read-only inspection of the Supabase testing project confirms `pgcrypto` 1.3 is installed in schema `extensions`; `pgjwt` is not installed. No extension or database changes were made to Supabase.
