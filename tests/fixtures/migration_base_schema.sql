@@ -10,3 +10,9 @@ CREATE TABLE public."Notification" (
   "businessId" TEXT,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE public."Session" (
+  "id" TEXT PRIMARY KEY,
+  "userId" TEXT NOT NULL,
+  "expiresAt" TIMESTAMP(3) NOT NULL
+);
