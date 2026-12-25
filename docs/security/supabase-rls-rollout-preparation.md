@@ -118,3 +118,12 @@ Run against disposable PostgreSQL in CI, not either Supabase project:
 - Do not rely on `auth.uid()` for the custom `rp_session` identity.
 - Do not grant direct `anon` or `authenticated` access to application tables.
 - Do not merge the account-recovery PR or deploy production as part of this preparation.
+
+
+## Progress: Prisma client consolidation
+
+- The four active modules that created independent Prisma clients now import the process-wide singleton from `db.js`: `business-permissions.js`, `feature-entitlements.js`, `authoritative-public-order.js`, and `customer-order-and-owner-management.js`.
+- The Admin Prisma singleton regression test now includes all four modules and verifies that each imports the shared client and does not instantiate its own client.
+- Static source verification on the preparation branch confirms all four imports and absence of module-local `new PrismaClient()` calls.
+- Automated test execution has not yet been run for this change. The branch has no pull request, and the repository's existing checks are pull-request based; no PR was opened and no deployment was triggered.
+- This consolidation reduces independent connection pools but does not yet establish request-scoped database identity or make RLS safe to enable. Runtime DDL and identity bootstrap remain blockers.
