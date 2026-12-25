@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
-import { createRequestScopedPrisma, requestDbContext } from '../db-request-context.js';
+import { createRequestScopedPrisma, requestDbContext, signRequestAssertion } from '../db-request-context.js';
+import { createRequestIdentityMiddleware } from '../request-identity-middleware.js';
 
 const enabled = process.env.RUN_RLS_IDENTITY_TEST === 'true';
 
@@ -12,12 +13,12 @@ function signAssertion(claims, secret) {
   return payload + '.' + signature;
 }
 
-function makeClaims({ userId, sessionId, now, overrides = {} }) {
+function makeClaims({ userId, sessionIds, now, overrides = {} }) {
   return {
     iss: 'reputetechs.in',
     aud: 'repute-db',
     sub: userId,
-    sids: [sessionId],
+    sids: sessionIds,
     kid: 'rls-test-key',
     iat: now,
     exp: now + 45,
@@ -34,8 +35,10 @@ test('signed request identity is verified and transaction-local under a restrict
   const userB = 'rls-user-' + randomUUID();
   const sessionA = 'rls-session-' + randomUUID();
   const sessionB = 'rls-session-' + randomUUID();
+  const sessionAdminA = 'rls-admin-session-' + randomUUID();
   const tokenHashA = randomBytes(32).toString('hex');
   const tokenHashB = randomBytes(32).toString('hex');
+  const tokenHashAdminA = randomBytes(32).toString('hex');
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
   async function identify(token, rawUserId) {
@@ -97,7 +100,7 @@ test('signed request identity is verified and transaction-local under a restrict
       userB
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO public."Session" ("id", "userId", "tokenHash", "expiresAt") VALUES ($1, $2, $3, $4), ($5, $6, $7, $8)',
+      'INSERT INTO public."Session" ("id", "userId", "tokenHash", "expiresAt") VALUES ($1, $2, $3, $4), ($5, $6, $7, $8), ($9, $10, $11, $12)',
       sessionA,
       userA,
       tokenHashA,
@@ -105,6 +108,10 @@ test('signed request identity is verified and transaction-local under a restrict
       sessionB,
       userB,
       tokenHashB,
+      expiresAt,
+      sessionAdminA,
+      userA,
+      tokenHashAdminA,
       expiresAt
     );
     await adminPrisma.$executeRawUnsafe(
@@ -120,18 +127,21 @@ test('signed request identity is verified and transaction-local under a restrict
 
     const lookupA = await lookupSessionIdentity(tokenHashA);
     const lookupB = await lookupSessionIdentity(tokenHashB);
+    const lookupAdminA = await lookupSessionIdentity(tokenHashAdminA);
     assert.equal(lookupA?.user_id, userA, 'restricted bootstrap function resolves the first session');
     assert.equal(lookupA?.session_id, sessionA);
     assert.equal(lookupB?.user_id, userB, 'restricted bootstrap function resolves the second session');
+    assert.equal(lookupAdminA?.user_id, userA, 'a separate Admin session resolves to the same user');
+    assert.equal(lookupAdminA?.session_id, sessionAdminA);
     assert.equal(await lookupSessionIdentity('not-a-session-token-hash'), null, 'unknown session hashes do not resolve');
 
     const now = Math.floor(Date.now() / 1000);
-    const validA = signAssertion(makeClaims({ userId: lookupA.user_id, sessionId: lookupA.session_id, now }), secret);
-    const validB = signAssertion(makeClaims({ userId: lookupB.user_id, sessionId: lookupB.session_id, now }), secret);
+    const validA = signAssertion(makeClaims({ userId: lookupA.user_id, sessionIds: [lookupA.session_id, lookupAdminA.session_id], now }), secret);
+    const validB = signAssertion(makeClaims({ userId: lookupB.user_id, sessionIds: [lookupB.session_id], now }), secret);
 
     assert.equal(await identify(validA), userA, 'valid signed assertion resolves its session user');
     assert.equal(await identify(validB), userB, 'a second transaction resolves only its own user');
-    assert.deepEqual(await visibleSessionIds(validA), [sessionA], 'Session RLS exposes only the signed assertion session');
+    assert.deepEqual(await visibleSessionIds(validA), [sessionA, sessionAdminA].sort(), 'Session RLS exposes only the sessions signed for this user');
     assert.deepEqual(await visibleSessionIds(validB), [sessionB], 'Session RLS changes with the next transaction identity');
     assert.deepEqual(await visibleSessionIds(null), [], 'Session RLS exposes no sessions without a signed assertion');
     assert.deepEqual(await visibleResourceIds(validA), ['resource-a'], 'RLS exposes only the signed-in user\'s rows');
@@ -170,6 +180,54 @@ test('signed request identity is verified and transaction-local under a restrict
     ]);
     assert.deepEqual(concurrentA, ['resource-a'], 'concurrent request context A stays isolated');
     assert.deepEqual(concurrentB, ['resource-b'], 'concurrent request context B stays isolated');
+
+    const identityMiddleware = createRequestIdentityMiddleware({
+      enabled: true,
+      lookupSessionIdentity,
+      tokenHashFn: value => value,
+      signAssertion: ({ userId: id, sessionIds }) => signRequestAssertion({
+        userId: id,
+        sessionIds,
+        secret,
+        keyId: 'rls-test-key',
+        issuedAt: now,
+        ttlSeconds: 45
+      }),
+      storage: requestDbContext
+    });
+    const middlewareRows = await new Promise((resolve, reject) => {
+      identityMiddleware(
+        { headers: { cookie: 'rp_session=' + tokenHashA + '; rp_admin_session=' + tokenHashAdminA } },
+        {},
+        async error => {
+          if (error) return reject(error);
+          try {
+            const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_resource ORDER BY id');
+            resolve(rows.map(row => row.id));
+          } catch (queryError) {
+            reject(queryError);
+          }
+        }
+      );
+    });
+    assert.deepEqual(middlewareRows, ['resource-a'], 'request middleware combines same-user business and Admin sessions');
+
+    const conflictingCookieRows = await new Promise((resolve, reject) => {
+      identityMiddleware(
+        { headers: { cookie: 'rp_session=' + tokenHashA + '; rp_admin_session=' + tokenHashB } },
+        {},
+        async error => {
+          if (error) return reject(error);
+          try {
+            const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_resource ORDER BY id');
+            resolve(rows.map(row => row.id));
+          } catch (queryError) {
+            reject(queryError);
+          }
+        }
+      );
+    });
+    assert.deepEqual(conflictingCookieRows, [], 'conflicting user cookies fail closed without database identity');
     assert.deepEqual(await visibleResourceIds(null, userB), [], 'a plain user-id GUC cannot unlock RLS rows');
     await prisma.$transaction(async tx => {
       await tx.$queryRawUnsafe("SELECT set_config('app.request_assertion', $1, TRUE)", validA);
@@ -201,36 +259,36 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.equal(await identify(payloadA + '.' + changedSignature), null, 'tampered signature is rejected');
 
     const changedPayload = signAssertion(
-      makeClaims({ userId: userB, sessionId: sessionA, now }),
+      makeClaims({ userId: userB, sessionIds: [sessionA], now }),
       secret
     ).split('.')[0] + '.' + signatureA;
     assert.equal(await identify(changedPayload), null, 'a payload changed without a new signature is rejected');
 
     const expired = signAssertion(
-      makeClaims({ userId: userA, sessionId: sessionA, now, overrides: { iat: now - 90, exp: now - 1 } }),
+      makeClaims({ userId: userA, sessionIds: [sessionA], now, overrides: { iat: now - 90, exp: now - 1 } }),
       secret
     );
     assert.equal(await identify(expired), null, 'expired assertions are rejected');
 
     const tooLong = signAssertion(
-      makeClaims({ userId: userA, sessionId: sessionA, now, overrides: { exp: now + 120 } }),
+      makeClaims({ userId: userA, sessionIds: [sessionA], now, overrides: { exp: now + 120 } }),
       secret
     );
     assert.equal(await identify(tooLong), null, 'assertions longer than the 60-second maximum are rejected');
 
     const wrongAudience = signAssertion(
-      makeClaims({ userId: userA, sessionId: sessionA, now, overrides: { aud: 'wrong-service' } }),
+      makeClaims({ userId: userA, sessionIds: [sessionA], now, overrides: { aud: 'wrong-service' } }),
       secret
     );
     assert.equal(await identify(wrongAudience), null, 'wrong audience is rejected');
 
     const wrongSessionUser = signAssertion(
-      makeClaims({ userId: userA, sessionId: sessionB, now }),
+      makeClaims({ userId: userA, sessionIds: [sessionB], now }),
       secret
     );
     assert.equal(await identify(wrongSessionUser), null, 'session/user mismatch is rejected');
 
-    await adminPrisma.$executeRawUnsafe('DELETE FROM public."Session" WHERE "id" = $1', sessionA);
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."Session" WHERE "id" IN ($1, $2)', sessionA, sessionAdminA);
     assert.equal(await identify(validA), null, 'revoked/deleted sessions invalidate an otherwise valid assertion');
 
     await assert.rejects(
@@ -241,7 +299,7 @@ test('signed request identity is verified and transaction-local under a restrict
       'runtime role cannot read the signing key table'
     );
   } finally {
-    await adminPrisma.$executeRawUnsafe('DELETE FROM public."Session" WHERE "id" IN ($1, $2)', sessionA, sessionB).catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."Session" WHERE "id" IN ($1, $2, $3)', sessionA, sessionB, sessionAdminA).catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."User" WHERE "id" IN ($1, $2)', userA, userB).catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_resource WHERE "id" LIKE $1', 'resource-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM private.request_signing_keys WHERE "key_id" = $1', 'rls-test-key').catch(() => {});
