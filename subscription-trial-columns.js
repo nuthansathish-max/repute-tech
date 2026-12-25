@@ -1,4 +1,3 @@
-import { prisma } from './db.js';
-
-await prisma.$executeRawUnsafe('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "trialStartedAt" TIMESTAMP(3)');
-await prisma.$executeRawUnsafe('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "trialEndsAt" TIMESTAMP(3)');
+// Subscription trial columns are provisioned by migrations/20261225_existing_model_column_alignment.sql.
+// This compatibility module intentionally performs no database work at runtime.
+export const subscriptionTrialColumnsMigrationManaged = true;
