@@ -1,11 +1,10 @@
 import express from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from './db.js';
 import { isPlanFeatureEnabled } from './feature-entitlements.js';
 import { getCookie, tokenHash } from './auth.js';
 import { aiReviewAnalysis } from './aiProvider.js';
 import { hasGlobalSuperAdminAccess } from './admin-access.js';
 
-const prisma = new PrismaClient();
 const originalListen = express.application.listen;
 const originalGet = express.application.get;
 const originalPost = express.application.post;
