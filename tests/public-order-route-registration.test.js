@@ -31,8 +31,10 @@ test('authoritative public order routes are registered before the legacy duplica
     assert.equal(typeof postRoutes[0].route.stack[1].handle, 'function');
     assert.equal(typeof postRoutes[1].route.stack[0].handle, 'function');
   } finally {
-    await new Promise((resolve, reject) => {
-      server.close(error => error ? reject(error) : resolve());
-    });
+    if (server.listening) {
+      await new Promise((resolve, reject) => {
+        server.close(error => error ? reject(error) : resolve());
+      });
+    }
   }
 });
