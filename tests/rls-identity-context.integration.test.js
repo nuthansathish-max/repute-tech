@@ -235,7 +235,7 @@ test('signed request identity is verified and transaction-local under a restrict
       'runtime role cannot read the signing key table'
     );
   } finally {
-    await prisma.$executeRawUnsafe('DELETE FROM public."Session" WHERE "id" IN ($1, $2)', sessionA, sessionB).catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."Session" WHERE "id" IN ($1, $2)', sessionA, sessionB).catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."User" WHERE "id" IN ($1, $2)', userA, userB).catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_resource WHERE "id" LIKE $1', 'resource-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM private.request_signing_keys WHERE "key_id" = $1', 'rls-test-key').catch(() => {});
