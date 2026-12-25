@@ -31,6 +31,8 @@ test('signed request identity is verified and transaction-local under a restrict
   const userB = 'rls-user-' + randomUUID();
   const sessionA = 'rls-session-' + randomUUID();
   const sessionB = 'rls-session-' + randomUUID();
+  const tokenHashA = randomBytes(32).toString('hex');
+  const tokenHashB = randomBytes(32).toString('hex');
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
   async function identify(token, rawUserId) {
@@ -46,6 +48,17 @@ test('signed request identity is verified and transaction-local under a restrict
         'SELECT private.current_request_user_id() AS user_id'
       );
       return rows[0]?.user_id ?? null;
+    });
+  }
+
+  async function lookupSessionIdentity(tokenHash) {
+    return prisma.$transaction(async tx => {
+      await tx.$executeRawUnsafe('SET LOCAL ROLE repute_app_runtime');
+      const rows = await tx.$queryRawUnsafe(
+        'SELECT user_id, session_id FROM private.lookup_session_identity($1)',
+        tokenHash
+      );
+      return rows[0] ?? null;
     });
   }
 
@@ -85,12 +98,14 @@ test('signed request identity is verified and transaction-local under a restrict
       userB
     );
     await prisma.$executeRawUnsafe(
-      'INSERT INTO public."Session" ("id", "userId", "expiresAt") VALUES ($1, $2, $3), ($4, $5, $6)',
+      'INSERT INTO public."Session" ("id", "userId", "tokenHash", "expiresAt") VALUES ($1, $2, $3, $4), ($5, $6, $7, $8)',
       sessionA,
       userA,
+      tokenHashA,
       expiresAt,
       sessionB,
       userB,
+      tokenHashB,
       expiresAt
     );
     await prisma.$executeRawUnsafe(
@@ -104,9 +119,16 @@ test('signed request identity is verified and transaction-local under a restrict
       'resource-b', userB, 'private B data'
     );
 
+    const lookupA = await lookupSessionIdentity(tokenHashA);
+    const lookupB = await lookupSessionIdentity(tokenHashB);
+    assert.equal(lookupA?.user_id, userA, 'restricted bootstrap function resolves the first session');
+    assert.equal(lookupA?.session_id, sessionA);
+    assert.equal(lookupB?.user_id, userB, 'restricted bootstrap function resolves the second session');
+    assert.equal(await lookupSessionIdentity('not-a-session-token-hash'), null, 'unknown session hashes do not resolve');
+
     const now = Math.floor(Date.now() / 1000);
-    const validA = signAssertion(makeClaims({ userId: userA, sessionId: sessionA, now }), secret);
-    const validB = signAssertion(makeClaims({ userId: userB, sessionId: sessionB, now }), secret);
+    const validA = signAssertion(makeClaims({ userId: lookupA.user_id, sessionId: lookupA.session_id, now }), secret);
+    const validB = signAssertion(makeClaims({ userId: lookupB.user_id, sessionId: lookupB.session_id, now }), secret);
 
     assert.equal(await identify(validA), userA, 'valid signed assertion resolves its session user');
     assert.equal(await identify(validB), userB, 'a second transaction resolves only its own user');
