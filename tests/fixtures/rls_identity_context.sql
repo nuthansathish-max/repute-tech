@@ -119,11 +119,35 @@ GRANT EXECUTE ON FUNCTION private.assertion_claims() TO repute_app_runtime;
 -- Session access remains invoker-scoped: the runtime role can see only the
 -- session matching the signed subject. The helper owner does not bypass RLS.
 ALTER TABLE public."Session" ENABLE ROW LEVEL SECURITY;
-GRANT SELECT ON public."Session" TO repute_app_runtime;
+GRANT SELECT ON public."Session" TO repute_app_runtime, rls_context_owner;
 CREATE POLICY session_read_signed_subject
   ON public."Session"
   FOR SELECT TO repute_app_runtime
   USING ("userId" = (private.assertion_claims()->>'sub'));
+CREATE POLICY session_read_for_context_owner
+  ON public."Session"
+  FOR SELECT TO rls_context_owner
+  USING (current_user = 'rls_context_owner');
+
+CREATE OR REPLACE FUNCTION private.lookup_session_identity(p_token_hash TEXT)
+RETURNS TABLE(user_id TEXT, session_id TEXT, expires_at TIMESTAMP(3))
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+  SELECT s."userId", s."id", s."expiresAt"
+    FROM public."Session" s
+   WHERE s."tokenHash" = p_token_hash
+     AND s."expiresAt" > statement_timestamp()
+   LIMIT 1
+$function$;
+
+GRANT CREATE ON SCHEMA private TO rls_context_owner;
+ALTER FUNCTION private.lookup_session_identity(TEXT) OWNER TO rls_context_owner;
+REVOKE CREATE ON SCHEMA private FROM rls_context_owner;
+REVOKE ALL ON FUNCTION private.lookup_session_identity(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.lookup_session_identity(TEXT) TO repute_app_runtime;
 
 CREATE OR REPLACE FUNCTION private.current_request_user_id()
 RETURNS TEXT
