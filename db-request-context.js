@@ -52,13 +52,22 @@ async function setAssertion(tx, assertion) {
   );
 }
 
+function assertionFor(context) {
+  if (typeof context?.getAssertion === 'function') return context.getAssertion();
+  return context?.assertion || null;
+}
+
 async function runScopedOperation(baseClient, storage, operation) {
   const context = storage.getStore();
-  if (!context?.assertion) return operation(baseClient);
-  if (context.tx) return operation(context.tx);
+  const assertion = assertionFor(context);
+  if (!assertion) return operation(baseClient);
+  if (context.tx) {
+    await setAssertion(context.tx, assertion);
+    return operation(context.tx);
+  }
 
   return baseClient.$transaction(async tx => {
-    await setAssertion(tx, context.assertion);
+    await setAssertion(tx, assertion);
     return storage.run({ ...context, tx }, () => operation(tx));
   });
 }
@@ -98,7 +107,8 @@ export function createRequestScopedPrisma(baseClient, storage = requestDbContext
       if (property === '$transaction') {
         return (arg, options) => {
           const context = storage.getStore();
-          if (!context?.assertion) return target.$transaction(arg, options);
+          const assertion = assertionFor(context);
+          if (!assertion) return target.$transaction(arg, options);
 
           if (context.tx) {
             if (typeof arg === 'function') return arg(context.tx);
@@ -110,7 +120,7 @@ export function createRequestScopedPrisma(baseClient, storage = requestDbContext
           }
 
           return target.$transaction(async tx => {
-            await setAssertion(tx, context.assertion);
+            await setAssertion(tx, assertion);
             return storage.run({ ...context, tx }, () => arg(tx));
           }, options);
         };
