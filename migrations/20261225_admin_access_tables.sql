@@ -43,3 +43,26 @@ CREATE INDEX IF NOT EXISTS "AdminInvitation_expiry_idx"
 CREATE UNIQUE INDEX IF NOT EXISTS "AdminInvitation_one_pending_per_email"
   ON public."AdminInvitation" (LOWER("email"))
   WHERE "status" = 'PENDING';
+
+DO $migration$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'AdminAccess_role_check'
+      AND conrelid = 'public."AdminAccess"'::regclass
+  ) THEN
+    ALTER TABLE public."AdminAccess"
+      ADD CONSTRAINT "AdminAccess_role_check"
+      CHECK ("role" IN ('ADMIN','SUPER_ADMIN'));
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'AdminInvitation_status_check'
+      AND conrelid = 'public."AdminInvitation"'::regclass
+  ) THEN
+    ALTER TABLE public."AdminInvitation"
+      ADD CONSTRAINT "AdminInvitation_status_check"
+      CHECK ("status" IN ('PENDING','ACCEPTED','EXPIRED','REVOKED'));
+  END IF;
+END
+$migration$;
