@@ -104,6 +104,43 @@ test('signed request identity is verified and transaction-local under a restrict
   }
 
   try {
+    const roleRows = await adminPrisma.$queryRawUnsafe(
+      "SELECT rolname, rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolinherit, rolbypassrls FROM pg_roles WHERE rolname IN ('repute_app_runtime', 'rls_context_owner') ORDER BY rolname"
+    );
+    assert.equal(roleRows.length, 2, 'both isolated database roles exist');
+    const runtimeRole = roleRows.find(row => row.rolname === 'repute_app_runtime');
+    const helperRole = roleRows.find(row => row.rolname === 'rls_context_owner');
+    assert.equal(runtimeRole?.rolcanlogin, true);
+    assert.equal(runtimeRole?.rolsuper, false);
+    assert.equal(runtimeRole?.rolcreatedb, false);
+    assert.equal(runtimeRole?.rolcreaterole, false);
+    assert.equal(runtimeRole?.rolbypassrls, false);
+    assert.equal(helperRole?.rolcanlogin, false, 'helper owner cannot authenticate directly');
+    assert.equal(helperRole?.rolsuper, false);
+    assert.equal(helperRole?.rolcreatedb, false);
+    assert.equal(helperRole?.rolcreaterole, false);
+    assert.equal(helperRole?.rolinherit, false);
+    assert.equal(helperRole?.rolbypassrls, false);
+    const helperMemberships = await adminPrisma.$queryRawUnsafe(
+      "SELECT count(*)::int AS count FROM pg_auth_members WHERE roleid = (SELECT oid FROM pg_roles WHERE rolname = 'rls_context_owner') OR member = (SELECT oid FROM pg_roles WHERE rolname = 'rls_context_owner')"
+    );
+    assert.equal(helperMemberships[0]?.count, 0, 'helper owner has no role memberships');
+    const helperTableOwnership = await adminPrisma.$queryRawUnsafe(
+      "SELECT count(*)::int AS count FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('public', 'private') AND c.relowner = (SELECT oid FROM pg_roles WHERE rolname = 'rls_context_owner') AND c.relkind IN ('r','p','v','m','S')"
+    );
+    assert.equal(helperTableOwnership[0]?.count, 0, 'helper owner owns no tables, views, sequences, or partitions');
+    const definerFunctions = await adminPrisma.$queryRawUnsafe(
+      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation') ORDER BY p.proname"
+    );
+    assert.equal(definerFunctions.length, 5, 'all expected SECURITY DEFINER helpers exist');
+    for (const fn of definerFunctions) {
+      assert.equal(fn.prosecdef, true, `${fn.proname} is SECURITY DEFINER`);
+      assert.equal(fn.owner, 'rls_context_owner', `${fn.proname} uses the restricted helper owner`);
+      assert.ok(Array.isArray(fn.proconfig) && fn.proconfig.some(value => value.startsWith('search_path=')),
+        `${fn.proname} has a fixed search_path`);
+      assert.equal(fn.public_execute_revoked, true, `${fn.proname} is not executable by PUBLIC`);
+    }
+
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."User" ("id") VALUES ($1), ($2) ON CONFLICT ("id") DO NOTHING',
       userA,
