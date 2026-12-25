@@ -1,18 +1,10 @@
 import crypto from 'node:crypto';
 
-const announcementTablePromises = new WeakMap();
-export async function ensureAnnouncementTable(prisma){
- let pending=announcementTablePromises.get(prisma);
- if(!pending){
-  pending=(async()=>{
-   await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminAnnouncement" ("id" TEXT PRIMARY KEY,"title" TEXT NOT NULL,"message" TEXT NOT NULL,"audience" TEXT NOT NULL DEFAULT 'ALL',"businessIds" JSONB NOT NULL DEFAULT '[]'::jsonb,"status" TEXT NOT NULL DEFAULT 'DRAFT',"publishAt" TIMESTAMP(3),"expiresAt" TIMESTAMP(3),"publishedAt" TIMESTAMP(3),"createdByUserId" TEXT,"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
-   await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "AdminAnnouncement_status_publishAt_idx" ON "AdminAnnouncement"("status","publishAt")`);
-   return true;
-  })().catch(error=>{announcementTablePromises.delete(prisma);throw error;});
-  announcementTablePromises.set(prisma,pending);
- }
- return pending;
+/** Schema is provisioned only by versioned migrations. */
+export async function ensureAnnouncementTable(_prisma) {
+ return true;
 }
+
 function audienceBusinessWhere(audience,businessIds,now){
  const soon=new Date(now.getTime()+7*24*60*60*1000);
  switch(audience){
