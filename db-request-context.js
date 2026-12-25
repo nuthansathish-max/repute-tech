@@ -39,6 +39,48 @@ export function signRequestAssertion({
   return payload + '.' + signature;
 }
 
+export function signPublicAssertion({
+  scope,
+  qrId,
+  businessId,
+  menuId,
+  secret = process.env.RLS_PUBLIC_HMAC_KEY,
+  keyId = process.env.RLS_PUBLIC_IDENTITY_KEY_ID || 'public-primary',
+  issuedAt = Math.floor(Date.now() / 1000),
+  ttlSeconds = 30
+}) {
+  if (!['qr_scan', 'public_order'].includes(scope) || !qrId || !businessId) {
+    throw new Error('A public assertion requires a supported scope, QR ID, and business ID.');
+  }
+  if (scope === 'public_order' && !menuId) {
+    throw new Error('A public-order assertion requires a published menu ID.');
+  }
+  if (typeof secret !== 'string' || Buffer.byteLength(secret, 'utf8') < 32) {
+    throw new Error('RLS_PUBLIC_HMAC_KEY must contain at least 32 bytes.');
+  }
+  if (!Number.isInteger(ttlSeconds) || ttlSeconds < 1 || ttlSeconds > 60) {
+    throw new Error('Public assertion lifetime must be between 1 and 60 seconds.');
+  }
+  if (!Number.isInteger(issuedAt) || !keyId) {
+    throw new Error('Public assertion issue time and key ID are required.');
+  }
+
+  const payload = Buffer.from(JSON.stringify({
+    iss: 'reputetechs.in',
+    aud: 'repute-db',
+    actor_type: 'public',
+    public_scope: scope,
+    qr_id: String(qrId),
+    business_id: String(businessId),
+    ...(menuId ? { menu_id: String(menuId) } : {}),
+    kid: String(keyId),
+    iat: issuedAt,
+    exp: issuedAt + ttlSeconds
+  })).toString('base64url');
+  const signature = createHmac('sha256', secret).update(payload).digest('hex');
+  return payload + '.' + signature;
+}
+
 export function signWorkerAssertion({
   workerName,
   scopes,
