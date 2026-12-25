@@ -15,7 +15,10 @@ const sharedClientFiles = [
   'business-permissions.js',
   'feature-entitlements.js',
   'authoritative-public-order.js',
-  'customer-order-and-owner-management.js'
+  'customer-order-and-owner-management.js',
+  'billing-pos.js',
+  'qr-history.js',
+  'owner-orders-route-fix.js'
 ];
 
 test('main, Admin and route modules use the single shared Prisma client', async () => {
