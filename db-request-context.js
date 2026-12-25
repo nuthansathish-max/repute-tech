@@ -49,11 +49,11 @@ export function signPublicAssertion({
   issuedAt = Math.floor(Date.now() / 1000),
   ttlSeconds = 30
 }) {
-  if (!['qr_scan', 'public_order'].includes(scope) || !qrId || !businessId) {
+  if (!['qr_scan', 'public_menu', 'public_order'].includes(scope) || !qrId || !businessId) {
     throw new Error('A public assertion requires a supported scope, QR ID, and business ID.');
   }
-  if (scope === 'public_order' && !menuId) {
-    throw new Error('A public-order assertion requires a published menu ID.');
+  if (['public_menu', 'public_order'].includes(scope) && !menuId) {
+    throw new Error('A public menu or public-order assertion requires a published menu ID.');
   }
   if (typeof secret !== 'string' || Buffer.byteLength(secret, 'utf8') < 32) {
     throw new Error('RLS_PUBLIC_HMAC_KEY must contain at least 32 bytes.');
