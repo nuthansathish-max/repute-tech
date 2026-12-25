@@ -360,6 +360,7 @@ model Notification {
   user User @relation(fields:[userId],references:[id],onDelete:Cascade)
   business Business? @relation(fields:[businessId],references:[id],onDelete:SetNull)
   @@index([userId,readAt,createdAt])
+  @@index([businessId,createdAt], map: "Notification_businessId_createdAt_idx")
 }
 model ReviewSyncLog {
   id String @id @default(cuid())
