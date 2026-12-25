@@ -15,9 +15,16 @@ export function createRequestIdentityMiddleware({
   return async function requestIdentityMiddleware(req, _res, next) {
     if (!enabled) return next();
 
+    const readCookie = name => {
+      try {
+        return getCookie(req, name);
+      } catch {
+        return null;
+      }
+    };
     const sessionTokens = [
-      getCookie(req, 'rp_session'),
-      getCookie(req, 'rp_admin_session')
+      readCookie('rp_session'),
+      readCookie('rp_admin_session')
     ].filter(Boolean);
 
     if (!sessionTokens.length) return next();
