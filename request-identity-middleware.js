@@ -44,8 +44,10 @@ export function createRequestIdentityMiddleware({
       if (userIds.length !== 1) return next();
 
       const sessionIds = [...new Set(valid.map(identity => String(identity.session_id)))];
-      const assertion = signAssertion({ userId: userIds[0], sessionIds });
-      return storage.run({ assertion }, () => next());
+      const identity = { userId: userIds[0], sessionIds };
+      const getAssertion = () => signAssertion(identity);
+      const assertion = getAssertion();
+      return storage.run({ ...identity, assertion, getAssertion }, () => next());
     } catch (error) {
       return next(error);
     }
