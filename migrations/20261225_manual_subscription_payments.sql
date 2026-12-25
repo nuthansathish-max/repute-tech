@@ -32,3 +32,17 @@ CREATE INDEX IF NOT EXISTS "SubscriptionPaymentSubmission_business_idx"
 CREATE UNIQUE INDEX IF NOT EXISTS "SubscriptionPaymentSubmission_one_open_per_plan"
   ON public."SubscriptionPaymentSubmission" ("planRequestId")
   WHERE "status" IN ('PENDING', 'APPROVED');
+
+DO $migration$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'SubscriptionPaymentSubmission_status_check'
+      AND conrelid = 'public."SubscriptionPaymentSubmission"'::regclass
+  ) THEN
+    ALTER TABLE public."SubscriptionPaymentSubmission"
+      ADD CONSTRAINT "SubscriptionPaymentSubmission_status_check"
+      CHECK ("status" IN ('PENDING','APPROVED','REJECTED'));
+  END IF;
+END
+$migration$;
