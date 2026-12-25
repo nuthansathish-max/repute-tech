@@ -196,6 +196,18 @@ test('signed request identity is verified and transaction-local under a restrict
       'qr-public-disabled', 'business-a'
     );
     await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public.rls_test_public_menu ("id", "business_id", "is_published") VALUES ($1, $2, TRUE), ($3, $4, TRUE), ($5, $6, FALSE)',
+      'menu-public-a', 'business-a',
+      'menu-public-b', 'business-b',
+      'menu-unpublished-a', 'business-a'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public.rls_test_public_menu_item ("id", "menu_id", "available") VALUES ($1, $2, TRUE), ($3, $4, TRUE), ($5, $6, FALSE)',
+      'item-public-a', 'menu-public-a',
+      'item-public-b', 'menu-public-b',
+      'item-unavailable-a', 'menu-public-a'
+    );
+    await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."AdminInvitation" ("id", "email", "name", "tokenHash", "status", "invitedByUserId", "expiresAt") VALUES ($1, $2, $3, $4, $5, $6, $7), ($8, $9, $10, $11, $12, $13, $14), ($15, $16, $17, $18, $19, $20, $21)',
       'invite-valid', 'valid@example.test', 'Valid Invite', invitationTokenHash, 'PENDING', userA, new Date(Date.now() + 3600000),
       'invite-expired', 'expired@example.test', 'Expired Invite', expiredInvitationTokenHash, 'PENDING', userA, new Date(Date.now() - 60000),
@@ -303,6 +315,16 @@ test('signed request identity is verified and transaction-local under a restrict
       scope: 'qr_scan',
       qrId: 'qr-public-a',
       businessId: 'business-a',
+      secret: publicSecret,
+      keyId: 'rls-public-test-key',
+      issuedAt: now,
+      ttlSeconds: 30
+    });
+    const publicMenuToken = signPublicAssertion({
+      scope: 'public_menu',
+      qrId: 'qr-public-a',
+      businessId: 'business-a',
+      menuId: 'menu-public-a',
       secret: publicSecret,
       keyId: 'rls-public-test-key',
       issuedAt: now,
@@ -425,6 +447,30 @@ test('signed request identity is verified and transaction-local under a restrict
       /row-level security|violates row-level security|P2010/i,
       'public scan cannot write another QR'
     );
+
+    const publicMenuRows = await requestDbContext.run({ assertion: publicMenuToken }, async () => {
+      const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_public_menu ORDER BY id');
+      return rows.map(row => row.id);
+    });
+    assert.deepEqual(publicMenuRows, ['menu-public-a'], 'public menu context reads only its published menu');
+
+    const publicMenuItems = await requestDbContext.run({ assertion: publicMenuToken }, async () => {
+      const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_public_menu_item ORDER BY id');
+      return rows.map(row => row.id);
+    });
+    assert.deepEqual(publicMenuItems, ['item-public-a'], 'public menu context reads only available items in its selected menu');
+
+    const publicOrderMenuRows = await requestDbContext.run({ assertion: publicOrderToken }, async () => {
+      const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_public_menu ORDER BY id');
+      return rows.map(row => row.id);
+    });
+    assert.deepEqual(publicOrderMenuRows, ['menu-public-a'], 'public checkout context is restricted to the same published menu');
+
+    const publicOrderMenuItems = await requestDbContext.run({ assertion: publicOrderToken }, async () => {
+      const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_public_menu_item ORDER BY id');
+      return rows.map(row => row.id);
+    });
+    assert.deepEqual(publicOrderMenuItems, ['item-public-a'], 'public checkout context reads only available items in its selected menu');
 
     const publicOrderCannotScan = await requestDbContext.run({ assertion: publicOrderToken }, async () => {
       const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_public_qr ORDER BY id');
@@ -752,6 +798,8 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_resource WHERE "id" LIKE $1', 'resource-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_worker_resource WHERE "id" LIKE $1', '%-row%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_worker_resource WHERE "id" LIKE $1', '%-created').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_menu_item WHERE "id" LIKE $1', 'item-%').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_menu WHERE "id" LIKE $1', 'menu-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_scan WHERE "id" LIKE $1', 'scan-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_qr WHERE "id" LIKE $1', 'qr-public-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminInvitation" WHERE "id" LIKE $1', 'invite-%').catch(() => {});
