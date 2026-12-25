@@ -49,6 +49,22 @@ test('signed request identity is verified and transaction-local under a restrict
     });
   }
 
+  async function visibleResourceIds(token, rawUserId) {
+    return prisma.$transaction(async tx => {
+      await tx.$executeRawUnsafe('SET LOCAL ROLE repute_app_runtime');
+      if (rawUserId) {
+        await tx.$queryRawUnsafe("SELECT set_config('app.user_id', $1, TRUE)", rawUserId);
+      }
+      if (token) {
+        await tx.$queryRawUnsafe("SELECT set_config('app.request_assertion', $1, TRUE)", token);
+      }
+      const rows = await tx.$queryRawUnsafe(
+        'SELECT id FROM public.rls_test_resource ORDER BY id'
+      );
+      return rows.map(row => row.id);
+    });
+  }
+
   try {
     await prisma.$executeRawUnsafe(
       'INSERT INTO public."User" ("id") VALUES ($1), ($2) ON CONFLICT ("id") DO NOTHING',
@@ -69,6 +85,11 @@ test('signed request identity is verified and transaction-local under a restrict
       'rls-test-key',
       secret
     );
+    await prisma.$executeRawUnsafe(
+      'INSERT INTO public.rls_test_resource ("id", "owner_user_id", "body") VALUES ($1, $2, $3), ($4, $5, $6)',
+      'resource-a', userA, 'private A data',
+      'resource-b', userB, 'private B data'
+    );
 
     const now = Math.floor(Date.now() / 1000);
     const validA = signAssertion(makeClaims({ userId: userA, sessionId: sessionA, now }), secret);
@@ -76,6 +97,29 @@ test('signed request identity is verified and transaction-local under a restrict
 
     assert.equal(await identify(validA), userA, 'valid signed assertion resolves its session user');
     assert.equal(await identify(validB), userB, 'a second transaction resolves only its own user');
+    assert.deepEqual(await visibleResourceIds(validA), ['resource-a'], 'RLS exposes only the signed-in user\'s rows');
+    assert.deepEqual(await visibleResourceIds(validB), ['resource-b'], 'a separate signed assertion sees only the second user\'s rows');
+    assert.deepEqual(await visibleResourceIds(null, userB), [], 'a plain user-id GUC cannot unlock RLS rows');
+    await prisma.$transaction(async tx => {
+      await tx.$executeRawUnsafe('SET LOCAL ROLE repute_app_runtime');
+      await tx.$queryRawUnsafe("SELECT set_config('app.request_assertion', $1, TRUE)", validA);
+      await tx.$executeRawUnsafe(
+        'INSERT INTO public.rls_test_resource ("id", "owner_user_id", "body") VALUES ($1, $2, $3)',
+        'resource-a-inserted', userA, 'created by user A'
+      );
+    });
+    await assert.rejects(
+      prisma.$transaction(async tx => {
+        await tx.$executeRawUnsafe('SET LOCAL ROLE repute_app_runtime');
+        await tx.$queryRawUnsafe("SELECT set_config('app.request_assertion', $1, TRUE)", validA);
+        await tx.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_resource ("id", "owner_user_id", "body") VALUES ($1, $2, $3)',
+          'resource-cross-tenant-insert', userB, 'should be blocked'
+        );
+      }),
+      /row-level security|violates row-level security|P2010/i,
+      'RLS rejects an insert targeting another user'
+    );
     assert.equal(
       await prisma.$queryRawUnsafe('SELECT private.current_request_user_id() AS user_id').then(rows => rows[0]?.user_id ?? null),
       null,
@@ -131,6 +175,7 @@ test('signed request identity is verified and transaction-local under a restrict
   } finally {
     await prisma.$executeRawUnsafe('DELETE FROM public."Session" WHERE "id" IN ($1, $2)', sessionA, sessionB).catch(() => {});
     await prisma.$executeRawUnsafe('DELETE FROM public."User" WHERE "id" IN ($1, $2)', userA, userB).catch(() => {});
+    await prisma.$executeRawUnsafe('DELETE FROM public.rls_test_resource WHERE "id" LIKE $1', 'resource-%').catch(() => {});
     await prisma.$executeRawUnsafe('DELETE FROM private.request_signing_keys WHERE "key_id" = $1', 'rls-test-key').catch(() => {});
     await prisma.$disconnect();
   }
