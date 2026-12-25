@@ -1,6 +1,6 @@
 import express from 'express';
 import crypto from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from './db.js';
 import { getCookie, tokenHash } from './auth.js';
 import { queueAdminPushEvent } from './admin-push.js';
 import { hasGlobalSuperAdminAccess } from './admin-access.js';
@@ -8,7 +8,6 @@ import { hasGlobalSuperAdminAccess } from './admin-access.js';
 // Isolated business-account flow. This module does not modify review, QR, order,
 // Google, or existing dashboard business data. It adds only business selection
 // and creation endpoints/UI.
-const prisma = new PrismaClient();
 const originalGet = express.application.get;
 const originalPost = express.application.post;
 let installed = false;
