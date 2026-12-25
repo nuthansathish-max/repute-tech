@@ -17,7 +17,7 @@ function makeClaims({ userId, sessionId, now, overrides = {} }) {
     iss: 'reputetechs.in',
     aud: 'repute-db',
     sub: userId,
-    sid: sessionId,
+    sids: [sessionId],
     kid: 'rls-test-key',
     iat: now,
     exp: now + 45,
