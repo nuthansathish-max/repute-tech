@@ -118,7 +118,7 @@ test('User-scoped feature checks honor only a membership-verified selected busin
 test('Business permission middleware resolves the actual tenant for indirect business routes', () => {
   assert.ok(businessPermissions.includes("path.match(/^\\/api\\/business\\/([^/]+)/)"), 'singular business routes must bind permissions to their URL business ID');
   assert.ok(businessPermissions.includes("path.match(/^\\/billing-pos\\/invoice\\/([^/]+)/)"), 'invoice access must resolve the order owner business before checking BILLING');
-  assert.ok(businessPermissions.includes("prisma.order.findUnique({ where: { id: billingInvoiceMatch[1] }, select: { businessId: true } })"));
+  assert.ok(businessPermissions.includes("prismaClient.order.findUnique({ where: { id: billingInvoiceMatch[1] }, select: { businessId: true } })"));
   const resolver = businessPermissions.slice(businessPermissions.indexOf('async function businessIdForRequest'), businessPermissions.indexOf('function permissionForPath'));
   assert.ok(resolver.indexOf('const orderMatch') < resolver.indexOf('const direct = req.body?.businessId'), 'caller input must not override the tenant resolved from an existing resource');
   assert.ok(resolver.includes('if (req.params?.businessId) return String(req.params.businessId);'), 'route params must be treated as authoritative tenant identity');
