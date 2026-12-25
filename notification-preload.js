@@ -6,26 +6,9 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-let ready = false;
-let setupPromise = null;
-
 async function ensureNotificationTable(){
-  if(ready) return true;
-  if(setupPromise) return setupPromise;
-  setupPromise=(async()=>{
-    try{
-      await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "Notification" ("id" TEXT PRIMARY KEY,"userId" TEXT NOT NULL,"businessId" TEXT,"type" TEXT NOT NULL,"title" TEXT NOT NULL,"message" TEXT NOT NULL,"readAt" TIMESTAMP(3),"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
-      await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Notification_userId_readAt_createdAt_idx" ON "Notification" ("userId","readAt","createdAt")`);
-      await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Notification_businessId_createdAt_idx" ON "Notification" ("businessId","createdAt")`);
-      ready=true;
-      return true;
-    }catch(e){
-      console.error('notification table setup',e);
-      setupPromise=null;
-      return false;
-    }
-  })();
-  return setupPromise;
+  // Notification schema and its indexes are managed by versioned migrations.
+  return true;
 }
 
 async function userFrom(req){
