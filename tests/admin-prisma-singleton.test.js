@@ -48,6 +48,13 @@ test('main, Admin and route modules use the single shared Prisma client', async 
   }
 });
 
+test('db.js owns the singleton and exports the request-scoped Prisma proxy', async () => {
+  const source = await readFile(new URL('../db.js', import.meta.url), 'utf8');
+  assert.ok(source.includes('new PrismaClient()'));
+  assert.ok(source.includes('createRequestScopedPrisma(basePrisma)'));
+  assert.ok(source.includes('globalForPrisma.__reputeTechPrisma = basePrisma'));
+});
+
 test('embedded Admin Accounts layout fills its dashboard frame and has no return link', async () => {
   const source = await readFile(new URL('../admin-invitations.js', import.meta.url), 'utf8');
   assert.ok(source.includes('.wrap{width:100%;max-width:none;margin:0;padding:0}'));
