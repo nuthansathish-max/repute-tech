@@ -235,3 +235,20 @@ The schema/migration preparation now also models and has additive SQL migrations
 The Prisma schema now contains 46 models (26 original models plus the additional runtime-managed tables) and includes the previously missing `BusinessMember.permissions` JSON field. The SQL migrations are idempotent/additive and were not applied to any database. The existing runtime DDL remains in place until migrations can be executed and verified in an isolated environment; only then should startup DDL be removed.
 
 A further validation requirement remains: Prisma schema validation and all migrations must be run in order against a clean disposable PostgreSQL database and compared with the existing Supabase testing catalog. In particular, preserve functional/partial indexes and CHECK constraints that Prisma schema syntax cannot fully express, and do not add tenant foreign keys to legacy tables until orphan/cross-tenant data checks and delete semantics are proven.
+
+
+## Automated validation evidence
+
+GitHub Actions workflow `verify-admin-access` completed successfully on commit `d2ad325749acfc30f9f9f0ad050c7f2d7adf409b` (run `51738681101`):
+
+- JavaScript syntax checks passed for the expanded active-entry-point file list.
+- `prisma validate` passed with the expanded 46-model schema.
+- `prisma db push` synchronized the schema to a temporary GitHub Actions PostgreSQL 16 database.
+- All 11 checked-in SQL migration files executed successfully against that disposable database, including the idempotent reapplication to the Prisma-created schema.
+- Both two-business tenant-isolation database tests passed.
+- Admin access/invitation/security tests passed; the singleton test reported 17 active source modules using the shared Prisma client, with 18 tests passing in its combined Admin access command.
+- The workflow job concluded `success`.
+
+A stronger follow-up has since been added: the workflow now creates a second clean `migration_test` database, installs only the minimal pre-existing core tables, and applies all migrations there before reapplying them to the Prisma-created database. The new clean-database fixture/workflow commit is `2dd269a4d9c3ea4b0f0edbfeba165bda4a9877e9`; its CI run was queued at the time of this note, so clean-database migration creation is still pending verification.
+
+All these operations occurred only inside disposable GitHub Actions PostgreSQL containers. No Supabase project was written to, and no Render deployment or merge occurred.
