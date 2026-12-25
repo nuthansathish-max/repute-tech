@@ -411,6 +411,19 @@ CREATE TABLE IF NOT EXISTS public."AdminAccess" (
   "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 ALTER TABLE public."AdminAccess" ENABLE ROW LEVEL SECURITY;
+CREATE OR REPLACE FUNCTION private.current_admin_role()
+RETURNS TEXT
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+  SELECT a."role"
+    FROM public."AdminAccess" a
+   WHERE a."userId" = private.current_request_user_id()
+     AND a."isActive" = TRUE
+   LIMIT 1
+$function$;
 CREATE POLICY rls_admin_access_owner
   ON public."AdminAccess"
   FOR ALL TO rls_context_owner
@@ -435,19 +448,6 @@ CREATE POLICY rls_admin_access_update
 GRANT SELECT, INSERT, UPDATE ON public."AdminAccess" TO repute_app_runtime;
 GRANT SELECT ON public."AdminAccess" TO rls_context_owner;
 
-CREATE OR REPLACE FUNCTION private.current_admin_role()
-RETURNS TEXT
-LANGUAGE SQL
-STABLE
-SECURITY DEFINER
-SET search_path = pg_catalog, private, public
-AS $function$
-  SELECT a."role"
-    FROM public."AdminAccess" a
-   WHERE a."userId" = private.current_request_user_id()
-     AND a."isActive" = TRUE
-   LIMIT 1
-$function$;
 ALTER FUNCTION private.current_admin_role() OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.current_admin_role() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.current_admin_role() TO repute_app_runtime;
