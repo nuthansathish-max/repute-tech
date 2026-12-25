@@ -9,17 +9,8 @@ const originalGet = express.application.get;
 const originalPost = express.application.post;
 const originalPatch = express.application.patch;
 let registered = false;
-let tablesReady = false;
-
-async function ensureOrderTables(){
-  if(tablesReady) return;
-  await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "Order" ("id" TEXT PRIMARY KEY,"businessId" TEXT NOT NULL,"menuId" TEXT,"customerId" TEXT,"orderNumber" TEXT NOT NULL UNIQUE,"customerName" TEXT NOT NULL,"customerPhone" TEXT,"fulfilmentType" TEXT NOT NULL DEFAULT 'IN_STORE',"status" TEXT NOT NULL DEFAULT 'PENDING',"paymentStatus" TEXT NOT NULL DEFAULT 'UNPAID',"paymentMethod" TEXT NOT NULL DEFAULT 'MANUAL',"notes" TEXT,"total" DECIMAL(10,2) NOT NULL,"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
-  await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "OrderItem" ("id" TEXT PRIMARY KEY,"orderId" TEXT NOT NULL,"menuItemId" TEXT,"itemName" TEXT NOT NULL,"quantity" INTEGER NOT NULL,"unitPrice" DECIMAL(10,2) NOT NULL,"lineTotal" DECIMAL(10,2) NOT NULL)`);
-  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Order_businessId_status_createdAt_idx" ON "Order" ("businessId","status","createdAt")`);
-  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "OrderItem_orderId_idx" ON "OrderItem" ("orderId")`);
-  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Order_customerId_createdAt_idx" ON "Order" ("customerId","createdAt")`);
-  tablesReady = true;
-}
+// Order and OrderItem tables/indexes are provisioned by Prisma schema migrations.
+async function ensureOrderTables(){ return true; }
 
 async function userFrom(req){
   const token=getCookie(req,'rp_session');
