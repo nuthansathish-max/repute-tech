@@ -4,9 +4,13 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
 
 CREATE ROLE repute_app_runtime
   NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+CREATE ROLE rls_context_owner
+  NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
 
 CREATE SCHEMA IF NOT EXISTS private;
 REVOKE ALL ON SCHEMA private FROM PUBLIC;
+GRANT USAGE ON SCHEMA private TO repute_app_runtime, rls_context_owner;
+GRANT USAGE ON SCHEMA extensions TO rls_context_owner;
 
 CREATE TABLE private.request_signing_keys (
   key_id TEXT PRIMARY KEY,
@@ -14,9 +18,12 @@ CREATE TABLE private.request_signing_keys (
   enabled BOOLEAN NOT NULL DEFAULT TRUE
 );
 REVOKE ALL ON TABLE private.request_signing_keys FROM PUBLIC, repute_app_runtime;
+GRANT SELECT ON TABLE private.request_signing_keys TO rls_context_owner;
 
-CREATE OR REPLACE FUNCTION private.current_request_user_id()
-RETURNS TEXT
+-- This SECURITY DEFINER helper only verifies a signed assertion and returns
+-- non-secret claims. Its NOLOGIN owner can read only the private signing-key table.
+CREATE OR REPLACE FUNCTION private.assertion_claims()
+RETURNS JSONB
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
@@ -30,8 +37,6 @@ DECLARE
   v_key_id TEXT;
   v_secret TEXT;
   v_expected_signature TEXT;
-  v_user_id TEXT;
-  v_session_id TEXT;
   v_issued_at BIGINT;
   v_expires_at BIGINT;
   v_now BIGINT;
@@ -62,13 +67,13 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  v_user_id := v_payload->>'sub';
-  v_session_id := v_payload->>'sid';
-  v_key_id := v_payload->>'kid';
-  IF v_user_id IS NULL OR v_session_id IS NULL OR v_key_id IS NULL THEN
+  IF v_payload->>'sub' IS NULL
+     OR v_payload->>'sid' IS NULL
+     OR v_payload->>'kid' IS NULL THEN
     RETURN NULL;
   END IF;
 
+  v_key_id := v_payload->>'kid';
   v_issued_at := (v_payload->>'iat')::BIGINT;
   v_expires_at := (v_payload->>'exp')::BIGINT;
   v_now := floor(extract(epoch FROM statement_timestamp()))::BIGINT;
@@ -98,25 +103,41 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  IF NOT EXISTS (
-    SELECT 1
-      FROM public."Session" s
-     WHERE s."id" = v_session_id
-       AND s."userId" = v_user_id
-       AND s."expiresAt" > statement_timestamp()
-  ) THEN
-    RETURN NULL;
-  END IF;
-
-  RETURN v_user_id;
+  RETURN v_payload;
 EXCEPTION
   WHEN OTHERS THEN
     RETURN NULL;
 END;
 $function$;
 
+ALTER FUNCTION private.assertion_claims() OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.assertion_claims() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.assertion_claims() TO repute_app_runtime;
+
+-- Session access remains invoker-scoped: the runtime role can see only the
+-- session matching the signed subject. The helper owner does not bypass RLS.
+ALTER TABLE public."Session" ENABLE ROW LEVEL SECURITY;
+GRANT SELECT ON public."Session" TO repute_app_runtime;
+CREATE POLICY session_read_signed_subject
+  ON public."Session"
+  FOR SELECT TO repute_app_runtime
+  USING ("userId" = (private.assertion_claims()->>'sub'));
+
+CREATE OR REPLACE FUNCTION private.current_request_user_id()
+RETURNS TEXT
+LANGUAGE SQL
+STABLE
+SET search_path = pg_catalog, private, public
+AS $function$
+  SELECT s."userId"
+    FROM public."Session" s
+   WHERE s."id" = (private.assertion_claims()->>'sid')
+     AND s."userId" = (private.assertion_claims()->>'sub')
+     AND s."expiresAt" > statement_timestamp()
+   LIMIT 1
+$function$;
+
 REVOKE ALL ON FUNCTION private.current_request_user_id() FROM PUBLIC;
-GRANT USAGE ON SCHEMA private TO repute_app_runtime;
 GRANT EXECUTE ON FUNCTION private.current_request_user_id() TO repute_app_runtime;
 
 -- Minimal RLS-protected table proving that a raw user-id GUC cannot grant access.
