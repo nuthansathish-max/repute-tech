@@ -39,6 +39,7 @@ on:
       - 'tests/admin-prisma-singleton.test.js'
       - 'db-pool.js'
       - 'db-request-context.js'
+      - 'request-identity-middleware.js'
       - 'admin-auth.js'
       - 'admin-invitations.js'
       - 'admin-invitation-email.js'
@@ -102,6 +103,7 @@ jobs:
         run: |
           node --check business-permissions.js
           node --check db-request-context.js
+          node --check request-identity-middleware.js
           node --check notification-preload.js
           node --check feature-entitlements.js
           node --check authoritative-public-order.js
