@@ -3,10 +3,9 @@
  * Feedback is persisted as a Review so it appears in the business review inbox.
  */
 import express from "express";
-import { PrismaClient } from "@prisma/client";
+import { prisma } from './db.js';
 import { verifyPublicFeedbackProof } from "./public-feedback-proof.js";
 const router = express.Router();
-const prisma = new PrismaClient();
 
 function cleanText(value, max = 500) {
   return String(value ?? "").trim().slice(0, max);
