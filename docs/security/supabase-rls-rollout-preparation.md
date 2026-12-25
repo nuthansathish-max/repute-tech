@@ -212,3 +212,26 @@ A second entry-point trace found additional active modules outside the first fou
 The singleton regression test and Admin access workflow syntax/path coverage were extended for these active modules. The review also found independent Prisma clients in `public-order.js`, `public-all-order-route.js`, `order-preload.js`, and other legacy/alternate modules. They were not changed because the production entry-point trace reviewed so far does not import them; their reachability must be rechecked before treating them as active. `public-order.js` contains legacy runtime DDL for an `OrderReview` table, which is not in the current Prisma model inventory; do not migrate that table merely because an unreferenced module contains its setup code.
 
 The current shared-client refactor therefore covers the active imports identified in `server.js` and `bootstrap.js`, not every JavaScript file in the repository. A complete import-graph scan remains a rollout gate.
+
+
+## Wider runtime schema and connection-pool alignment
+
+Further review of the complete direct import lists from `production.js`, `bootstrap.js`, `server.js`, and `server (1).js` identified more active modules that instantiated their own Prisma clients. These were also switched to the shared `db.js` singleton, including Billing POS, order routes, QR history, owner-order routes, trial/subscription setup, analytics, WhatsApp automation, menu-image storage, business-account flow, public QR/review routes, and the customer journey router. The singleton test now enumerates the active modules, and the Admin access workflow syntax-check list was extended to include the changed files.
+
+A static scan of the direct entry-point import graph now finds `new PrismaClient()` only in `db.js`, where the shared singleton is intentionally created. This is source-level evidence only; the regression test has not yet run in CI. Legacy/alternate files not imported by the current entry points were deliberately left unchanged pending a complete reachability review.
+
+The schema/migration preparation now also models and has additive SQL migrations for:
+
+- Admin access grants, delegated permissions, and invitations.
+- Admin authenticator records and short-lived 2FA challenges.
+- Admin push subscriptions and delivery queue.
+- Admin announcements and trial reminder deduplication records.
+- Admin recovery records, incidents, and dangerous-action requests.
+- Admin webhook endpoints/deliveries, alert actions, and platform settings.
+- Business category/details extension tables.
+- Manual subscription UPI settings and payment submissions, including the existing foreign keys, status check, indexes, and partial unique open-submission index.
+- Business/PlanRequest/Subscription columns already represented in Prisma, plus the Notification business timeline index.
+
+The Prisma schema now contains 46 models (26 original models plus the additional runtime-managed tables) and includes the previously missing `BusinessMember.permissions` JSON field. The SQL migrations are idempotent/additive and were not applied to any database. The existing runtime DDL remains in place until migrations can be executed and verified in an isolated environment; only then should startup DDL be removed.
+
+A further validation requirement remains: Prisma schema validation and all migrations must be run in order against a clean disposable PostgreSQL database and compared with the existing Supabase testing catalog. In particular, preserve functional/partial indexes and CHECK constraints that Prisma schema syntax cannot fully express, and do not add tenant foreign keys to legacy tables until orphan/cross-tenant data checks and delete semantics are proven.
