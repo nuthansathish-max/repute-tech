@@ -16,10 +16,10 @@ const permissionColumnReady = prisma.$executeRawUnsafe(
   'ALTER TABLE "BusinessMember" ADD COLUMN IF NOT EXISTS "permissions" JSONB NOT NULL DEFAULT \'{}\'::jsonb'
 ).catch(() => 0);
 
-async function currentUser(req) {
+async function currentUser(req, prismaClient = prisma) {
   const token = getCookie(req, 'rp_session');
   if (!token) return null;
-  const session = await prisma.session.findUnique({
+  const session = await prismaClient.session.findUnique({
     where: { tokenHash: tokenHash(token) },
     include: { user: true }
   });
@@ -32,7 +32,16 @@ function normalizePermissions(value) {
   return Object.fromEntries(PERMISSION_KEYS.map(k => [k, source[k] === true]));
 }
 
-async function businessIdForRequest(req) {
+function isResourceScopedPath(path) {
+  return /^\/api\/reviews\/[^/]+(?:\/|$)/.test(path) ||
+    /^\/api\/menus\/[^/]+(?:\/|$)/.test(path) ||
+    /^\/api\/customers\/[^/]+(?:\/|$)/.test(path) ||
+    (/^\/api\/qr\/[^/]+(?:\/|$)/.test(path) && !/^\/api\/qr\/[^/]+\/scan$/.test(path)) ||
+    /^\/api\/.*orders\/[^/]+(?:\/|$)/.test(path) ||
+    /^\/billing-pos\/invoice\/[^/]+(?:\/|$)/.test(path);
+}
+
+async function businessIdForRequest(req, prismaClient = prisma) {
   const path = req.path;
   // A route/resource's tenant identity always outranks caller-supplied body or
   // query values. Otherwise a request could name tenant A while targeting a
@@ -51,21 +60,21 @@ async function businessIdForRequest(req) {
 
   const billingInvoiceMatch = path.match(/^\/billing-pos\/invoice\/([^/]+)/);
   if (billingInvoiceMatch) {
-    const row = await prisma.order.findUnique({ where: { id: billingInvoiceMatch[1] }, select: { businessId: true } });
+    const row = await prismaClient.order.findUnique({ where: { id: billingInvoiceMatch[1] }, select: { businessId: true } });
     return row?.businessId || null;
   }
 
   const reviewMatch = path.match(/^\/api\/reviews\/([^/]+)/);
   if (reviewMatch) {
-    const row = await prisma.review.findUnique({ where: { id: reviewMatch[1] }, select: { businessId: true } });
+    const row = await prismaClient.review.findUnique({ where: { id: reviewMatch[1] }, select: { businessId: true } });
     return row?.businessId || null;
   }
 
   const menuMatch = path.match(/^\/api\/menus\/([^/]+)/);
   if (menuMatch) {
-    const row = await prisma.menu.findUnique({ where: { id: menuMatch[1] }, select: { businessId: true } });
+    const row = await prismaClient.menu.findUnique({ where: { id: menuMatch[1] }, select: { businessId: true } });
     if (row) return row.businessId;
-    const item = await prisma.menuItem.findUnique({
+    const item = await prismaClient.menuItem.findUnique({
       where: { id: menuMatch[1] },
       select: { menu: { select: { businessId: true } } }
     });
@@ -74,21 +83,24 @@ async function businessIdForRequest(req) {
 
   const customerMatch = path.match(/^\/api\/customers\/([^/]+)/);
   if (customerMatch) {
-    const row = await prisma.customer.findUnique({ where: { id: customerMatch[1] }, select: { businessId: true } });
+    const row = await prismaClient.customer.findUnique({ where: { id: customerMatch[1] }, select: { businessId: true } });
     return row?.businessId || null;
   }
 
   const qrMatch = path.match(/^\/api\/qr\/([^/]+)/);
   if (qrMatch && !path.endsWith('/scan')) {
-    const row = await prisma.smartQr.findUnique({ where: { id: qrMatch[1] }, select: { businessId: true } });
+    const row = await prismaClient.smartQr.findUnique({ where: { id: qrMatch[1] }, select: { businessId: true } });
     return row?.businessId || null;
   }
 
   const orderMatch = path.match(/^\/api\/.*orders\/([^/]+)/);
   if (orderMatch) {
-    const row = await prisma.order.findUnique({ where: { id: orderMatch[1] }, select: { businessId: true } });
+    const row = await prismaClient.order.findUnique({ where: { id: orderMatch[1] }, select: { businessId: true } });
     return row?.businessId || null;
   }
+
+  // A missing private resource must not fall through to a caller-supplied tenant ID.
+  if (isResourceScopedPath(path)) return null;
 
   // Body/query tenant IDs are used only for collection/create routes that do
   // not identify an existing tenant-owned resource in the URL.
@@ -138,23 +150,26 @@ function adminFeaturesForPath(path) {
 
   return [];
 }
-async function businessIdForFeature(req, user) {
-  const direct = req.businessId || await businessIdForRequest(req);
+async function businessIdForFeature(req, user, prismaClient = prisma) {
+  const direct = req.businessId || await businessIdForRequest(req, prismaClient);
   if (direct) return String(direct);
+
+  // Missing resource IDs must not inherit a selected or first-business tenant.
+  if (isResourceScopedPath(req.path)) return null;
 
   // User-scoped integration routes (for example /api/google/status) have no
   // business ID in the URL. Keep their feature check aligned with the
   // explicitly selected tenant, but only when the user is a member of it.
   const selectedId = String(getCookie(req, 'rp_business_id') || '').trim();
   if (selectedId) {
-    const selected = await prisma.business.findFirst({
+    const selected = await prismaClient.business.findFirst({
       where: { id: selectedId, members: { some: { userId: user.id } } },
       select: { id: true }
     });
     if (selected) return selected.id;
   }
 
-  const business = await prisma.business.findFirst({
+  const business = await prismaClient.business.findFirst({
     where: { members: { some: { userId: user.id } } },
     orderBy: { createdAt: 'asc' },
     select: { id: true }
@@ -162,13 +177,13 @@ async function businessIdForFeature(req, user) {
   return business?.id || null;
 }
 
-async function enforceAdminFeature(req, res, user) {
+async function enforceAdminFeature(req, res, user, prismaClient = prisma, planFeatureCheck = isPlanFeatureEnabled) {
   const features = adminFeaturesForPath(req.path);
   if (!features.length) return true;
-  const businessId = await businessIdForFeature(req, user);
+  const businessId = await businessIdForFeature(req, user, prismaClient);
   if (!businessId) return true;
 
-  const rows = await prisma.$queryRawUnsafe(
+  const rows = await prismaClient.$queryRawUnsafe(
     `SELECT COALESCE("adminFeatureFlags", '{}'::jsonb) AS flags FROM "Business" WHERE "id"=$1 LIMIT 1`,
     businessId
   );
@@ -192,7 +207,7 @@ async function enforceAdminFeature(req, res, user) {
   // isPlanFeatureEnabled checks explicit business overrides first, so individual
   // business exceptions continue to take precedence over plan defaults.
   for (const feature of features) {
-    if (!(await isPlanFeatureEnabled(businessId, feature))) {
+    if (!(await planFeatureCheck(businessId, feature))) {
       res.status(403).json({
         error: 'This feature is not included in the current subscription plan. Please upgrade your plan to access it.',
         feature,
@@ -205,7 +220,17 @@ async function enforceAdminFeature(req, res, user) {
   return true;
 }
 
-export async function businessPermissionMiddleware(req, res, next) {
+export function createBusinessPermissionMiddleware({
+  prisma: prismaClient = prisma,
+  currentUser: resolveCurrentUser = req => currentUser(req, prismaClient),
+  getAdminAccess = getAdminAccessForUser,
+  isPlanFeatureEnabled: planFeatureCheck = isPlanFeatureEnabled
+} = {}) {
+  const permissionColumnReady = prismaClient.$executeRawUnsafe(
+    'ALTER TABLE "BusinessMember" ADD COLUMN IF NOT EXISTS "permissions" JSONB NOT NULL DEFAULT \'{}\'::jsonb'
+  ).catch(() => 0);
+
+  return async function businessPermissionMiddleware(req, res, next) {
   try {
     // These endpoints are intentionally public customer actions. They validate
     // their own QR/menu resources and must not inherit a logged-in visitor's
@@ -218,16 +243,16 @@ export async function businessPermissionMiddleware(req, res, next) {
     // Preserve the Analytics upgrade page for active subscriptions, but send
     // expired trial owners back to the main shell where the trial-ended page appears.
     if (req.method === 'GET' && req.path === '/analytics') {
-      const analyticsUser = await currentUser(req);
+      const analyticsUser = await resolveCurrentUser(req);
       if (!analyticsUser) return next();
-      const analyticsAdminAccess = await getAdminAccessForUser(prisma, analyticsUser.id);
+      const analyticsAdminAccess = await getAdminAccess(prismaClient, analyticsUser.id);
       if (analyticsAdminAccess?.role === 'SUPER_ADMIN') return next();
       const selectedId = String(getCookie(req, 'rp_business_id') || '').trim();
       const analyticsBusiness = selectedId
-        ? await prisma.business.findFirst({where:{id:selectedId,members:{some:{userId:analyticsUser.id}}},select:{id:true}})
+        ? await prismaClient.business.findFirst({where:{id:selectedId,members:{some:{userId:analyticsUser.id}}},select:{id:true}})
         : await prisma.business.findFirst({where:{members:{some:{userId:analyticsUser.id}}},orderBy:{createdAt:'asc'},select:{id:true}});
       if (!analyticsBusiness) return next();
-      const analyticsSubscription = await prisma.subscription.findUnique({where:{businessId:analyticsBusiness.id},select:{status:true,trialEndsAt:true}});
+      const analyticsSubscription = await prismaClient.subscription.findUnique({where:{businessId:analyticsBusiness.id},select:{status:true,trialEndsAt:true}});
       if (String(analyticsSubscription?.status || '').toUpperCase()==='TRIAL' && analyticsSubscription?.trialEndsAt && analyticsSubscription.trialEndsAt <= new Date()) return res.redirect('/');
       return next();
     }
@@ -240,19 +265,23 @@ export async function businessPermissionMiddleware(req, res, next) {
     const needed = permissionForPath(req.path, req.method);
     if (!needed && !adminFeatures.length) return next();
 
-    const user = await currentUser(req);
+    const user = await resolveCurrentUser(req);
     if (!user) return next();
-    const platformAdminAccess = await getAdminAccessForUser(prisma, user.id);
+    const platformAdminAccess = await getAdminAccess(prismaClient, user.id);
     if (platformAdminAccess?.role === 'SUPER_ADMIN') return next();
 
     // Platform Admin role labels do not bypass business-member permissions.
 
-    if (!(await enforceAdminFeature(req, res, user))) return;
+    if (!(await enforceAdminFeature(req, res, user, prismaClient, planFeatureCheck))) return;
 
     await permissionColumnReady;
-    const businessId = await businessIdForRequest(req) ||
+    const resolvedBusinessId = await businessIdForRequest(req, prismaClient);
+    if (!resolvedBusinessId && isResourceScopedPath(req.path)) {
+      return res.status(404).json({ error: 'Resource not found' });
+    }
+    const businessId = resolvedBusinessId ||
       String(getCookie(req, 'rp_business_id') || '').trim() ||
-      (await prisma.business.findFirst({
+      (await prismaClient.business.findFirst({
         where: { members: { some: { userId: user.id } } },
         orderBy: { createdAt: 'asc' },
         select: { id: true }
@@ -261,7 +290,7 @@ export async function businessPermissionMiddleware(req, res, next) {
     if (!businessId) return res.status(403).json({ error: 'Business access could not be verified.' });
 
     await permissionColumnReady;
-    const rows = await prisma.$queryRawUnsafe(
+    const rows = await prismaClient.$queryRawUnsafe(
       `SELECT role, permissions FROM "BusinessMember" WHERE "userId"=$1 AND "businessId"=$2 LIMIT 1`,
       user.id, businessId
     );
@@ -272,7 +301,7 @@ export async function businessPermissionMiddleware(req, res, next) {
     // block normal business operations until an administrator activates a plan.
     const checkoutPath = req.path.startsWith('/api/plan-requests') || req.path === '/api/plans';
     if (!checkoutPath) {
-      const subscription = await prisma.subscription.findUnique({where:{businessId},select:{status:true,trialEndsAt:true}});
+      const subscription = await prismaClient.subscription.findUnique({where:{businessId},select:{status:true,trialEndsAt:true}});
       if (String(subscription?.status || '').toUpperCase() === 'TRIAL' &&
           subscription?.trialEndsAt && subscription.trialEndsAt <= new Date()) {
         if (!apiPath) return res.redirect('/');
@@ -295,6 +324,9 @@ export async function businessPermissionMiddleware(req, res, next) {
   } catch (error) {
     next(error);
   }
+  };
 }
+
+export const businessPermissionMiddleware = createBusinessPermissionMiddleware();
 
 export { prisma as permissionsPrisma, normalizePermissions };
