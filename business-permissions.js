@@ -12,10 +12,6 @@ export const PERMISSION_KEYS = [
 
 export const DEFAULT_PERMISSIONS = Object.fromEntries(PERMISSION_KEYS.map(k => [k, false]));
 
-const permissionColumnReady = prisma.$executeRawUnsafe(
-  'ALTER TABLE "BusinessMember" ADD COLUMN IF NOT EXISTS "permissions" JSONB NOT NULL DEFAULT \'{}\'::jsonb'
-).catch(() => 0);
-
 async function currentUser(req, prismaClient = prisma) {
   const token = getCookie(req, 'rp_session');
   if (!token) return null;
@@ -250,7 +246,7 @@ export function createBusinessPermissionMiddleware({
       const selectedId = String(getCookie(req, 'rp_business_id') || '').trim();
       const analyticsBusiness = selectedId
         ? await prismaClient.business.findFirst({where:{id:selectedId,members:{some:{userId:analyticsUser.id}}},select:{id:true}})
-        : await prisma.business.findFirst({where:{members:{some:{userId:analyticsUser.id}}},orderBy:{createdAt:'asc'},select:{id:true}});
+        : await prismaClient.business.findFirst({where:{members:{some:{userId:analyticsUser.id}}},orderBy:{createdAt:'asc'},select:{id:true}});
       if (!analyticsBusiness) return next();
       const analyticsSubscription = await prismaClient.subscription.findUnique({where:{businessId:analyticsBusiness.id},select:{status:true,trialEndsAt:true}});
       if (String(analyticsSubscription?.status || '').toUpperCase()==='TRIAL' && analyticsSubscription?.trialEndsAt && analyticsSubscription.trialEndsAt <= new Date()) return res.redirect('/');
