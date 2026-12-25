@@ -147,7 +147,7 @@ test('signed request identity is verified and transaction-local under a restrict
       const rows = await scopedPrisma.session.findMany({ select: { id: true }, orderBy: { id: 'asc' } });
       return rows.map(row => row.id);
     });
-    assert.deepEqual(scopedSessionIdsA, [sessionA], 'Prisma model delegate operations also receive transaction-local identity');
+    assert.deepEqual(scopedSessionIdsA, [sessionA, sessionAdminA].sort(), 'Prisma model delegate operations receive all signed same-user sessions');
 
     const scopedRowsB = await requestDbContext.run({ assertion: validB }, async () => {
       return scopedPrisma.$transaction(async tx => {
