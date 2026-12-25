@@ -483,3 +483,37 @@ model AdminTwoFactorChallenge {
   expiresAt DateTime
   createdAt DateTime @default(now())
 }
+
+
+model AdminPushSubscription {
+  id String @id
+  userId String
+  endpoint String @unique
+  p256dh String
+  auth String
+  expirationTime BigInt?
+  userAgent String?
+  enabled Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  @@index([userId, enabled], map: "AdminPushSubscription_user_enabled_idx")
+}
+
+model AdminPushDelivery {
+  id String @id
+  eventKey String
+  userId String
+  endpoint String
+  p256dh String
+  auth String
+  payload Json
+  status String @default("PENDING")
+  attempts Int @default(0)
+  nextAttemptAt DateTime @default(now())
+  lastError String?
+  acceptedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  @@unique([eventKey, endpoint])
+  @@index([status, nextAttemptAt], map: "AdminPushDelivery_retry_idx")
+}
