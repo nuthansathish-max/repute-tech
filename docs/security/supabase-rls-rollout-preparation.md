@@ -375,8 +375,8 @@ The public-order write path is still pending. It needs a separate policy proof f
 
 - The public assertion fixture now accepts a distinct `public_menu` scope and requires the signed QR, business, and selected menu identifiers. Its read policy exposes only the selected published menu and available menu items after validating the QR is active and belongs to the same business.
 - The `public_order` scope may identify that same active QR for checkout validation, but it cannot use the QR scan-counter update capability.
-- Public checkout assertions now also require a 64-character SHA-256 customer phone hash. The fixture exposes only a customer row whose business and phone hash both match the signed checkout context; a different phone in the same business and the same phone hash in another business remain hidden.
-- These are disposable PostgreSQL policy tests only. They do not change the public ordering route, persist phone hashes in production, or enable RLS in Supabase. The authoritative route must compute the phone hash server-side after validating the submitted phone number and must not accept a caller-supplied hash.
+- Public checkout assertions now also require a 64-character keyed HMAC-SHA-256 customer phone digest. The fixture exposes only a customer row whose business and phone hash both match the signed checkout context; a different phone in the same business and the same phone hash in another business remain hidden.
+- These are disposable PostgreSQL policy tests only. They do not change the public ordering route, persist phone hashes in production, or enable RLS in Supabase. The authoritative route must compute the keyed phone digest server-side using a separate secret after validating the submitted phone number; do not use an unkeyed hash because phone-number values have a small guessable space and must not accept a caller-supplied hash.
 
 ## Background-worker runtime review
 
