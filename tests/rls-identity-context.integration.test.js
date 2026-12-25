@@ -472,11 +472,13 @@ test('signed request identity is verified and transaction-local under a restrict
     });
     assert.deepEqual(publicOrderMenuItems, ['item-public-a'], 'public checkout context reads only available items in its selected menu');
 
-    const publicOrderCannotScan = await requestDbContext.run({ assertion: publicOrderToken }, async () => {
-      const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_public_qr ORDER BY id');
-      return rows.map(row => row.id);
-    });
-    assert.deepEqual(publicOrderCannotScan, [], 'public-order context cannot use the QR scan scope');
+    const publicOrderCannotUpdateQrCounter = await requestDbContext.run({ assertion: publicOrderToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'UPDATE public.rls_test_public_qr SET scan_count = scan_count + 1 WHERE id = $1 RETURNING scan_count',
+        'qr-public-a'
+      )
+    );
+    assert.deepEqual(publicOrderCannotUpdateQrCounter, [], 'public-order context can identify its QR for menu validation but cannot use the QR scan counter write scope');
 
     const userCannotReadPublicQr = await requestDbContext.run({ assertion: validA }, async () => {
       const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_public_qr ORDER BY id');
