@@ -9,9 +9,8 @@ The rollout must remain staged. Production RLS, grants, roles, policies, migrati
 ## Verified architecture constraints
 
 - The main server uses the shared Prisma singleton from `db.js`.
-- `business-permissions.js`, `feature-entitlements.js`, and `authoritative-public-order.js` currently create independent Prisma clients. These must not be left outside a request identity strategy.
-- `business-permissions.js` performs runtime DDL to add `BusinessMember.permissions`.
-- Trial reminder and announcement services also create tables/indexes at runtime.
+- `business-permissions.js`, `feature-entitlements.js`, `authoritative-public-order.js`, and `customer-order-and-owner-management.js` each create independent Prisma clients in addition to the shared client. These must not be left outside a request identity strategy.
+- Runtime DDL is present in `business-permissions.js` (`BusinessMember.permissions`), `admin-access.js` (AdminAccess/AdminPermission/AdminInvitation), `admin-two-factor.js` (AdminTwoFactor/AdminTwoFactorChallenge and additive columns), `admin-push.js` (AdminPushSubscription/AdminPushDelivery), `trial-reminder-scheduler.js` (TrialReminderDelivery), and `announcement-service.js` (AdminAnnouncement). These must be inventoried against `schema.prisma` and moved to reviewed migrations before the runtime role loses DDL privileges.
 - Session authentication reads `Session.tokenHash` and the associated `User` before a user identity is available to ordinary tenant policies.
 - Public QR scans and public order placement intentionally bypass the business permission middleware and need their own narrow data-access model.
 - Review sync, trial reminder, and announcement schedulers run with system-level data access inside the application process.
