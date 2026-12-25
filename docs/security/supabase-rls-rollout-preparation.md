@@ -127,3 +127,18 @@ Run against disposable PostgreSQL in CI, not either Supabase project:
 - Static source verification on the preparation branch confirms all four imports and absence of module-local `new PrismaClient()` calls.
 - Automated test execution has not yet been run for this change. The branch has no pull request, and the repository's existing checks are pull-request based; no PR was opened and no deployment was triggered.
 - This consolidation reduces independent connection pools but does not yet establish request-scoped database identity or make RLS safe to enable. Runtime DDL and identity bootstrap remain blockers.
+
+
+## Runtime DDL versus Prisma schema: verified gaps
+
+A targeted source/schema comparison confirms that runtime DDL is not yet represented consistently in `schema.prisma`:
+
+- `BusinessMember.permissions` is added at runtime by `business-permissions.js`, but the Prisma `BusinessMember` model currently has no `permissions` field.
+- `AdminAccess`, `AdminPermission`, and `AdminInvitation` are created by `admin-access.js`, but none of these models currently appears in `schema.prisma`.
+- `AdminTwoFactor` and `AdminTwoFactorChallenge` are created/extended by `admin-two-factor.js`, but neither model currently appears in `schema.prisma`.
+- `AdminPushSubscription` and `AdminPushDelivery` are created by `admin-push.js`, but neither model currently appears in `schema.prisma`.
+- `TrialReminderDelivery` is created by `trial-reminder-scheduler.js`, but no corresponding Prisma model appears in `schema.prisma`.
+- `AdminAnnouncement` is created by `announcement-service.js`, but no corresponding Prisma model appears in `schema.prisma`.
+- `Notification` is present in `schema.prisma` with its user/business relations and user-read-created index, while `notification-preload.js` also creates the table and only two indexes at runtime. The migration must preserve the schema's FK and delete behavior rather than copy the abbreviated runtime DDL blindly.
+
+These are verified schema-definition gaps, not proof that the live testing database lacks these tables or columns. Before creating migrations, compare the exact runtime DDL, Prisma model fields/relations/indexes, and a read-only catalog snapshot from the isolated testing database. Do not generate a migration from the runtime SQL alone. The current work has not changed any database schema.
