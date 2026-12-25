@@ -34,6 +34,7 @@ on:
       - 'public-google-review-link.js'
       - 'public-qr.js'
       - 'business-status.js'
+      - 'customerJourney.js'
       - 'tests/admin-prisma-singleton.test.js'
       - 'db-pool.js'
       - 'admin-auth.js'
@@ -42,6 +43,7 @@ on:
       - 'admin-password-recovery-email.js'
       - 'tests/admin-password-recovery.test.js'
       - 'schema.prisma'
+      - 'migrations/**'
       - 'admin-management.js'
       - 'admin-two-factor.js'
       - 'server.js'
@@ -118,6 +120,7 @@ jobs:
           node --check public-google-review-link.js
           node --check public-qr.js
           node --check business-status.js
+          node --check customerJourney.js
           node --check tests/admin-prisma-singleton.test.js
           node --check admin-access.js
           node --check db-pool.js
