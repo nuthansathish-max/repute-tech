@@ -195,6 +195,13 @@ test('signed request identity is verified and transaction-local under a restrict
       'qr-public-b', 'business-b',
       'qr-public-disabled', 'business-a'
     );
+    const customerPhoneHash = 'a'.repeat(64);
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public.rls_test_public_customer ("id", "business_id", "phone_hash") VALUES ($1, $2, $3), ($4, $5, $6), ($7, $8, $9)',
+      'customer-phone-match', 'business-a', customerPhoneHash,
+      'customer-other-phone', 'business-a', 'b'.repeat(64),
+      'customer-other-business', 'business-b', customerPhoneHash
+    );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public.rls_test_public_menu ("id", "business_id", "is_published") VALUES ($1, $2, TRUE), ($3, $4, TRUE), ($5, $6, FALSE)',
       'menu-public-a', 'business-a',
@@ -335,6 +342,7 @@ test('signed request identity is verified and transaction-local under a restrict
       qrId: 'qr-public-a',
       businessId: 'business-a',
       menuId: 'menu-public-a',
+      customerPhoneHash,
       secret: publicSecret,
       keyId: 'rls-public-test-key',
       issuedAt: now,
@@ -471,6 +479,12 @@ test('signed request identity is verified and transaction-local under a restrict
       return rows.map(row => row.id);
     });
     assert.deepEqual(publicOrderMenuItems, ['item-public-a'], 'public checkout context reads only available items in its selected menu');
+
+    const publicOrderCustomers = await requestDbContext.run({ assertion: publicOrderToken }, async () => {
+      const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_public_customer ORDER BY id');
+      return rows.map(row => row.id);
+    });
+    assert.deepEqual(publicOrderCustomers, ['customer-phone-match'], 'public checkout can identify only the matching phone-hash customer within its business');
 
     const publicOrderCannotUpdateQrCounter = await requestDbContext.run({ assertion: publicOrderToken }, () =>
       scopedPrisma.$queryRawUnsafe(
@@ -800,6 +814,7 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_resource WHERE "id" LIKE $1', 'resource-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_worker_resource WHERE "id" LIKE $1', '%-row%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_worker_resource WHERE "id" LIKE $1', '%-created').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_customer WHERE "id" LIKE $1', 'customer-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_menu_item WHERE "id" LIKE $1', 'item-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_menu WHERE "id" LIKE $1', 'menu-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_scan WHERE "id" LIKE $1', 'scan-%').catch(() => {});
