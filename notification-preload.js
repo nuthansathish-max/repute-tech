@@ -53,7 +53,7 @@ export async function notifyUser(userId,{businessId=null,type='INFO',title,messa
 }
 
 export async function notifyBusiness(businessId,{type='INFO',title,message}){
-  try{if(!await ensureNotificationTable())return [];const members=await prisma.businessMember.findMany({where:{businessId},select:{userId:true}});const unique=[...new Set(members.map(x=>x.userId))];if(!unique.length)return [];return await prisma.$transaction(unique.map(userId=>prisma.notification.create({data:{userId,businessId,type,title,message}})))}catch(e){console.error('business notification create',e);return []}
+  try{if(!await ensureNotificationTable())return [];const members=await prisma.businessMember.findMany({where:{businessId},select:{userId:true}});const unique=[...new Set(members.map(x=>x.userId))];if(!unique.length)return [];return await prisma.$transaction(async tx=>Promise.all(unique.map(userId=>tx.notification.create({data:{userId,businessId,type,title,message}}))))}catch(e){console.error('business notification create',e);return []}
 }
 
 async function handleNotification(req,res){
