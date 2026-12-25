@@ -1,8 +1,7 @@
 import express from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from './db.js';
 import { sendText, whatsappConfigured } from './whatsapp.js';
 
-const prisma = new PrismaClient();
 const originalRoute = express.application.route;
 let installed = false;
 
