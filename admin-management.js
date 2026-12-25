@@ -13,34 +13,10 @@ const originalPatch=express.application.patch;
 const originalDelete=express.application.delete;
 let installed=false;
 const ADMIN_FEATURE_KEYS=['GOOGLE','WHATSAPP','AI','REVIEWS','ORDERS','MENU','QR','BILLING'];
-// Do not block module loading on a database schema check. The admin routes must
-// register even if the database is temporarily slow/unavailable during startup.
-function ensureAdminFeatureColumn(){
-  return prisma.$executeRawUnsafe('ALTER TABLE "Business" ADD COLUMN IF NOT EXISTS "adminFeatureFlags" JSONB')
-    .catch(e=>console.error('Admin feature-control column check failed:',e?.message||e));
-}
-setTimeout(()=>{ ensureAdminFeatureColumn().catch(()=>{}); },1000);
-
-function ensureCustomPlanRequestColumns(){
-  return Promise.all([
-    prisma.$executeRawUnsafe('ALTER TABLE "PlanRequest" ADD COLUMN IF NOT EXISTS "isCustom" BOOLEAN NOT NULL DEFAULT FALSE'),
-    prisma.$executeRawUnsafe('ALTER TABLE "PlanRequest" ADD COLUMN IF NOT EXISTS "customDetails" TEXT'),
-    prisma.$executeRawUnsafe('ALTER TABLE "PlanRequest" ADD COLUMN IF NOT EXISTS "paidAt" TIMESTAMP(3)')
-  ]).catch(e=>console.error('Custom plan request column check failed:',e?.message||e));
-}
-setTimeout(()=>{ ensureCustomPlanRequestColumns().catch(()=>{}); },1000);
-
-let webhookTablesPromise = null;
-async function ensureWebhookTables(){
- if(!webhookTablesPromise){
-  webhookTablesPromise=(async()=>{
-   await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminWebhookEndpoint"("id" TEXT PRIMARY KEY,"url" TEXT NOT NULL,"secret" TEXT NOT NULL,"enabled" BOOLEAN NOT NULL DEFAULT true,"lastEventAt" TIMESTAMP(3),"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
-   await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AdminWebhookDelivery"("id" TEXT PRIMARY KEY,"endpointId" TEXT NOT NULL,"auditId" TEXT NOT NULL,"eventType" TEXT NOT NULL,"payload" JSONB NOT NULL,"status" TEXT NOT NULL DEFAULT 'PENDING',"attempts" INTEGER NOT NULL DEFAULT 0,"responseCode" INTEGER,"error" TEXT,"nextAttemptAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"deliveredAt" TIMESTAMP(3),"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE("endpointId","auditId"))`);
-   return true;
-  })().catch(error=>{webhookTablesPromise=null;throw error;});
- }
- return webhookTablesPromise;
-}
+// All Admin schema objects are provisioned by versioned SQL migrations.
+async function ensureAdminFeatureColumn(){ return true; }
+async function ensureCustomPlanRequestColumns(){ return true; }
+async function ensureWebhookTables(){ return true; }
 function webhookId(){return crypto.randomUUID()}
 function webhookSignature(secret,body){return 'sha256='+crypto.createHmac('sha256',secret).update(body).digest('hex')}
 async function webhookRequest(url,secret,payload){
@@ -1823,7 +1799,6 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  originalGet.call(app,'/api/admin/new-businesses',async(req,res,next)=>{try{
   const user=await requireAdmin(req,res);if(!user)return;
   const since=new Date(Date.now()-7*24*60*60*1000);
-  await prisma.$executeRawUnsafe('CREATE TABLE IF NOT EXISTS "AdminAlertAction" ("alertKey" TEXT PRIMARY KEY,"status" TEXT NOT NULL DEFAULT \'OPEN\',"assignedToUserId" TEXT,"notes" TEXT NOT NULL DEFAULT \'\',"updatedByUserId" TEXT,"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)');
   const [businesses,actions]=await Promise.all([
    prisma.business.findMany({where:{createdAt:{gte:since}},include:{subscription:{select:{plan:true,status:true}},members:{where:{role:'OWNER'},include:{user:{select:{name:true,email:true}}}}},orderBy:{createdAt:'desc'}}),
    prisma.$queryRawUnsafe('SELECT "alertKey","status" FROM "AdminAlertAction" WHERE "alertKey" LIKE \'NEW_BUSINESS:%\'')
@@ -2166,8 +2141,6 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
 
  originalPost.call(app,'/api/admin/custom-plan-requests/:requestId/quote',async(req,res,next)=>{try{
   const user=await requireAdminPermission(req,res,'SUBSCRIPTIONS_MANAGE');if(!user)return;
-  await prisma.$executeRawUnsafe(`ALTER TABLE "PlanRequest" ADD COLUMN IF NOT EXISTS "isCustom" BOOLEAN NOT NULL DEFAULT FALSE`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "PlanRequest" ADD COLUMN IF NOT EXISTS "customDetails" TEXT`);
   const body=await readAdminJsonBody(req);const planName=String(body?.planName||'').trim();const billingInterval=String(body?.billingInterval||'').trim().toUpperCase();const price=Number(body?.price);const customDetails=String(body?.customDetails||'').trim().slice(0,1500);
   if(!planName||planName.length>80||!['MONTH','YEAR'].includes(billingInterval)||!Number.isFinite(price)||price<0)return res.status(400).json({error:'Invalid custom quotation'});
   const request=await prisma.planRequest.findUnique({where:{id:req.params.requestId}});
@@ -2180,8 +2153,6 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
 
  originalGet.call(app,'/api/admin/custom-plan-requests',async(req,res,next)=>{try{
   const user=await requireAdminPermission(req,res,'SUBSCRIPTIONS_VIEW');if(!user)return;
-  await prisma.$executeRawUnsafe(`ALTER TABLE "PlanRequest" ADD COLUMN IF NOT EXISTS "isCustom" BOOLEAN NOT NULL DEFAULT FALSE`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "PlanRequest" ADD COLUMN IF NOT EXISTS "customDetails" TEXT`);
   const requests=await prisma.planRequest.findMany({where:{isCustom:true},include:{business:{include:{members:{where:{role:'OWNER'},include:{user:{select:{name:true,email:true}}}}}},user:{select:{name:true,email:true}}},orderBy:{createdAt:'desc'}});
   const mapped=requests.map(x=>{const owner=x.business.members[0]?.user;return {id:x.id,businessId:x.businessId,businessName:x.business.name,businessType:x.business.type,ownerName:owner?.name||null,ownerEmail:owner?.email||null,requesterName:x.user?.name||null,requesterEmail:x.user?.email||null,planCode:x.planCode,planName:x.planName,price:x.price,billingInterval:x.billingInterval,status:x.status,paymentStatus:x.paymentStatus,customDetails:x.customDetails||'',createdAt:x.createdAt}});
   res.json({requests:mapped});
@@ -2465,8 +2436,7 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  }catch(e){next(e)}});
  originalGet.call(app,'/api/admin/platform-settings',async(req,res,next)=>{try{
   const user=await requireAdmin(req,res);if(!user)return;
-  await prisma.$executeRawUnsafe('CREATE TABLE IF NOT EXISTS "AdminPlatformSetting" ("key" TEXT PRIMARY KEY,"value" TEXT NOT NULL,"updatedByUserId" TEXT,"updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)');
-    const rows=await prisma.$queryRawUnsafe('SELECT "key","value","updatedAt" FROM "AdminPlatformSetting" WHERE "key" = ANY($1::text[])',['platformName','platformTagline']);
+  const rows=await prisma.$queryRawUnsafe('SELECT "key","value","updatedAt" FROM "AdminPlatformSetting" WHERE "key" = ANY($1::text[])',['platformName','platformTagline']);
   const settings={platformName:'reputetechs.in',platformTagline:''};
   for(const row of rows){if(row.key in settings)settings[row.key]=row.value}
   res.json({settings,canEdit:await isSuperAdmin(user)});
@@ -2479,7 +2449,6 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
   const platformTagline=String(body.platformTagline??'').trim();
   if(!platformName||platformName.length>80)return res.status(400).json({error:'Platform name must be 1–80 characters.'});
   if(platformTagline.length>160)return res.status(400).json({error:'Platform tagline must be 160 characters or fewer.'});
-  await prisma.$executeRawUnsafe('CREATE TABLE IF NOT EXISTS "AdminPlatformSetting" ("key" TEXT PRIMARY KEY,"value" TEXT NOT NULL,"updatedByUserId" TEXT,"updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)');
   for(const [key,value] of [['platformName',platformName],['platformTagline',platformTagline]]){
    await prisma.$executeRawUnsafe('INSERT INTO "AdminPlatformSetting" ("key","value","updatedByUserId","updatedAt") VALUES ($1,$2,$3,CURRENT_TIMESTAMP) ON CONFLICT ("key") DO UPDATE SET "value"=EXCLUDED."value","updatedByUserId"=EXCLUDED."updatedByUserId","updatedAt"=CURRENT_TIMESTAMP',key,value,user.id);
   }
@@ -2568,7 +2537,6 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  });
  originalGet.call(app,'/api/admin/alert-actions',async(req,res,next)=>{try{
   const user=await requireAdmin(req,res);if(!user)return;
-  await prisma.$executeRawUnsafe('CREATE TABLE IF NOT EXISTS "AdminAlertAction" ("alertKey" TEXT PRIMARY KEY,"status" TEXT NOT NULL DEFAULT \'OPEN\',"assignedToUserId" TEXT,"notes" TEXT NOT NULL DEFAULT \'\',"updatedByUserId" TEXT,"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)');
   const [rows,accessRows]=await Promise.all([
    prisma.$queryRawUnsafe('SELECT "alertKey","status","assignedToUserId","notes","updatedByUserId","updatedAt" FROM "AdminAlertAction"'),
    prisma.$queryRawUnsafe('SELECT "userId" FROM "AdminAccess" WHERE "isActive"=TRUE')
@@ -2588,7 +2556,6 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
   if(!['OPEN','ACKNOWLEDGED','RESOLVED'].includes(status))return res.status(400).json({error:'Invalid alert status.'});
   if(notes.length>1000)return res.status(400).json({error:'Handling notes must be 1000 characters or fewer.'});
   if(assignedToUserId){const assignee=await prisma.user.findUnique({where:{id:assignedToUserId},select:{id:true,role:true}});const access=await getAdminAccessForUser(prisma,assignedToUserId);if(!assignee||!access)return res.status(400).json({error:'Choose an active admin account.'});}
-  await prisma.$executeRawUnsafe('CREATE TABLE IF NOT EXISTS "AdminAlertAction" ("alertKey" TEXT PRIMARY KEY,"status" TEXT NOT NULL DEFAULT \'OPEN\',"assignedToUserId" TEXT,"notes" TEXT NOT NULL DEFAULT \'\',"updatedByUserId" TEXT,"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)');
   await prisma.$executeRawUnsafe('INSERT INTO "AdminAlertAction" ("alertKey","status","assignedToUserId","notes","updatedByUserId","updatedAt") VALUES ($1,$2,$3,$4,$5,CURRENT_TIMESTAMP) ON CONFLICT ("alertKey") DO UPDATE SET "status"=EXCLUDED."status","assignedToUserId"=EXCLUDED."assignedToUserId","notes"=EXCLUDED."notes","updatedByUserId"=EXCLUDED."updatedByUserId","updatedAt"=CURRENT_TIMESTAMP',alertKey,status,assignedToUserId,notes,user.id);
   await prisma.auditLog.create({data:{actorUserId:user.id,action:'ADMIN_ALERT_HANDLING_UPDATED',entity:'AdminAlertAction',entityId:alertKey,metadata:{status,assignedToUserId,notesLength:notes.length}}});
   res.json({ok:true,status,assignedToUserId,notes,updatedAt:new Date().toISOString(),updatedBy:user.name||user.email});
