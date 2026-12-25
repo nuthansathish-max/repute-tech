@@ -38,6 +38,7 @@ on:
       - 'customerJourney.js'
       - 'tests/admin-prisma-singleton.test.js'
       - 'db-pool.js'
+      - 'db.js'
       - 'db-request-context.js'
       - 'request-identity-middleware.js'
       - 'admin-auth.js'
@@ -134,6 +135,7 @@ jobs:
           node --check tests/rls-identity-context.integration.test.js
           node --check admin-access.js
           node --check db-pool.js
+          node --check db.js
           node --check tests/db-pool.test.js
           node --check tests/admin-invitation-inline-script.test.js
           node --check admin-auth.js
