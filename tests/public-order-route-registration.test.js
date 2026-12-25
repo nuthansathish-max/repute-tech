@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 
-// Import order matches server.js: authoritative handler first, legacy handler second.
+// Isolated module-level test; the full server import chain is audited separately.
 await import('../authoritative-public-order.js');
 await import('../customer-order-and-owner-management.js');
 
-test('authoritative public order routes are registered before the legacy duplicate routes', async () => {
+test('authoritative module registers its order routes before the legacy duplicate when imported first', async () => {
   const app = express();
   const server = await app.listen(0, '127.0.0.1');
 
