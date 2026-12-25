@@ -541,3 +541,45 @@ model TrialReminderDelivery {
   createdAt DateTime @default(now())
   @@id([businessId, reminderKey])
 }
+
+
+model AdminRecoveryRecord {
+  id String @id
+  type String
+  status String
+  summary String
+  evidenceRef String?
+  actorUserId String
+  createdAt DateTime @default(now())
+  @@index([createdAt(sort: Desc)], map: "AdminRecoveryRecord_createdAt_idx")
+}
+
+model AdminIncident {
+  id String @id
+  title String
+  severity String
+  details String
+  status String @default("OPEN")
+  reportedByUserId String
+  resolvedByUserId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  resolvedAt DateTime?
+  @@index([status, createdAt(sort: Desc)], map: "AdminIncident_status_createdAt_idx")
+}
+
+model AdminDangerousAction {
+  id String @id
+  actionType String
+  entityId String
+  entityLabel String
+  reason String
+  status String @default("PENDING")
+  requestedByUserId String
+  approvedByUserId String?
+  rejectedByUserId String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  @@index([status, createdAt(sort: Desc)], map: "AdminDangerousAction_status_createdAt_idx")
+}
