@@ -65,6 +65,19 @@ test('signed request identity is verified and transaction-local under a restrict
     });
   }
 
+  async function visibleSessionIds(token) {
+    return prisma.$transaction(async tx => {
+      await tx.$executeRawUnsafe('SET LOCAL ROLE repute_app_runtime');
+      if (token) {
+        await tx.$queryRawUnsafe("SELECT set_config('app.request_assertion', $1, TRUE)", token);
+      }
+      const rows = await tx.$queryRawUnsafe(
+        'SELECT id FROM public."Session" ORDER BY id'
+      );
+      return rows.map(row => row.id);
+    });
+  }
+
   try {
     await prisma.$executeRawUnsafe(
       'INSERT INTO public."User" ("id") VALUES ($1), ($2) ON CONFLICT ("id") DO NOTHING',
@@ -97,6 +110,9 @@ test('signed request identity is verified and transaction-local under a restrict
 
     assert.equal(await identify(validA), userA, 'valid signed assertion resolves its session user');
     assert.equal(await identify(validB), userB, 'a second transaction resolves only its own user');
+    assert.deepEqual(await visibleSessionIds(validA), [sessionA], 'Session RLS exposes only the signed assertion session');
+    assert.deepEqual(await visibleSessionIds(validB), [sessionB], 'Session RLS changes with the next transaction identity');
+    assert.deepEqual(await visibleSessionIds(null), [], 'Session RLS exposes no sessions without a signed assertion');
     assert.deepEqual(await visibleResourceIds(validA), ['resource-a'], 'RLS exposes only the signed-in user\'s rows');
     assert.deepEqual(await visibleResourceIds(validB), ['resource-b'], 'a separate signed assertion sees only the second user\'s rows');
     assert.deepEqual(await visibleResourceIds(null, userB), [], 'a plain user-id GUC cannot unlock RLS rows');
