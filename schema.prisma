@@ -583,3 +583,48 @@ model AdminDangerousAction {
   updatedAt DateTime @default(now()) @updatedAt
   @@index([status, createdAt(sort: Desc)], map: "AdminDangerousAction_status_createdAt_idx")
 }
+
+
+model AdminWebhookEndpoint {
+  id String @id
+  url String
+  secret String
+  enabled Boolean @default(true)
+  lastEventAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model AdminWebhookDelivery {
+  id String @id
+  endpointId String
+  auditId String
+  eventType String
+  payload Json
+  status String @default("PENDING")
+  attempts Int @default(0)
+  responseCode Int?
+  error String?
+  nextAttemptAt DateTime @default(now())
+  deliveredAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  @@unique([endpointId, auditId])
+}
+
+model AdminAlertAction {
+  alertKey String @id
+  status String @default("OPEN")
+  assignedToUserId String?
+  notes String @default("")
+  updatedByUserId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model AdminPlatformSetting {
+  key String @id
+  value String
+  updatedByUserId String?
+  updatedAt DateTime @default(now()) @updatedAt
+}
