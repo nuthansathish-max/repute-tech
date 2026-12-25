@@ -1,8 +1,6 @@
 import express from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from './db.js';
 import { getValidGoogleAccessToken } from './reviewPipeline.js';
-
-const prisma = new PrismaClient();
 
 async function findGoogleReviewUrl(location){
   const connections=location.googleAccountId
