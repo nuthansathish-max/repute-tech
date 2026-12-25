@@ -68,8 +68,11 @@ BEGIN
   END IF;
 
   IF v_payload->>'sub' IS NULL
-     OR v_payload->>'sid' IS NULL
-     OR v_payload->>'kid' IS NULL THEN
+     OR v_payload->>'kid' IS NULL
+     OR jsonb_typeof(v_payload->'sids') IS DISTINCT FROM 'array' THEN
+    RETURN NULL;
+  END IF;
+  IF jsonb_array_length(v_payload->'sids') = 0 THEN
     RETURN NULL;
   END IF;
 
@@ -123,7 +126,10 @@ GRANT SELECT ON public."Session" TO repute_app_runtime, rls_context_owner;
 CREATE POLICY session_read_signed_subject
   ON public."Session"
   FOR SELECT TO repute_app_runtime
-  USING ("userId" = (private.assertion_claims()->>'sub'));
+  USING (
+    "userId" = (private.assertion_claims()->>'sub')
+    AND "id" IN (SELECT jsonb_array_elements_text(private.assertion_claims()->'sids'))
+  );
 CREATE POLICY session_read_for_context_owner
   ON public."Session"
   FOR SELECT TO rls_context_owner
@@ -157,7 +163,7 @@ SET search_path = pg_catalog, private, public
 AS $function$
   SELECT s."userId"
     FROM public."Session" s
-   WHERE s."id" = (private.assertion_claims()->>'sid')
+   WHERE s."id" IN (SELECT jsonb_array_elements_text(private.assertion_claims()->'sids'))
      AND s."userId" = (private.assertion_claims()->>'sub')
      AND s."expiresAt" > statement_timestamp()
    LIMIT 1
