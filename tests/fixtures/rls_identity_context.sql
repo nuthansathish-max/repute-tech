@@ -405,13 +405,13 @@ CREATE TABLE public.rls_test_admin_invitation (
   id TEXT PRIMARY KEY,
   email TEXT NOT NULL,
   name TEXT NOT NULL,
-  token_hash TEXT NOT NULL UNIQUE,
+  "tokenHash" TEXT NOT NULL UNIQUE,
   status TEXT NOT NULL,
-  invited_by_user_id TEXT NOT NULL,
-  accepted_user_id TEXT,
-  expires_at TIMESTAMPTZ NOT NULL,
-  accepted_at TIMESTAMPTZ,
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+  "invitedByUserId" TEXT NOT NULL,
+  "acceptedUserId" TEXT,
+  "expiresAt" TIMESTAMPTZ NOT NULL,
+  "acceptedAt" TIMESTAMPTZ,
+  "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 ALTER TABLE public.rls_test_admin_invitation ENABLE ROW LEVEL SECURITY;
 CREATE POLICY rls_test_admin_invitation_bootstrap_owner
@@ -423,42 +423,42 @@ GRANT SELECT, UPDATE ON public.rls_test_admin_invitation TO rls_context_owner;
 
 CREATE OR REPLACE FUNCTION private.lookup_admin_invitation(p_token_hash TEXT)
 RETURNS TABLE (
-  id TEXT,
-  email TEXT,
-  name TEXT,
-  invited_by_user_id TEXT
+  "id" TEXT,
+  "email" TEXT,
+  "name" TEXT,
+  "invitedByUserId" TEXT
 )
 LANGUAGE SQL
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $function$
-  SELECT i.id, i.email, i.name, i.invited_by_user_id
+  SELECT i."id", i."email", i."name", i."invitedByUserId"
     FROM public.rls_test_admin_invitation i
-   WHERE i.token_hash = p_token_hash
-     AND i.status = 'PENDING'
-     AND i.expires_at > CURRENT_TIMESTAMP
+   WHERE i."tokenHash" = p_token_hash
+     AND i."status" = 'PENDING'
+     AND i."expiresAt" > CURRENT_TIMESTAMP
    LIMIT 1
 $function$;
 
 CREATE OR REPLACE FUNCTION private.accept_admin_invitation(p_token_hash TEXT, p_user_id TEXT)
-RETURNS TABLE (id TEXT, invited_by_user_id TEXT)
+RETURNS TABLE ("id" TEXT, "invitedByUserId" TEXT)
 LANGUAGE SQL
 VOLATILE
 SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $function$
   UPDATE public.rls_test_admin_invitation i
-     SET status = 'ACCEPTED',
-         accepted_user_id = p_user_id,
-         accepted_at = CURRENT_TIMESTAMP,
-         updated_at = CURRENT_TIMESTAMP
-   WHERE i.token_hash = p_token_hash
-     AND i.status = 'PENDING'
-     AND i.expires_at > CURRENT_TIMESTAMP
+     SET "status" = 'ACCEPTED',
+         "acceptedUserId" = p_user_id,
+         "acceptedAt" = CURRENT_TIMESTAMP,
+         "updatedAt" = CURRENT_TIMESTAMP
+   WHERE i."tokenHash" = p_token_hash
+     AND i."status" = 'PENDING'
+     AND i."expiresAt" > CURRENT_TIMESTAMP
      AND p_user_id IS NOT NULL
      AND length(p_user_id) > 0
-  RETURNING i.id, i.invited_by_user_id
+  RETURNING i."id", i."invitedByUserId"
 $function$;
 
 ALTER FUNCTION private.lookup_admin_invitation(TEXT) OWNER TO rls_context_owner;
