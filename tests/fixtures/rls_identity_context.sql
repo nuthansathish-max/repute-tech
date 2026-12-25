@@ -461,6 +461,8 @@ CREATE TABLE public.rls_test_admin_invitation (
   "acceptedUserId" TEXT,
   "expiresAt" TIMESTAMPTZ NOT NULL,
   "acceptedAt" TIMESTAMPTZ,
+  "revokedAt" TIMESTAMPTZ,
+  "createdAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 ALTER TABLE public.rls_test_admin_invitation ENABLE ROW LEVEL SECURITY;
