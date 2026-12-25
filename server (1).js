@@ -416,7 +416,10 @@ app.post('/api/notifications/:id/read',auth,async(req,res,next)=>{try{const row=
 // Public customer hub: intentionally contains no authenticated business data.
 app.get('/public/qr/:slug',async(req,res,next)=>{try{
   const qr=await prisma.smartQr.findUnique({where:{slug:req.params.slug},include:{business:{include:{menus:{where:{isPublished:true},include:{items:{where:{available:true}}}}}}}}); if(!qr||!qr.isActive)return res.status(404).json({error:'QR not found'});
-  await prisma.$transaction([prisma.qrScan.create({data:{qrId:qr.id,source:String(req.query.source||'direct'),userAgent:req.get('user-agent')||null,referrer:req.get('referer')||null}}),prisma.smartQr.update({where:{id:qr.id},data:{scanCount:{increment:1}}})]);
+  await prisma.$transaction(async tx=>{
+    await tx.qrScan.create({data:{qrId:qr.id,source:String(req.query.source||'direct'),userAgent:req.get('user-agent')||null,referrer:req.get('referer')||null}});
+    await tx.smartQr.update({where:{id:qr.id},data:{scanCount:{increment:1}}});
+  });
   res.json({business:{id:qr.business.id,name:qr.business.name,type:qr.business.type,logoUrl:qr.business.logoUrl,phone:qr.business.phone,website:qr.business.website},destination:qr.destination,menus:qr.business.menus});
 }catch(e){next(e)}});
 
