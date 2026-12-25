@@ -90,6 +90,19 @@ test('signed request identity is verified and transaction-local under a restrict
     });
   }
 
+  async function contextOwnerRows({ assertion, settingName, settingValue, query }) {
+    return adminPrisma.$transaction(async tx => {
+      await tx.$executeRawUnsafe('SET LOCAL ROLE rls_context_owner');
+      if (assertion) {
+        await tx.$queryRawUnsafe("SELECT set_config('app.request_assertion', $1, TRUE)", assertion);
+      }
+      if (settingName && settingValue) {
+        await tx.$queryRawUnsafe('SELECT set_config($1, $2, TRUE)', settingName, settingValue);
+      }
+      return tx.$queryRawUnsafe(query);
+    });
+  }
+
   try {
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."User" ("id") VALUES ($1), ($2) ON CONFLICT ("id") DO NOTHING',
@@ -165,6 +178,43 @@ test('signed request identity is verified and transaction-local under a restrict
     const now = Math.floor(Date.now() / 1000);
     const validA = signAssertion(makeClaims({ userId: lookupA.user_id, sessionIds: [lookupA.session_id, lookupAdminA.session_id], now }), secret);
     const validB = signAssertion(makeClaims({ userId: lookupB.user_id, sessionIds: [lookupB.session_id], now }), secret);
+
+    const ownerSessionRowsA = await contextOwnerRows({
+      assertion: validA,
+      query: 'SELECT id FROM public."Session" ORDER BY id'
+    });
+    assert.deepEqual(ownerSessionRowsA.map(row => row.id), [sessionA, sessionAdminA].sort(),
+      'NOLOGIN helper owner sees only sessions named by the signed subject');
+    const ownerSessionRowsWithoutIdentity = await contextOwnerRows({
+      query: 'SELECT id FROM public."Session" ORDER BY id'
+    });
+    assert.deepEqual(ownerSessionRowsWithoutIdentity, [],
+      'NOLOGIN helper owner cannot scan the Session table without a signed identity or bootstrap token');
+    const ownerBootstrapSessionRows = await contextOwnerRows({
+      settingName: 'app.session_bootstrap_token_hash',
+      settingValue: tokenHashB,
+      query: 'SELECT id FROM public."Session" ORDER BY id'
+    });
+    assert.deepEqual(ownerBootstrapSessionRows.map(row => row.id), [sessionB],
+      'session bootstrap policy limits the helper owner to the supplied token hash');
+    const ownerAdminRows = await contextOwnerRows({
+      assertion: validA,
+      query: 'SELECT "userId" FROM public."AdminAccess" ORDER BY "userId"'
+    });
+    assert.deepEqual(ownerAdminRows, [{ userId: userA }],
+      'Admin helper owner can inspect only the current signed user role row');
+    const ownerInvitationRowsWithoutToken = await contextOwnerRows({
+      query: 'SELECT "id" FROM public."AdminInvitation" ORDER BY "id"'
+    });
+    assert.deepEqual(ownerInvitationRowsWithoutToken, [],
+      'Admin helper owner cannot list invitation rows without a token-scoped helper call');
+    const ownerInvitationRowsWithToken = await contextOwnerRows({
+      settingName: 'app.admin_invitation_token_hash',
+      settingValue: invitationTokenHash,
+      query: 'SELECT "id" FROM public."AdminInvitation" ORDER BY "id"'
+    });
+    assert.deepEqual(ownerInvitationRowsWithToken, [{ id: 'invite-valid' }],
+      'Admin helper owner can see only the invitation matching the scoped token hash');
     const workerToken = signWorkerAssertion({
       workerName: 'trial_reminder',
       scopes: ['TrialReminderDelivery'],
