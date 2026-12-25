@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { prisma, lookupSessionIdentity } from '../db.js';
-import { requestDbContext, signRequestAssertion } from '../db-request-context.js';
+import { requestDbContext, signRequestAssertion, signWorkerAssertion } from '../db-request-context.js';
 import { createRequestIdentityMiddleware } from '../request-identity-middleware.js';
 
 const enabled = process.env.RUN_RLS_IDENTITY_TEST === 'true';
@@ -18,6 +18,7 @@ function makeClaims({ userId, sessionIds, now, overrides = {} }) {
   return {
     iss: 'reputetechs.in',
     aud: 'repute-db',
+    actor_type: 'user',
     sub: userId,
     sids: sessionIds,
     kid: 'rls-test-key',
