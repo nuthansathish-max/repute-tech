@@ -363,3 +363,10 @@ The disposable identity fixture now also supports a separately keyed `worker` ac
 The worker extension passed on commit `3a9dbc99579ca2e21ef0e5cceb043126542500db` (run `51741591887`). The same restricted LOGIN role could access only rows matching the signed worker name and the `TrialReminderDelivery` scope. An announcement worker could not read the trial queue; worker assertions could not read user-session or user-tenant rows; a trial worker could not insert rows for another worker. The user, worker and database-signing keys were separate in the fixture. The expected denied insert and signing-key read appeared in PostgreSQL logs while all assertions passed. The complete workflow concluded `success`.
 
 A separate public QR scan proof has now been added and is awaiting CI. It tests one-QR/one-business capability, active QR enforcement, scan-only scope, and rejects foreign QR/business spoofing. This remains test-only.
+
+
+### Public QR scan scope proof passed in disposable PostgreSQL
+
+The combined user, worker, and public-QR identity proof passed on commit `479470f6be4b7b775db9075c507b73b4293ab8e8` (run `51741780461`). The test verified that a short-lived public assertion can see and increment only its own active QR, create a scan record only for that QR and its signed business, and cannot spoof another business ID or QR. A disabled QR is hidden and cannot be scanned. A public-order-scoped assertion cannot use the QR-scan capability; user assertions cannot inherit public QR access. All deliberately rejected cross-scope inserts were asserted by the test, and the full Admin access workflow concluded `success`.
+
+The public-order write path is still pending. It needs a separate policy proof for published menu, active menu items, Customer, Order, OrderItem, and CustomerInteraction, and must wait for the duplicate `POST /api/public/orders` route registration to be resolved. No public-order policy is being treated as complete yet.
