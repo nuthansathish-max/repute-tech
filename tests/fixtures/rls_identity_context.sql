@@ -401,36 +401,39 @@ GRANT SELECT, UPDATE ON public.rls_test_public_qr TO repute_app_runtime;
 GRANT INSERT ON public.rls_test_public_scan TO repute_app_runtime;
 
 
--- Minimal AdminAccess proof: only the owning user or active Super Admin can read.
-CREATE TABLE public.rls_test_admin_access (
-  user_id TEXT PRIMARY KEY,
-  role TEXT NOT NULL CHECK (role IN ('ADMIN', 'SUPER_ADMIN')),
-  is_active BOOLEAN NOT NULL DEFAULT TRUE
+-- AdminAccess and AdminInvitation use their production table/column names.
+CREATE TABLE public."AdminAccess" (
+  "id" TEXT PRIMARY KEY,
+  "userId" TEXT NOT NULL UNIQUE REFERENCES public."User"("id") ON DELETE CASCADE,
+  "role" TEXT NOT NULL CHECK ("role" IN ('ADMIN', 'SUPER_ADMIN')),
+  "isActive" BOOLEAN NOT NULL DEFAULT TRUE,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-ALTER TABLE public.rls_test_admin_access ENABLE ROW LEVEL SECURITY;
-CREATE POLICY rls_test_admin_access_owner
-  ON public.rls_test_admin_access
+ALTER TABLE public."AdminAccess" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY rls_admin_access_owner
+  ON public."AdminAccess"
   FOR ALL TO rls_context_owner
   USING (current_user = 'rls_context_owner')
   WITH CHECK (current_user = 'rls_context_owner');
-CREATE POLICY rls_test_admin_access_read
-  ON public.rls_test_admin_access
+CREATE POLICY rls_admin_access_read
+  ON public."AdminAccess"
   FOR SELECT TO repute_app_runtime
   USING (
-    user_id = private.current_request_user_id()
+    "userId" = private.current_request_user_id()
     OR private.current_admin_role() = 'SUPER_ADMIN'
   );
-CREATE POLICY rls_test_admin_access_manage
-  ON public.rls_test_admin_access
+CREATE POLICY rls_admin_access_manage
+  ON public."AdminAccess"
   FOR INSERT TO repute_app_runtime
   WITH CHECK (private.current_admin_role() = 'SUPER_ADMIN');
-CREATE POLICY rls_test_admin_access_update
-  ON public.rls_test_admin_access
+CREATE POLICY rls_admin_access_update
+  ON public."AdminAccess"
   FOR UPDATE TO repute_app_runtime
   USING (private.current_admin_role() = 'SUPER_ADMIN')
   WITH CHECK (private.current_admin_role() = 'SUPER_ADMIN');
-GRANT SELECT, INSERT, UPDATE ON public.rls_test_admin_access TO repute_app_runtime;
-GRANT SELECT ON public.rls_test_admin_access TO rls_context_owner;
+GRANT SELECT, INSERT, UPDATE ON public."AdminAccess" TO repute_app_runtime;
+GRANT SELECT ON public."AdminAccess" TO rls_context_owner;
 
 CREATE OR REPLACE FUNCTION private.current_admin_role()
 RETURNS TEXT
@@ -439,10 +442,10 @@ STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, private, public
 AS $function$
-  SELECT a.role
-    FROM public.rls_test_admin_access a
-   WHERE a.user_id = private.current_request_user_id()
-     AND a.is_active = TRUE
+  SELECT a."role"
+    FROM public."AdminAccess" a
+   WHERE a."userId" = private.current_request_user_id()
+     AND a."isActive" = TRUE
    LIMIT 1
 $function$;
 ALTER FUNCTION private.current_admin_role() OWNER TO rls_context_owner;
@@ -451,37 +454,37 @@ GRANT EXECUTE ON FUNCTION private.current_admin_role() TO repute_app_runtime;
 GRANT EXECUTE ON FUNCTION private.current_request_user_id() TO rls_context_owner;
 
 -- Admin invitation acceptance uses a token-hash-only bootstrap surface.
-CREATE TABLE public.rls_test_admin_invitation (
-  id TEXT PRIMARY KEY,
-  email TEXT NOT NULL,
-  name TEXT NOT NULL,
+CREATE TABLE public."AdminInvitation" (
+  "id" TEXT PRIMARY KEY,
+  "email" TEXT NOT NULL,
+  "name" TEXT NOT NULL,
   "tokenHash" TEXT NOT NULL UNIQUE,
-  status TEXT NOT NULL,
+  "status" TEXT NOT NULL DEFAULT 'PENDING' CHECK ("status" IN ('PENDING','ACCEPTED','EXPIRED','REVOKED')),
   "invitedByUserId" TEXT NOT NULL,
   "acceptedUserId" TEXT,
-  "expiresAt" TIMESTAMPTZ NOT NULL,
-  "acceptedAt" TIMESTAMPTZ,
-  "revokedAt" TIMESTAMPTZ,
-  "createdAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+  "expiresAt" TIMESTAMP(3) NOT NULL,
+  "acceptedAt" TIMESTAMP(3),
+  "revokedAt" TIMESTAMP(3),
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-ALTER TABLE public.rls_test_admin_invitation ENABLE ROW LEVEL SECURITY;
-CREATE POLICY rls_test_admin_invitation_bootstrap_owner
-  ON public.rls_test_admin_invitation
+ALTER TABLE public."AdminInvitation" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY rls_admin_invitation_bootstrap_owner
+  ON public."AdminInvitation"
   FOR ALL TO rls_context_owner
   USING (current_user = 'rls_context_owner')
   WITH CHECK (current_user = 'rls_context_owner');
-CREATE POLICY rls_test_admin_invitation_super_admin
-  ON public.rls_test_admin_invitation
+CREATE POLICY rls_admin_invitation_super_admin
+  ON public."AdminInvitation"
   FOR ALL TO repute_app_runtime
   USING (private.current_admin_role() = 'SUPER_ADMIN')
   WITH CHECK (private.current_admin_role() = 'SUPER_ADMIN');
 GRANT SELECT ("id", "email", "name", "status", "invitedByUserId", "acceptedUserId", "expiresAt", "acceptedAt", "revokedAt", "createdAt", "updatedAt")
-  ON public.rls_test_admin_invitation TO repute_app_runtime;
-GRANT INSERT ON public.rls_test_admin_invitation TO repute_app_runtime;
+  ON public."AdminInvitation" TO repute_app_runtime;
+GRANT INSERT ON public."AdminInvitation" TO repute_app_runtime;
 GRANT UPDATE ("status", "acceptedUserId", "acceptedAt", "revokedAt", "updatedAt")
-  ON public.rls_test_admin_invitation TO repute_app_runtime;
-GRANT SELECT, UPDATE ON public.rls_test_admin_invitation TO rls_context_owner;
+  ON public."AdminInvitation" TO repute_app_runtime;
+GRANT SELECT, UPDATE ON public."AdminInvitation" TO rls_context_owner;
 
 CREATE OR REPLACE FUNCTION private.lookup_admin_invitation(p_token_hash TEXT)
 RETURNS TABLE (
@@ -496,7 +499,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $function$
   SELECT i."id", i."email", i."name", i."invitedByUserId"
-    FROM public.rls_test_admin_invitation i
+    FROM public."AdminInvitation" i
    WHERE i."tokenHash" = p_token_hash
      AND i."status" = 'PENDING'
      AND i."expiresAt" > CURRENT_TIMESTAMP
@@ -510,7 +513,7 @@ VOLATILE
 SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $function$
-  UPDATE public.rls_test_admin_invitation i
+  UPDATE public."AdminInvitation" i
      SET "status" = 'ACCEPTED',
          "acceptedUserId" = p_user_id,
          "acceptedAt" = CURRENT_TIMESTAMP,
