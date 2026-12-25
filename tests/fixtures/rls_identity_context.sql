@@ -76,29 +76,37 @@ BEGIN
   v_actor_type := v_payload->>'actor_type';
   IF v_actor_type = 'user' THEN
     IF jsonb_typeof(v_payload->'sub') IS DISTINCT FROM 'string'
-       OR jsonb_typeof(v_payload->'sids') IS DISTINCT FROM 'array'
-       OR jsonb_array_length(v_payload->'sids') = 0
-       OR jsonb_array_length(v_payload->'sids') > 8
-       OR EXISTS (
-         SELECT 1
-           FROM jsonb_array_elements(v_payload->'sids') AS elements(value)
-          WHERE jsonb_typeof(elements.value) IS DISTINCT FROM 'string'
-             OR elements.value = '""'::jsonb
-       ) THEN
+       OR jsonb_typeof(v_payload->'sids') IS DISTINCT FROM 'array' THEN
+      RETURN NULL;
+    END IF;
+    IF jsonb_array_length(v_payload->'sids') = 0
+       OR jsonb_array_length(v_payload->'sids') > 8 THEN
+      RETURN NULL;
+    END IF;
+    IF EXISTS (
+      SELECT 1
+        FROM jsonb_array_elements(v_payload->'sids') AS elements(value)
+       WHERE jsonb_typeof(elements.value) IS DISTINCT FROM 'string'
+          OR elements.value = '""'::jsonb
+    ) THEN
       RETURN NULL;
     END IF;
   ELSIF v_actor_type = 'worker' THEN
     IF jsonb_typeof(v_payload->'worker') IS DISTINCT FROM 'string'
        OR v_payload->>'worker' IS NULL
-       OR jsonb_typeof(v_payload->'scopes') IS DISTINCT FROM 'array'
-       OR jsonb_array_length(v_payload->'scopes') = 0
-       OR jsonb_array_length(v_payload->'scopes') > 16
-       OR EXISTS (
-         SELECT 1
-           FROM jsonb_array_elements(v_payload->'scopes') AS elements(value)
-          WHERE jsonb_typeof(elements.value) IS DISTINCT FROM 'string'
-             OR elements.value = '""'::jsonb
-       ) THEN
+       OR jsonb_typeof(v_payload->'scopes') IS DISTINCT FROM 'array' THEN
+      RETURN NULL;
+    END IF;
+    IF jsonb_array_length(v_payload->'scopes') = 0
+       OR jsonb_array_length(v_payload->'scopes') > 16 THEN
+      RETURN NULL;
+    END IF;
+    IF EXISTS (
+      SELECT 1
+        FROM jsonb_array_elements(v_payload->'scopes') AS elements(value)
+       WHERE jsonb_typeof(elements.value) IS DISTINCT FROM 'string'
+          OR elements.value = '""'::jsonb
+    ) THEN
       RETURN NULL;
     END IF;
   ELSE
