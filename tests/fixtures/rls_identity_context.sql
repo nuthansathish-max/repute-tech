@@ -402,7 +402,7 @@ GRANT INSERT ON public.rls_test_public_scan TO repute_app_runtime;
 
 
 -- AdminAccess and AdminInvitation use their production table/column names.
-CREATE TABLE public."AdminAccess" (
+CREATE TABLE IF NOT EXISTS public."AdminAccess" (
   "id" TEXT PRIMARY KEY,
   "userId" TEXT NOT NULL UNIQUE REFERENCES public."User"("id") ON DELETE CASCADE,
   "role" TEXT NOT NULL CHECK ("role" IN ('ADMIN', 'SUPER_ADMIN')),
@@ -454,7 +454,7 @@ GRANT EXECUTE ON FUNCTION private.current_admin_role() TO repute_app_runtime;
 GRANT EXECUTE ON FUNCTION private.current_request_user_id() TO rls_context_owner;
 
 -- Admin invitation acceptance uses a token-hash-only bootstrap surface.
-CREATE TABLE public."AdminInvitation" (
+CREATE TABLE IF NOT EXISTS public."AdminInvitation" (
   "id" TEXT PRIMARY KEY,
   "email" TEXT NOT NULL,
   "name" TEXT NOT NULL,
