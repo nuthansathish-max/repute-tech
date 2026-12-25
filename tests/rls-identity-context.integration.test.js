@@ -193,9 +193,8 @@ test('signed request identity is verified and transaction-local under a restrict
         sessionIds,
         secret,
         keyId: 'rls-test-key',
-        issuedAt: now,
-        ttlSeconds: 45,
-        issuedAt: Math.floor(Date.now() / 1000)
+        issuedAt: Math.floor(Date.now() / 1000),
+        ttlSeconds: 45
         });
       },
       storage: requestDbContext
