@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
-import { createRequestScopedPrisma, requestDbContext, signRequestAssertion } from '../db-request-context.js';
+import { prisma, lookupSessionIdentity } from '../db.js';
+import { requestDbContext, signRequestAssertion } from '../db-request-context.js';
 import { createRequestIdentityMiddleware } from '../request-identity-middleware.js';
 
 const enabled = process.env.RUN_RLS_IDENTITY_TEST === 'true';
@@ -28,8 +29,7 @@ function makeClaims({ userId, sessionIds, now, overrides = {} }) {
 
 test('signed request identity is verified and transaction-local under a restricted role', { skip: !enabled }, async () => {
   const adminPrisma = new PrismaClient({ datasources: { db: { url: process.env.ADMIN_DATABASE_URL || process.env.DATABASE_URL } } });
-  const prisma = new PrismaClient();
-  const scopedPrisma = createRequestScopedPrisma(prisma, requestDbContext);
+  const scopedPrisma = prisma;
   const secret = randomBytes(32).toString('hex');
   const userA = 'rls-user-' + randomUUID();
   const userB = 'rls-user-' + randomUUID();
@@ -56,15 +56,6 @@ test('signed request identity is verified and transaction-local under a restrict
     });
   }
 
-  async function lookupSessionIdentity(tokenHash) {
-    return prisma.$transaction(async tx => {
-      const rows = await tx.$queryRawUnsafe(
-        'SELECT user_id, session_id FROM private.lookup_session_identity($1)',
-        tokenHash
-      );
-      return rows[0] ?? null;
-    });
-  }
 
   async function visibleResourceIds(token, rawUserId) {
     return prisma.$transaction(async tx => {
