@@ -645,3 +645,10 @@ The active `notification-preload.js` imports the shared Prisma client and regist
 ### Current gate
 
 This import-chain trace improves the inventory but does not certify the whole repository. The next required checks are a repository-wide static/dynamic import reference search, explicit review of alternate deployment/start commands, and full-bootstrap integration tests that import the exact production entrypoint. No runtime code, route, database, Render setting, or deployment was changed by this trace.
+
+
+### Entrypoint manifest and alternate bootstrap review
+
+A follow-up check of the branch's deployment manifests confirms that the configured Node entrypoint is `production.js`: `package.json` sets both `start` and `dev` to load it, and the root `Dockerfile` starts the service with `npm start`. The production loader then imports `bootstrap.js`. The repository tree also contains a separate root file named `bootstrap (1).js`; it is not referenced by the configured package scripts or Docker command inspected here. That alternate file imports `public-hub.js` and constructs its own Prisma client, so it remains a legacy/alternate-entrypoint candidate rather than being declared unreachable. It must not be deleted or modified until all deployment definitions, dynamic imports, operational runbooks, and rollback paths are checked.
+
+The root manifest inventory at this commit contains no `render.yaml` or `Procfile`; Render's live service configuration was separately inspected read-only and points at the `main` branch, not this preparation branch. The GitHub code-search integration returned no matches for the candidate legacy filenames, which is inconclusive because its search index/default-branch scope does not establish references on this feature branch. Therefore a complete branch-aware repository-wide reference scan and review of any external deployment configuration remain open rollout gates. No runtime code or deployment configuration was changed by this check.
