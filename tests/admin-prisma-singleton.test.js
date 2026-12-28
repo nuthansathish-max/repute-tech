@@ -42,7 +42,7 @@ const sharedClientFiles = [
 test('main, Admin and route modules use the single shared Prisma client', async () => {
   for (const path of sharedClientFiles) {
     const source = await readFile(new URL('../' + path, import.meta.url), 'utf8');
-    assert.ok(source.includes("import { prisma } from './db.js';"), path);
+    assert.match(source, /import\s*\{\s*prisma(?:\s*,\s*lookupSessionIdentity)?\s*\}\s*from\s*['"]\.\/db\.js['"]/, path);
     assert.ok(!source.includes('new PrismaClient('), path);
   }
 });
