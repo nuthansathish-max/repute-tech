@@ -20,6 +20,19 @@ CREATE TABLE private.request_signing_keys (
 REVOKE ALL ON TABLE private.request_signing_keys FROM PUBLIC, repute_app_runtime;
 GRANT SELECT ON TABLE private.request_signing_keys TO rls_context_owner;
 
+-- Worker key IDs are pinned to one identity and a database-owned scope allowlist.
+-- A valid HMAC alone is insufficient to choose a worker identity or add scopes.
+CREATE TABLE private.worker_identity_keys (
+  key_id TEXT PRIMARY KEY REFERENCES private.request_signing_keys(key_id) ON DELETE CASCADE,
+  worker_name TEXT NOT NULL,
+  allowed_scopes TEXT[] NOT NULL CHECK (cardinality(allowed_scopes) BETWEEN 1 AND 16),
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  CHECK (worker_name <> ''),
+  CHECK (array_position(allowed_scopes, '') IS NULL)
+);
+REVOKE ALL ON TABLE private.worker_identity_keys FROM PUBLIC, repute_app_runtime;
+GRANT SELECT ON TABLE private.worker_identity_keys TO rls_context_owner;
+
 -- Fixed-length HMAC hex strings are compared without an early exit on the first
 -- differing byte. This is a test-fixture mitigation, not a substitute for review
 -- of PostgreSQL/platform timing behavior.
@@ -72,6 +85,7 @@ DECLARE
   v_expires_at BIGINT;
   v_now BIGINT;
   v_actor_type TEXT;
+  v_worker_allowed_scopes TEXT[];
 BEGIN
   v_assertion := current_setting('app.request_assertion', TRUE);
   IF v_assertion IS NULL OR length(v_assertion) > 4096 THEN
@@ -202,6 +216,19 @@ BEGIN
 
   IF NOT private.constant_time_text_equal(v_expected_signature, v_parts[2]) THEN
     RETURN NULL;
+  END IF;
+
+  IF v_actor_type = 'worker' THEN
+    SELECT allowed_scopes
+      INTO v_worker_allowed_scopes
+      FROM private.worker_identity_keys
+     WHERE key_id = v_key_id
+       AND worker_name = v_payload->>'worker'
+       AND enabled = TRUE;
+    IF v_worker_allowed_scopes IS NULL
+       OR NOT (ARRAY(SELECT jsonb_array_elements_text(v_payload->'scopes')) <@ v_worker_allowed_scopes) THEN
+      RETURN NULL;
+    END IF;
   END IF;
 
   RETURN v_payload;
