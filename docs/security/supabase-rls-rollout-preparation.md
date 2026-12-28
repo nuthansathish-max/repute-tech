@@ -712,3 +712,15 @@ Required follow-up before public-order RLS policies can be considered:
 - Preserve multi-menu carts and prove cross-menu isolation and price authority using server-loaded item prices.
 
 No changes were made to the alternate bootstrap or public checkout in this review. The Admin-only preparation branch remains isolated; no production migration, credential, policy, merge, or deployment was performed.
+
+
+### Fresh read-only Supabase platform check (2026-12-28)
+
+A fresh platform-level read-only check reconfirmed the backup prerequisite and current project lint state:
+
+- The Supabase organization `reputetech` is currently on the Free plan. Supabase's current Database Backups documentation states that automatic daily backups are provided for Pro, Team, and Enterprise projects; Free projects should regularly export logical backups with the Supabase CLI `db dump` and maintain off-site copies. This confirms that a verified off-site logical backup plus a successful disposable restore is required before any production schema/RLS change. Database backups do not include Storage API objects, so the separate Storage object backup/restore path must also be planned if the product relies on uploaded assets.
+- Both production project `isfgwajauzsosgzovuew` and testing project `kteoyixrmhdbjepixeyp` are currently `ACTIVE_HEALTHY` on Postgres 17.6.1 and 17.12.0 respectively. This is a platform health observation only, not evidence that the application database role or tenant policies are safe.
+- Supabase's current security lint reports 46 public production tables with RLS enabled and no policies. The testing project reports one such table (`AdminPasswordReset`). These are informational linter findings for the no-policy state, not proof of row-level isolation. Production still has no tenant policies, and the service-role / BYPASSRLS boundary must not be mistaken for the restricted application runtime principal.
+- The current all-category Supabase issue checks returned no warning-or-higher findings for either project, and all three security/performance/health check categories completed. This does not override the explicit RLS policy gap or the missing backup/restore evidence.
+
+Official current backup reference: https://supabase.com/docs/guides/platform/backups. The documentation states daily automatic backups for Pro/Team/Enterprise, recommends CLI logical exports and off-site copies for Free projects, and notes that database backups exclude Storage API objects. No plan change, export, backup, restore, database write, or production setting change was made during this check.
