@@ -10,41 +10,6 @@ let installed = false;
 
 const ID = () => crypto.randomUUID();
 const MAX_PROOF_BYTES = 600 * 1024;
-let setupPromise;
-
-async function ensureTables() {
-  if (!setupPromise) setupPromise = (async () => {
-    await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "SubscriptionUpiSettings" (
-      "id" TEXT PRIMARY KEY,
-      "upiId" TEXT NOT NULL DEFAULT '',
-      "accountName" TEXT NOT NULL DEFAULT '',
-      "qrDataUrl" TEXT,
-      "instructions" TEXT NOT NULL DEFAULT '',
-      "updatedByUserId" TEXT,
-      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`);
-    await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "SubscriptionPaymentSubmission" (
-      "id" TEXT PRIMARY KEY,
-      "planRequestId" TEXT NOT NULL REFERENCES "PlanRequest"("id") ON DELETE CASCADE,
-      "businessId" TEXT NOT NULL REFERENCES "Business"("id") ON DELETE CASCADE,
-      "userId" TEXT NOT NULL REFERENCES "User"("id") ON DELETE CASCADE,
-      "utr" TEXT NOT NULL,
-      "proofDataUrl" TEXT,
-      "status" TEXT NOT NULL DEFAULT 'PENDING' CHECK ("status" IN ('PENDING','APPROVED','REJECTED')),
-      "reviewNote" TEXT,
-      "reviewedByUserId" TEXT,
-      "reviewedAt" TIMESTAMP(3),
-      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`);
-    await prisma.$executeRawUnsafe('CREATE INDEX IF NOT EXISTS "SubscriptionPaymentSubmission_status_created_idx" ON "SubscriptionPaymentSubmission" ("status","createdAt" DESC)');
-    await prisma.$executeRawUnsafe('CREATE INDEX IF NOT EXISTS "SubscriptionPaymentSubmission_business_idx" ON "SubscriptionPaymentSubmission" ("businessId","createdAt" DESC)');
-    await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "SubscriptionPaymentSubmission_one_open_per_plan" ON "SubscriptionPaymentSubmission" ("planRequestId") WHERE "status" IN ('PENDING','APPROVED')`);
-  })().catch(error => { setupPromise = null; throw error; });
-  return setupPromise;
-}
-
 async function currentUser(req) {
   const token = getCookie(req, 'rp_session');
   if (!token) return null;
@@ -87,7 +52,6 @@ function install(app) {
       if (!user) return res.status(401).json({ error: 'Authentication required' });
       const businessId = String(req.query.businessId || '').trim();
       if (!businessId || !(await businessForOwner(user.id, businessId))) return res.status(403).json({ error: 'Business access denied' });
-      await ensureTables();
       const rows = await prisma.$queryRawUnsafe('SELECT "upiId","accountName","qrDataUrl","instructions" FROM "SubscriptionUpiSettings" WHERE "id"=$1 LIMIT 1', 'default');
       let submission = null;
       const planRequestId = String(req.query.planRequestId || '').trim();
@@ -107,7 +71,6 @@ function install(app) {
       const user = await currentUser(req);
       if (!user) return res.status(401).json({ error: 'Authentication required' });
       if (!(await adminAllowed(user, 'PAYMENTS_VIEW')) && !(await adminAllowed(user, 'PAYMENTS_CONFIGURE_UPI'))) return res.status(403).json({ error: 'Payment view or UPI configuration permission required.' });
-      await ensureTables();
       const rows = await prisma.$queryRawUnsafe('SELECT "upiId","accountName","qrDataUrl","instructions" FROM "SubscriptionUpiSettings" WHERE "id"=$1 LIMIT 1', 'default');
       res.json({ settings: rows[0] || { upiId:'', accountName:'', qrDataUrl:null, instructions:'' } });
     } catch(e) { next(e); }
@@ -118,7 +81,6 @@ function install(app) {
       const user = await currentUser(req);
       if (!user) return res.status(401).json({ error: 'Authentication required' });
       if (!(await adminAllowed(user, 'PAYMENTS_CONFIGURE_UPI'))) return res.status(403).json({ error: 'UPI settings permission required.' });
-      await ensureTables();
       const upiId = String(req.body?.upiId || '').trim();
       const accountName = String(req.body?.accountName || '').trim();
       const instructions = String(req.body?.instructions || '').trim();
@@ -148,7 +110,6 @@ function install(app) {
       const proofDataUrl = imageDataUrl(req.body?.proofDataUrl);
       const business = await businessForOwner(user.id, businessId);
       if (!business) return res.status(403).json({ error: 'Business access denied' });
-      await ensureTables();
       const request = await prisma.planRequest.findFirst({ where:{ id:planRequestId, businessId, userId:user.id }, select:{ id:true, status:true, paymentStatus:true } });
       if (!request) return res.status(404).json({ error: 'Subscription request not found.' });
       if (!['PENDING','APPROVED'].includes(String(request.status||'').toUpperCase()) || request.paymentStatus === 'PAID') return res.status(409).json({ error: 'Payment can be submitted only for a pending or approved, unpaid subscription request.' });
@@ -167,7 +128,6 @@ function install(app) {
       const user = await currentUser(req);
       if (!user) return res.status(401).json({ error: 'Authentication required' });
       if (!(await adminAllowed(user, 'PAYMENTS_VIEW'))) return res.status(403).json({ error: 'Payment view permission required.' });
-      await ensureTables();
       const status = ['PENDING','APPROVED','REJECTED'].includes(String(req.query.status||'').toUpperCase()) ? String(req.query.status).toUpperCase() : 'PENDING';
       const rows = await prisma.$queryRawUnsafe(`SELECT s."id",s."planRequestId",s."businessId",s."userId",s."utr",s."status",s."reviewNote",s."reviewedAt",s."createdAt",
         b."name" AS "businessName",u."name" AS "ownerName",u."email" AS "ownerEmail",p."planName",p."price",p."billingInterval"
@@ -183,7 +143,6 @@ function install(app) {
       const user = await currentUser(req);
       if (!user) return res.status(401).json({ error: 'Authentication required' });
       if (!(await adminAllowed(user, 'PAYMENTS_VIEW'))) return res.status(403).json({ error: 'Payment view permission required.' });
-      await ensureTables();
       const rows = await prisma.$queryRawUnsafe('SELECT "proofDataUrl" FROM "SubscriptionPaymentSubmission" WHERE "id"=$1 LIMIT 1', req.params.id);
       if (!rows[0]) return res.status(404).json({ error: 'Payment submission not found.' });
       if (!rows[0].proofDataUrl) return res.status(404).json({ error: 'No payment proof was attached.' });
@@ -200,7 +159,6 @@ function install(app) {
       const note = String(req.body?.note||'').trim().slice(0,500);
       if (!['APPROVED','REJECTED'].includes(status)) return res.status(400).json({ error: 'Choose approve or reject.' });
       if (status === 'APPROVED' && !(await adminAllowed(user, 'PAYMENTS_APPROVE'))) return res.status(403).json({ error: 'Payment approval permission required.' });
-      await ensureTables();
       const rows = await prisma.$queryRawUnsafe('SELECT * FROM "SubscriptionPaymentSubmission" WHERE "id"=$1 LIMIT 1', req.params.id);
       const submission = rows[0];
       if (!submission) return res.status(404).json({ error: 'Payment submission not found.' });
