@@ -59,7 +59,7 @@ export function signPublicAssertion({
   if (['public_menu', 'public_order'].includes(scope) && !menuId) {
     throw new Error('A public menu or public-order assertion requires a published menu ID.');
   }
-  const allowedMenuIds = [...new Set((menuIds || []).map(value => String(value || '').trim()).filter(Boolean))];
+  const allowedMenuIds = [...new Set((menuIds || []).map(value => String(value || '').trim()).filter(Boolean))].sort();
   if (scope === 'public_order' && (
     allowedMenuIds.length === 0 ||
     allowedMenuIds.length > 32 ||

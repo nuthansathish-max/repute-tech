@@ -511,7 +511,7 @@ CREATE POLICY rls_test_public_scan_insert
       SELECT 1
         FROM public.rls_test_public_qr q
        WHERE q.id = qr_id
-         AND q.business_id = business_id
+         AND q.business_id = public.rls_test_public_scan.business_id
          AND q.active = TRUE
     )
   );
@@ -546,7 +546,7 @@ CREATE POLICY rls_test_public_menu_select
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_qr q
        WHERE q.id = private.current_public_qr_id()
-         AND q.business_id = business_id
+         AND q.business_id = public.rls_test_public_menu.business_id
          AND q.active = TRUE
     )
   );
