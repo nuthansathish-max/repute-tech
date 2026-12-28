@@ -101,6 +101,10 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --include=dev --no-audit --no-fund
+      - name: Run full dependency vulnerability audit
+        run: npm run security:audit
+      - name: Run production dependency vulnerability audit
+        run: npm run security:audit:production
       - name: Check JavaScript syntax
         run: |
           node --check business-permissions.js
