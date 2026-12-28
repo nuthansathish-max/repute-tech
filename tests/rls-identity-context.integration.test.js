@@ -191,6 +191,26 @@ test('signed request identity is verified and transaction-local under a restrict
       'announcement_publisher',
       ['AdminAnnouncement']
     );
+    const invalidWorkerKey = 'rls-invalid-worker-key-' + randomUUID();
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO private.request_signing_keys ("key_id", "secret", "enabled") VALUES ($1, $2, TRUE)',
+      invalidWorkerKey,
+      randomBytes(32).toString('hex')
+    );
+    await assert.rejects(
+      adminPrisma.$executeRawUnsafe(
+        'INSERT INTO private.worker_identity_keys ("key_id", "worker_name", "allowed_scopes", "enabled") VALUES ($1, $2, ARRAY[NULL]::TEXT[], TRUE)',
+        invalidWorkerKey,
+        'invalid_worker'
+      ),
+      /check constraint|P2010/i,
+      'worker scope allowlists cannot contain NULL entries'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'DELETE FROM private.request_signing_keys WHERE "key_id" = $1',
+      invalidWorkerKey
+    );
+
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public.rls_test_resource ("id", "owner_user_id", "body") VALUES ($1, $2, $3), ($4, $5, $6)',
       'resource-a', userA, 'private A data',
