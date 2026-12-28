@@ -438,3 +438,10 @@ Supabase Storage objects are not included in database backups; they require a se
 The production Render service exposes environment-variable names `DATABASE_URL` and `SUPABASE_SECRET_KEY`; the values were not accessed. The separate testing Render service currently has no `RLS_IDENTITY_HMAC_KEY`, `RLS_PUBLIC_HMAC_KEY`, or `PUBLIC_CUSTOMER_LOOKUP_HMAC_KEY` environment-variable names configured. The request-identity middleware remains opt-in and is not registered in the active Express startup path.
 
 Do not enable RLS enforcement in the application until the restricted runtime DB role, assertion keys, public customer lookup key, session bootstrap, public QR/menu lookup, public-order route integration, worker identities, and backup/restore drill are all verified in a disposable environment. No production RLS or key changes have been made.
+
+
+## Dependency and header verification (2026-12-28)
+
+The isolated CI workflow now runs both dependency audits on every branch update. The latest completed run reported `found 0 vulnerabilities` for the full dependency tree and `found 0 vulnerabilities` for production dependencies. The same run passed the Helmet header integration test for `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and HSTS, and confirmed Helmet is mounted in the active Express server entry point.
+
+This does not resolve the separate CSP gap: Content Security Policy remains disabled pending a safe nonce/hash migration for existing inline scripts and styles.
