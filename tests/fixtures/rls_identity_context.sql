@@ -162,6 +162,7 @@ BEGIN
        ) THEN
       RETURN NULL;
     END IF;
+  END IF;
 
   v_key_id := v_payload->>'kid';
   v_issued_at := (v_payload->>'iat')::BIGINT;
@@ -484,7 +485,7 @@ CREATE POLICY rls_test_public_scan_insert
       SELECT 1
         FROM public.rls_test_public_qr q
        WHERE q.id = qr_id
-         AND q.business_id = business_id
+         AND q.business_id = public.rls_test_public_customer.business_id
          AND q.active = TRUE
     )
   );
@@ -516,7 +517,7 @@ CREATE POLICY rls_test_public_menu_select
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_qr q
        WHERE q.id = private.current_public_qr_id()
-         AND q.business_id = business_id
+         AND q.business_id = public.rls_test_public_customer.business_id
          AND q.active = TRUE
     )
   );
@@ -559,12 +560,12 @@ CREATE POLICY rls_test_public_customer_insert
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_menu m
        WHERE m.id = private.current_public_menu_id()
-         AND m.business_id = business_id
+         AND m.business_id = public.rls_test_public_customer.business_id
     )
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_qr q
        WHERE q.id = private.current_public_qr_id()
-         AND q.business_id = business_id
+         AND q.business_id = public.rls_test_public_customer.business_id
          AND q.active = TRUE
     )
   );
@@ -606,16 +607,16 @@ CREATE POLICY rls_test_public_order_select
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_customer c
        WHERE c.id = customer_id
-         AND c.business_id = business_id
+         AND c.business_id = public.rls_test_public_order.business_id
          AND c.phone_hash = private.current_public_customer_phone_hash()
     )
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_menu m
-       WHERE m.id = menu_id AND m.business_id = business_id
+       WHERE m.id = menu_id AND m.business_id = public.rls_test_public_customer.business_id
     )
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_qr q
-       WHERE q.id = qr_id AND q.business_id = business_id AND q.active = TRUE
+       WHERE q.id = qr_id AND q.business_id = public.rls_test_public_customer.business_id AND q.active = TRUE
     )
   );
 CREATE POLICY rls_test_public_order_insert
@@ -630,16 +631,16 @@ CREATE POLICY rls_test_public_order_insert
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_customer c
        WHERE c.id = customer_id
-         AND c.business_id = business_id
+         AND c.business_id = public.rls_test_public_order.business_id
          AND c.phone_hash = private.current_public_customer_phone_hash()
     )
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_menu m
-       WHERE m.id = menu_id AND m.business_id = business_id
+       WHERE m.id = menu_id AND m.business_id = public.rls_test_public_customer.business_id
     )
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_qr q
-       WHERE q.id = qr_id AND q.business_id = business_id AND q.active = TRUE
+       WHERE q.id = qr_id AND q.business_id = public.rls_test_public_customer.business_id AND q.active = TRUE
     )
   );
 GRANT SELECT, INSERT ON public.rls_test_public_order TO repute_app_runtime;
@@ -706,7 +707,7 @@ CREATE POLICY rls_test_public_interaction_select
     AND order_id = private.current_public_order_id()
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_order o
-       WHERE o.id = order_id AND o.customer_id = customer_id
+       WHERE o.id = order_id AND o.customer_id = public.rls_test_public_interaction.customer_id
     )
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_customer c
@@ -722,7 +723,7 @@ CREATE POLICY rls_test_public_interaction_insert
     AND order_id = private.current_public_order_id()
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_order o
-       WHERE o.id = order_id AND o.customer_id = customer_id
+       WHERE o.id = order_id AND o.customer_id = public.rls_test_public_interaction.customer_id
     )
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_customer c
@@ -1183,7 +1184,7 @@ CREATE POLICY rls_test_public_scan_insert
       SELECT 1
         FROM public.rls_test_public_qr q
        WHERE q.id = qr_id
-         AND q.business_id = business_id
+         AND q.business_id = public.rls_test_public_customer.business_id
          AND q.active = TRUE
     )
   );
@@ -1215,7 +1216,7 @@ CREATE POLICY rls_test_public_menu_select
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_qr q
        WHERE q.id = private.current_public_qr_id()
-         AND q.business_id = business_id
+         AND q.business_id = public.rls_test_public_customer.business_id
          AND q.active = TRUE
     )
   );
