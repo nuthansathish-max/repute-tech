@@ -196,6 +196,8 @@ test('signed request identity is verified and transaction-local under a restrict
       'qr-public-disabled', 'business-a'
     );
     const customerPhoneHash = 'a'.repeat(64);
+    const publicOrderId = 'order-public-a';
+    const publicInteractionId = 'interaction-public-a';
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public.rls_test_public_customer ("id", "business_id", "phone_hash") VALUES ($1, $2, $3), ($4, $5, $6), ($7, $8, $9)',
       'customer-phone-match', 'business-a', customerPhoneHash,
@@ -343,6 +345,8 @@ test('signed request identity is verified and transaction-local under a restrict
       businessId: 'business-a',
       menuId: 'menu-public-a',
       customerPhoneHash,
+      orderId: publicOrderId,
+      interactionId: publicInteractionId,
       secret: publicSecret,
       keyId: 'rls-public-test-key',
       issuedAt: now,
@@ -485,6 +489,215 @@ test('signed request identity is verified and transaction-local under a restrict
       return rows.map(row => row.id);
     });
     assert.deepEqual(publicOrderCustomers, ['customer-phone-match'], 'public checkout can identify only the matching phone-hash customer within its business');
+
+    const publicOrderWrites = await requestDbContext.run({ assertion: publicOrderToken }, () =>
+      scopedPrisma.$transaction(async tx => {
+        const updatedCustomer = await tx.$queryRawUnsafe(
+          'UPDATE public.rls_test_public_customer SET name = $1, last_interaction_at = CURRENT_TIMESTAMP WHERE id = $2 RETURNING id',
+          'Updated customer',
+          'customer-phone-match'
+        );
+        const createdCustomer = await tx.$queryRawUnsafe(
+          'INSERT INTO public.rls_test_public_customer (id, business_id, phone_hash, name) VALUES ($1, $2, $3, $4) RETURNING id',
+          'customer-new-valid',
+          'business-a',
+          customerPhoneHash,
+          'New customer'
+        );
+        const createdOrder = await tx.$queryRawUnsafe(
+          'INSERT INTO public.rls_test_public_order (id, business_id, qr_id, menu_id, customer_id, order_number) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
+          publicOrderId,
+          'business-a',
+          'qr-public-a',
+          'menu-public-a',
+          'customer-phone-match',
+          'ORDER-PUBLIC-A'
+        );
+        const createdItem = await tx.$queryRawUnsafe(
+          'INSERT INTO public.rls_test_public_order_item (id, order_id, menu_item_id, quantity) VALUES ($1, $2, $3, $4) RETURNING id',
+          'order-item-public-a',
+          publicOrderId,
+          'item-public-a',
+          2
+        );
+        const createdInteraction = await tx.$queryRawUnsafe(
+          'INSERT INTO public.rls_test_public_interaction (id, customer_id, order_id, interaction_type, metadata) VALUES ($1, $2, $3, $4, $5::jsonb) RETURNING id',
+          publicInteractionId,
+          'customer-phone-match',
+          publicOrderId,
+          'ORDER_PLACED',
+          JSON.stringify({ orderId: publicOrderId })
+        );
+        return {
+          updatedCustomer: updatedCustomer.map(row => row.id),
+          createdCustomer: createdCustomer.map(row => row.id),
+          createdOrder: createdOrder.map(row => row.id),
+          createdItem: createdItem.map(row => row.id),
+          createdInteraction: createdInteraction.map(row => row.id)
+        };
+      })
+    );
+    assert.deepEqual(publicOrderWrites, {
+      updatedCustomer: ['customer-phone-match'],
+      createdCustomer: ['customer-new-valid'],
+      createdOrder: [publicOrderId],
+      createdItem: ['order-item-public-a'],
+      createdInteraction: [publicInteractionId]
+    }, 'public checkout can write only its scoped customer, order, item, and interaction rows');
+
+    await assert.rejects(
+      requestDbContext.run({ assertion: publicOrderToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_public_customer (id, business_id, phone_hash, name) VALUES ($1, $2, $3, $4)',
+          'customer-spoof-business',
+          'business-b',
+          customerPhoneHash,
+          'Spoofed business'
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'public checkout cannot create a customer for another business'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: publicOrderToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_public_customer (id, business_id, phone_hash, name) VALUES ($1, $2, $3, $4)',
+          'customer-spoof-phone',
+          'business-a',
+          'c'.repeat(64),
+          'Spoofed phone'
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'public checkout cannot create or identify a customer with a different phone digest'
+    );
+
+    const foreignCustomerOrderToken = signPublicAssertion({
+      scope: 'public_order',
+      qrId: 'qr-public-a',
+      businessId: 'business-a',
+      menuId: 'menu-public-a',
+      customerPhoneHash,
+      orderId: 'order-foreign-customer',
+      interactionId: 'interaction-foreign-customer',
+      secret: publicSecret,
+      keyId: 'rls-public-test-key',
+      issuedAt: now,
+      ttlSeconds: 30
+    });
+    await assert.rejects(
+      requestDbContext.run({ assertion: foreignCustomerOrderToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_public_order (id, business_id, qr_id, menu_id, customer_id, order_number) VALUES ($1, $2, $3, $4, $5, $6)',
+          'order-foreign-customer',
+          'business-a',
+          'qr-public-a',
+          'menu-public-a',
+          'customer-other-business',
+          'ORDER-FOREIGN-CUSTOMER'
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'public checkout cannot attach an order to another business customer'
+    );
+
+    const foreignMenuOrderToken = signPublicAssertion({
+      scope: 'public_order',
+      qrId: 'qr-public-a',
+      businessId: 'business-a',
+      menuId: 'menu-public-b',
+      customerPhoneHash,
+      orderId: 'order-foreign-menu',
+      interactionId: 'interaction-foreign-menu',
+      secret: publicSecret,
+      keyId: 'rls-public-test-key',
+      issuedAt: now,
+      ttlSeconds: 30
+    });
+    await assert.rejects(
+      requestDbContext.run({ assertion: foreignMenuOrderToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_public_order (id, business_id, qr_id, menu_id, customer_id, order_number) VALUES ($1, $2, $3, $4, $5, $6)',
+          'order-foreign-menu',
+          'business-a',
+          'qr-public-a',
+          'menu-public-b',
+          'customer-phone-match',
+          'ORDER-FOREIGN-MENU'
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'public checkout cannot select a menu belonging to another business'
+    );
+
+    await assert.rejects(
+      requestDbContext.run({ assertion: publicOrderToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_public_order_item (id, order_id, menu_item_id, quantity) VALUES ($1, $2, $3, $4)',
+          'order-item-unavailable',
+          publicOrderId,
+          'item-unavailable-a',
+          1
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'public checkout cannot order an unavailable menu item'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: publicOrderToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_public_order_item (id, order_id, menu_item_id, quantity) VALUES ($1, $2, $3, $4)',
+          'order-item-foreign-order',
+          'order-public-b',
+          'item-public-a',
+          1
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'public checkout cannot attach an item to another order'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: publicOrderToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_public_interaction (id, customer_id, order_id, interaction_type) VALUES ($1, $2, $3, $4)',
+          'interaction-foreign-customer',
+          'customer-other-business',
+          publicOrderId,
+          'ORDER_PLACED'
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'public checkout cannot create an interaction for another customer'
+    );
+
+    await assert.rejects(
+      requestDbContext.run({ assertion: publicMenuToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_public_customer (id, business_id, phone_hash, name) VALUES ($1, $2, $3, $4)',
+          'customer-from-menu-scope',
+          'business-a',
+          customerPhoneHash,
+          'Menu reader'
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'public menu read context cannot create customers'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: publicQrToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_public_order (id, business_id, qr_id, menu_id, customer_id, order_number) VALUES ($1, $2, $3, $4, $5, $6)',
+          'order-from-scan-scope',
+          'business-a',
+          'qr-public-a',
+          'menu-public-a',
+          'customer-phone-match',
+          'ORDER-FROM-SCAN'
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'QR scan context cannot create orders'
+    );
 
     const publicOrderCannotUpdateQrCounter = await requestDbContext.run({ assertion: publicOrderToken }, () =>
       scopedPrisma.$queryRawUnsafe(
@@ -814,6 +1027,9 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_resource WHERE "id" LIKE $1', 'resource-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_worker_resource WHERE "id" LIKE $1', '%-row%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_worker_resource WHERE "id" LIKE $1', '%-created').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_interaction WHERE "id" LIKE $1', 'interaction-%').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_order_item WHERE "id" LIKE $1', 'order-item-%').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_order WHERE "id" LIKE $1', 'order-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_customer WHERE "id" LIKE $1', 'customer-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_menu_item WHERE "id" LIKE $1', 'item-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_menu WHERE "id" LIKE $1', 'menu-%').catch(() => {});

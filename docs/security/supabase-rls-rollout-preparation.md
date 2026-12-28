@@ -383,3 +383,17 @@ The public-order write path is still pending. It needs a separate policy proof f
 - The disposable worker assertion test proves a signed worker can be restricted to its named worker and explicit table/action scope. It does not yet prove that the real schedulers run with those assertions.
 - The active review-sync scheduler, trial-reminder scheduler, and announcement publisher currently receive/use a shared Prisma client directly. They need a separate worker identity and narrowly defined table/action allowlists before their tables can be placed behind RLS.
 - Do not enable RLS on scheduler-owned tables until the real worker entry points, transaction boundaries, and notification writes are integrated with worker-scoped database context and tested end-to-end.
+
+
+## Public-order write isolation proof (test-only)
+
+The disposable PostgreSQL fixture now exercises a complete, narrow checkout write capability:
+
+- The signed public-order assertion binds the active QR, business, published menu, keyed customer phone digest, and server-generated order and interaction IDs.
+- Customer lookup/creation/update is restricted to the matching business and phone digest. The runtime test role may update only the customer's name and last-interaction timestamp; it cannot change the digest or tenant.
+- An order can be inserted and returned only when its ID matches the assertion and its QR, business, menu, and customer all match the same signed context.
+- Order items can be inserted/returned only for that exact order and available items in the selected published menu.
+- Customer interaction writes are limited to the one signed interaction ID and the same customer/order relationship.
+- Negative tests reject foreign-business customers, mismatched phone digests, cross-business menus, unavailable items, foreign order/customer links, and attempts to use menu-read or QR-scan assertions for checkout writes.
+
+This remains a disposable PostgreSQL policy proof. The live public checkout route still does not compute a keyed phone digest or generate these scoped assertions, and no RLS policy was installed in Supabase. Do not enable public-order table RLS or change the application route until server-side digest/key handling, menu selection semantics, route registration, and end-to-end checkout tests are completed.

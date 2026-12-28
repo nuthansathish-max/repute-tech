@@ -45,6 +45,8 @@ export function signPublicAssertion({
   businessId,
   menuId,
   customerPhoneHash,
+  orderId,
+  interactionId,
   secret = process.env.RLS_PUBLIC_HMAC_KEY,
   keyId = process.env.RLS_PUBLIC_IDENTITY_KEY_ID || 'public-primary',
   issuedAt = Math.floor(Date.now() / 1000),
@@ -57,7 +59,10 @@ export function signPublicAssertion({
     throw new Error('A public menu or public-order assertion requires a published menu ID.');
   }
   if (scope === 'public_order' && !/^[a-f0-9]{64}$/i.test(String(customerPhoneHash || ''))) {
-    throw new Error('A public-order assertion requires a SHA-256 customer phone hash.');
+    throw new Error('A public-order assertion requires a keyed HMAC-SHA-256 customer phone digest.');
+  }
+  if (scope === 'public_order' && (!orderId || !interactionId)) {
+    throw new Error('A public-order assertion requires one server-generated order ID and interaction ID.');
   }
   if (typeof secret !== 'string' || Buffer.byteLength(secret, 'utf8') < 32) {
     throw new Error('RLS_PUBLIC_HMAC_KEY must contain at least 32 bytes.');
@@ -78,6 +83,8 @@ export function signPublicAssertion({
     business_id: String(businessId),
     ...(menuId ? { menu_id: String(menuId) } : {}),
     ...(customerPhoneHash ? { customer_phone_hash: String(customerPhoneHash).toLowerCase() } : {}),
+    ...(orderId ? { order_id: String(orderId) } : {}),
+    ...(interactionId ? { interaction_id: String(interactionId) } : {}),
     kid: String(keyId),
     iat: issuedAt,
     exp: issuedAt + ttlSeconds
