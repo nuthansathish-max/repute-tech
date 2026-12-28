@@ -412,7 +412,7 @@ The public-order write path is still pending. It needs a separate policy proof f
 
 ## Background-worker runtime review
 
-- The disposable worker assertion test proves a signed worker can be restricted to its named worker and explicit table/action scope. It does not yet prove that the real schedulers run with those assertions.
+- The disposable worker assertion test proves a signed worker can be restricted to its named worker and explicit table/action scope. Additional negative integration assertions now cover cross-worker row spoofing, announcement-to-trial queue writes, worker attempts to create tenant-owned rows, and the absence of UPDATE privilege on the worker proof table. These latest negative assertions are committed but have not yet been confirmed by a CI run. None of these fixture tests proves that the real schedulers run with worker assertions.
 - The active review-sync scheduler, trial-reminder scheduler, and announcement publisher currently receive/use a shared Prisma client directly. They need a separate worker identity and narrowly defined table/action allowlists before their tables can be placed behind RLS.
 - Do not enable RLS on scheduler-owned tables until the real worker entry points, transaction boundaries, and notification writes are integrated with worker-scoped database context and tested end-to-end.
 
