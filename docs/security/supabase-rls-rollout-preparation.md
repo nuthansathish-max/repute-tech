@@ -786,3 +786,16 @@ Required correction before runtime integration:
 5. Keep worker-specific signing secrets out of general request handlers and separate from request/public assertion keys. Rotation must support an explicit overlap window and revocation test.
 
 No runtime code or SQL fixture was changed in this follow-up. The next implementation step is to add the database-owned key-to-worker/scope contract to the disposable fixture and prove the negative cases before any scheduler is wired to signed worker assertions.
+
+
+### Disposable worker identity allowlist implemented (2026-12-28)
+
+The isolated PostgreSQL fixture now enforces worker identity independently of the HMAC signature:
+
+- Added a private worker-key registry mapping each worker key ID to exactly one worker name, an explicit array of allowed scopes, and an enabled/revoked state. The application runtime role has no access to this registry; only the NOLOGIN verifier owner can read it.
+- The signed-assertion verifier now rejects a worker assertion unless its key ID is enabled, the signed worker name matches the database mapping, and every claimed scope is contained in that worker's database-owned allowlist.
+- `private.worker_has_scope()` independently checks the verified worker/key mapping, enabled state, and requested scope against both the database allowlist and signed claims.
+- The disposable integration test now uses separate trial-reminder and announcement key IDs/secrets and covers cross-worker identity spoofing, excess scopes, unknown scopes, unknown keys, expired assertions, and immediate key revocation. It restores the key after the revocation check so the remaining fixture assertions can continue.
+- These changes are confined to the test fixture and test harness. No production SQL, runtime scheduler, environment variable, credential, grant, policy, or deployment was changed.
+
+Verification status: the GitHub push workflow has not yet been confirmed for the latest fixture/test commits. Until CI runs the SQL fixture and integration suite against disposable PostgreSQL, treat this as implemented source/test coverage but not yet a passing database proof. Runtime worker integration remains blocked on that result and the per-worker table/action allowlists.
