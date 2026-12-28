@@ -405,3 +405,36 @@ The public-order assertion carries a bounded allowlist of published menu IDs (on
 ## HTTP security headers
 
 The application enables Helmet before CORS and route registration. CI now exercises the default X-Content-Type-Options, X-Frame-Options, Referrer-Policy, and HSTS headers in an HTTP integration probe and confirms Helmet is installed in the active server entry point. Content Security Policy remains explicitly disabled because the current frontend contains inline scripts/styles; enabling a meaningful CSP requires a separate nonce/hash migration and must not be approximated with a permissive policy.
+
+
+## Production Supabase read-only assessment (2026-12-28)
+
+The production Supabase project `My Project` (Postgres 17.6.1) was inspected without writes:
+
+- 46 public tables; RLS is enabled on all 46.
+- Zero public RLS policies and zero tables with FORCE ROW LEVEL SECURITY.
+- All 46 public tables are owned by `postgres`.
+- The inspection connection reports `current_user = postgres`, with `rolbypassrls = true`; this is the Supabase inspection connection and does not by itself prove which role Render's application uses.
+- `anon` and `authenticated` have no direct table grants. `service_role` has broad table privileges and BYPASSRLS.
+- Render production has a `DATABASE_URL` environment-variable name, but Render does not expose its value through the read-only audit. The application's actual connection role therefore remains unverified. Do not treat RLS as enforcing tenant boundaries until a dedicated restricted runtime role is confirmed and tested.
+
+No production SQL, grants, policies, migrations, or application deployments were changed during this assessment.
+
+## Backup and recovery status (2026-12-28)
+
+The Supabase organization currently reports the Free plan. Supabase's current backup documentation states that automatic daily backups are provided for Pro, Team, and Enterprise projects; Free projects should create logical exports and store them off-site. The available Supabase connector does not expose backup listing or restore operations, and no backup artifact or restore drill was available to verify during this review.
+
+Therefore backup/recovery is **not verified**. Before enabling production RLS or calling this security phase complete:
+1. Create a logical database export using the Supabase CLI `db dump` workflow from a trusted environment.
+2. Store the encrypted export outside Supabase, with restricted access and retention.
+3. Record the export timestamp, schema/data coverage, and checksum.
+4. Restore it into a disposable project and run schema, row-count, tenant-integrity, and application smoke checks.
+5. Record the recovery time and data-loss window. Do not run a restore against the production project as a test.
+
+Supabase Storage objects are not included in database backups; they require a separate export/restore plan.
+
+## Runtime secret and RLS activation gate
+
+The production Render service exposes environment-variable names `DATABASE_URL` and `SUPABASE_SECRET_KEY`; the values were not accessed. The separate testing Render service currently has no `RLS_IDENTITY_HMAC_KEY`, `RLS_PUBLIC_HMAC_KEY`, or `PUBLIC_CUSTOMER_LOOKUP_HMAC_KEY` environment-variable names configured. The request-identity middleware remains opt-in and is not registered in the active Express startup path.
+
+Do not enable RLS enforcement in the application until the restricted runtime DB role, assertion keys, public customer lookup key, session bootstrap, public QR/menu lookup, public-order route integration, worker identities, and backup/restore drill are all verified in a disposable environment. No production RLS or key changes have been made.
