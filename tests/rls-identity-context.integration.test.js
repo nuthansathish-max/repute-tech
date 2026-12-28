@@ -505,10 +505,9 @@ test('signed request identity is verified and transaction-local under a restrict
           'New customer'
         );
         const createdOrder = await tx.$queryRawUnsafe(
-          'INSERT INTO public.rls_test_public_order (id, business_id, qr_id, menu_id, customer_id, order_number) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
+          'INSERT INTO public.rls_test_public_order (id, business_id, menu_id, customer_id, order_number) VALUES ($1, $2, $3, $4, $5) RETURNING id',
           publicOrderId,
           'business-a',
-          'qr-public-a',
           'menu-public-a',
           'customer-phone-match',
           'ORDER-PUBLIC-A'
@@ -521,10 +520,9 @@ test('signed request identity is verified and transaction-local under a restrict
           2
         );
         const createdInteraction = await tx.$queryRawUnsafe(
-          'INSERT INTO public.rls_test_public_interaction (id, customer_id, order_id, interaction_type, metadata) VALUES ($1, $2, $3, $4, $5::jsonb) RETURNING id',
+          'INSERT INTO public.rls_test_public_interaction (id, customer_id, interaction_type, metadata) VALUES ($1, $2, $3, $4::jsonb) RETURNING id',
           publicInteractionId,
           'customer-phone-match',
-          publicOrderId,
           'ORDER_PLACED',
           JSON.stringify({ orderId: publicOrderId })
         );
@@ -588,10 +586,9 @@ test('signed request identity is verified and transaction-local under a restrict
     await assert.rejects(
       requestDbContext.run({ assertion: foreignCustomerOrderToken }, () =>
         scopedPrisma.$executeRawUnsafe(
-          'INSERT INTO public.rls_test_public_order (id, business_id, qr_id, menu_id, customer_id, order_number) VALUES ($1, $2, $3, $4, $5, $6)',
+          'INSERT INTO public.rls_test_public_order (id, business_id, menu_id, customer_id, order_number) VALUES ($1, $2, $3, $4, $5)',
           'order-foreign-customer',
           'business-a',
-          'qr-public-a',
           'menu-public-a',
           'customer-other-business',
           'ORDER-FOREIGN-CUSTOMER'
@@ -617,10 +614,9 @@ test('signed request identity is verified and transaction-local under a restrict
     await assert.rejects(
       requestDbContext.run({ assertion: foreignMenuOrderToken }, () =>
         scopedPrisma.$executeRawUnsafe(
-          'INSERT INTO public.rls_test_public_order (id, business_id, qr_id, menu_id, customer_id, order_number) VALUES ($1, $2, $3, $4, $5, $6)',
+          'INSERT INTO public.rls_test_public_order (id, business_id, menu_id, customer_id, order_number) VALUES ($1, $2, $3, $4, $5)',
           'order-foreign-menu',
           'business-a',
-          'qr-public-a',
           'menu-public-b',
           'customer-phone-match',
           'ORDER-FOREIGN-MENU'
@@ -659,11 +655,11 @@ test('signed request identity is verified and transaction-local under a restrict
     await assert.rejects(
       requestDbContext.run({ assertion: publicOrderToken }, () =>
         scopedPrisma.$executeRawUnsafe(
-          'INSERT INTO public.rls_test_public_interaction (id, customer_id, order_id, interaction_type) VALUES ($1, $2, $3, $4)',
+          'INSERT INTO public.rls_test_public_interaction (id, customer_id, interaction_type, metadata) VALUES ($1, $2, $3, $4::jsonb)',
           'interaction-foreign-customer',
           'customer-other-business',
-          publicOrderId,
-          'ORDER_PLACED'
+          'ORDER_PLACED',
+          JSON.stringify({ orderId: publicOrderId })
         )
       ),
       /row-level security|violates row-level security|P2010/i,
@@ -686,10 +682,9 @@ test('signed request identity is verified and transaction-local under a restrict
     await assert.rejects(
       requestDbContext.run({ assertion: publicQrToken }, () =>
         scopedPrisma.$executeRawUnsafe(
-          'INSERT INTO public.rls_test_public_order (id, business_id, qr_id, menu_id, customer_id, order_number) VALUES ($1, $2, $3, $4, $5, $6)',
+          'INSERT INTO public.rls_test_public_order (id, business_id, menu_id, customer_id, order_number) VALUES ($1, $2, $3, $4, $5)',
           'order-from-scan-scope',
           'business-a',
-          'qr-public-a',
           'menu-public-a',
           'customer-phone-match',
           'ORDER-FROM-SCAN'

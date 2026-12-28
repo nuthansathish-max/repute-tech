@@ -446,7 +446,6 @@ CREATE TABLE public.rls_test_public_qr (
 );
 CREATE TABLE public.rls_test_public_scan (
   id TEXT PRIMARY KEY,
-  qr_id TEXT NOT NULL,
   business_id TEXT NOT NULL
 );
 ALTER TABLE public.rls_test_public_qr ENABLE ROW LEVEL SECURITY;
@@ -480,7 +479,6 @@ CREATE POLICY rls_test_public_scan_insert
   FOR INSERT TO repute_app_runtime
   WITH CHECK (
     private.current_public_scope() = 'qr_scan'
-    AND qr_id = private.current_public_qr_id()
     AND business_id = private.current_public_business_id()
     AND EXISTS (
       SELECT 1
@@ -589,7 +587,6 @@ GRANT UPDATE (name, last_interaction_at) ON public.rls_test_public_customer TO r
 CREATE TABLE public.rls_test_public_order (
   id TEXT PRIMARY KEY,
   business_id TEXT NOT NULL,
-  qr_id TEXT NOT NULL,
   menu_id TEXT NOT NULL,
   customer_id TEXT NOT NULL,
   order_number TEXT NOT NULL
@@ -602,7 +599,6 @@ CREATE POLICY rls_test_public_order_select
     private.current_public_scope() = 'public_order'
     AND id = private.current_public_order_id()
     AND business_id = private.current_public_business_id()
-    AND qr_id = private.current_public_qr_id()
     AND menu_id = private.current_public_menu_id()
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_customer c
@@ -617,7 +613,7 @@ CREATE POLICY rls_test_public_order_select
     )
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_qr q
-       WHERE q.id = public.rls_test_public_order.qr_id
+       WHERE q.id = private.current_public_qr_id()
          AND q.business_id = public.rls_test_public_order.business_id
          AND q.active = TRUE
     )
@@ -629,7 +625,6 @@ CREATE POLICY rls_test_public_order_insert
     private.current_public_scope() = 'public_order'
     AND id = private.current_public_order_id()
     AND business_id = private.current_public_business_id()
-    AND qr_id = private.current_public_qr_id()
     AND menu_id = private.current_public_menu_id()
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_customer c
@@ -644,7 +639,7 @@ CREATE POLICY rls_test_public_order_insert
     )
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_qr q
-       WHERE q.id = public.rls_test_public_order.qr_id
+       WHERE q.id = private.current_public_qr_id()
          AND q.business_id = public.rls_test_public_order.business_id
          AND q.active = TRUE
     )
@@ -680,7 +675,6 @@ CREATE POLICY rls_test_public_order_item_insert
   FOR INSERT TO repute_app_runtime
   WITH CHECK (
     private.current_public_scope() = 'public_order'
-    AND order_id = private.current_public_order_id()
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_order o
        WHERE o.id = public.rls_test_public_order_item.order_id
@@ -697,7 +691,6 @@ GRANT SELECT, INSERT ON public.rls_test_public_order_item TO repute_app_runtime;
 CREATE TABLE public.rls_test_public_interaction (
   id TEXT PRIMARY KEY,
   customer_id TEXT NOT NULL,
-  order_id TEXT NOT NULL,
   interaction_type TEXT NOT NULL,
   metadata JSONB
 );
@@ -708,10 +701,10 @@ CREATE POLICY rls_test_public_interaction_select
   USING (
     private.current_public_scope() = 'public_order'
     AND id = private.current_public_interaction_id()
-    AND order_id = private.current_public_order_id()
+    AND metadata->>'orderId' = private.current_public_order_id()
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_order o
-       WHERE o.id = public.rls_test_public_interaction.order_id
+       WHERE o.id = public.rls_test_public_interaction.metadata->>'orderId'
          AND o.customer_id = public.rls_test_public_interaction.customer_id
     )
     AND EXISTS (
@@ -725,10 +718,10 @@ CREATE POLICY rls_test_public_interaction_insert
   WITH CHECK (
     private.current_public_scope() = 'public_order'
     AND id = private.current_public_interaction_id()
-    AND order_id = private.current_public_order_id()
+    AND metadata->>'orderId' = private.current_public_order_id()
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_order o
-       WHERE o.id = public.rls_test_public_interaction.order_id
+       WHERE o.id = public.rls_test_public_interaction.metadata->>'orderId'
          AND o.customer_id = public.rls_test_public_interaction.customer_id
     )
     AND EXISTS (
