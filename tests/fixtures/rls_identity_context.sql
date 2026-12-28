@@ -675,6 +675,7 @@ CREATE POLICY rls_test_public_order_item_insert
   FOR INSERT TO repute_app_runtime
   WITH CHECK (
     private.current_public_scope() = 'public_order'
+    AND order_id = private.current_public_order_id()
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_order o
        WHERE o.id = public.rls_test_public_order_item.order_id
