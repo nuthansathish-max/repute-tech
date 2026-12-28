@@ -196,17 +196,27 @@ jobs:
         run: |
           node --test tests/tenant-isolation-db.integration.test.js
           node --test tests/active-business-permissions.integration.test.js
-      - name: Run Admin access and invitation tests
-        run: |
-          npm run test:admin-access
-          node --test tests/admin-prisma-singleton.test.js
-          npm run test:admin-invitation-email
-          npm run test:admin-password-recovery
-          npm run test:admin-invitation-body
-          node --test tests/db-pool.test.js
-          node --test tests/admin-invitation-inline-script.test.js
-          node --test tests/admin-rbac.test.js
-          node --test tests/public-order-route-registration.test.js
-          node --test tests/tenant-auth-isolation.test.js
-          node --test tests/auth-feedback.test.js
-          npm run test:security
+      - name: Run Admin access tests
+        run: npm run test:admin-access
+      - name: Verify active Prisma singleton usage
+        run: node --test tests/admin-prisma-singleton.test.js
+      - name: Run Admin invitation email tests
+        run: npm run test:admin-invitation-email
+      - name: Run Admin password recovery email tests
+        run: npm run test:admin-password-recovery
+      - name: Run Admin invitation body parser tests
+        run: npm run test:admin-invitation-body
+      - name: Run database pool tests
+        run: node --test tests/db-pool.test.js
+      - name: Run Admin invitation UI tests
+        run: node --test tests/admin-invitation-inline-script.test.js
+      - name: Run Admin RBAC tests
+        run: node --test tests/admin-rbac.test.js
+      - name: Run public order route registration tests
+        run: node --test tests/public-order-route-registration.test.js
+      - name: Run tenant authorization isolation tests
+        run: node --test tests/tenant-auth-isolation.test.js
+      - name: Run authentication feedback tests
+        run: node --test tests/auth-feedback.test.js
+      - name: Run security and error page tests
+        run: npm run test:security
