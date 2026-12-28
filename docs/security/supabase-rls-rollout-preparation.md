@@ -445,3 +445,16 @@ Do not enable RLS enforcement in the application until the restricted runtime DB
 The isolated CI workflow now runs both dependency audits on every branch update. The latest completed run reported `found 0 vulnerabilities` for the full dependency tree and `found 0 vulnerabilities` for production dependencies. The same run passed the Helmet header integration test for `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and HSTS, and confirmed Helmet is mounted in the active Express server entry point.
 
 This does not resolve the separate CSP gap: Content Security Policy remains disabled pending a safe nonce/hash migration for existing inline scripts and styles.
+
+
+## Static frontend performance review (2026-12-28)
+
+A source-level review found:
+
+- `index.html`: approximately 90.7 KB.
+- Six directly referenced scripts: approximately 71 KB combined before transfer compression.
+- `admin-management.js`: approximately 366 KB as a separate repository asset; whether it is on the critical initial-load path still needs runtime verification.
+- No local raster image assets are tracked in this repository; Google Fonts is loaded externally with `display=swap`.
+- The active Express server entry point does not install an Express compression middleware. Render may apply edge compression, but that was not verified from an external response.
+
+No runtime Lighthouse/PageSpeed, mobile viewport, or contrast audit has been completed. Treat performance and accessibility as pending; do not change the Business UI as part of this Admin security branch.
