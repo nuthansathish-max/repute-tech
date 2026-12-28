@@ -30,6 +30,19 @@ test('authoritative module registers its order routes before the legacy duplicat
 
     assert.equal(typeof postRoutes[0].route.stack[1].handle, 'function');
     assert.equal(typeof postRoutes[1].route.stack[0].handle, 'function');
+
+    // Exercise the registered route over HTTP. With no app-wide JSON parser,
+    // only the authoritative handler's route-specific parser can read this
+    // request and produce its distinct validation response.
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/public/orders`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), {
+      error: 'Name, phone number and at least one item are required'
+    });
   } finally {
     if (server.listening) {
       await new Promise((resolve, reject) => {
