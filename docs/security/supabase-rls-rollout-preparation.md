@@ -604,3 +604,16 @@ The next pass identified two more access paths that must be accounted for before
 ### Updated inventory conclusion
 
 The current source inventory includes at least two standalone Prisma clients in business/public-facing modules (`order-notifications.js` and `order-preload.js`) and multiple timer-driven workers that still lack demonstrated dedicated DB identities (`scheduler.js`, `trial-reminder-scheduler.js`, `announcement-service.js`, and the webhook/push loop in `admin-management.js`). This list is a verified minimum, not proof that every runtime entry point has been exhaustively classified. RLS remains blocked until the remaining modules are inventoried, each worker/public flow has an explicit least-privilege identity, and the isolated integration gates pass.
+
+
+### Additional legacy public checkout route wrapper
+
+A further source sweep found `public-all-order-route.js`, another module that constructs its own `new PrismaClient()` and patches Express's `listen` method to register both `/q/:slug/order` and `POST /api/public/orders`.
+
+- The route resolves an active Smart QR and published menus, then writes/updates Customer, creates Order with nested OrderItems, and separately creates CustomerInteraction. These are not one atomic request-scoped transaction and do not carry a signed public-order assertion.
+- The item-selection logic filters the submitted IDs against available items and only rejects when no valid items remain. A mixed valid/invalid submission can therefore produce a partial order rather than rejecting the entire checkout.
+- It persists the raw customer phone on Customer and Order, and the order number plus QR slug are not a substitute for a signed, short-lived database assertion.
+- Because this module and `authoritative-public-order.js` both participate in Express route/listen registration, the exact active first-match behavior must be proven from the real production import chain. A reduced test that does not import all wrappers cannot establish which implementation wins in production.
+- Treat this as business-facing legacy checkout code. Do not patch it in the Admin-only workstream. Before RLS, either remove it from the active import chain after confirming no supported workflow depends on it, or redesign it under the same signed multi-menu assertion and full-bootstrap integration requirements listed above.
+
+The verified standalone-client inventory now includes at least `order-notifications.js`, `order-preload.js`, and `public-all-order-route.js`. This remains a minimum inventory; do not infer that uninspected or dynamically loaded modules are clear.
