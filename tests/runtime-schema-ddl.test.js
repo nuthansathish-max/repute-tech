@@ -14,7 +14,8 @@ const runtimeFiles = [
   '../admin-management.js',
   '../subscription-trial-columns.js',
   '../business-account-flow.js',
-  '../orderRoutes.js'
+  '../orderRoutes.js',
+  '../manual-subscription-upi.js'
 ];
 
 test('runtime services do not create or alter database schema', async () => {
@@ -33,7 +34,8 @@ test('versioned migrations own the runtime-managed Admin and notification tables
     '../migrations/20261225_admin_recovery_dangerous_actions.sql',
     '../migrations/20261225_admin_webhooks_settings.sql',
     '../migrations/20261225_business_category_details.sql',
-    '../migrations/20261225_existing_model_column_alignment.sql'
+    '../migrations/20261225_existing_model_column_alignment.sql',
+    '../migrations/20261225_manual_subscription_payments.sql'
   ];
   for (const path of migrationFiles) {
     const source = await readFile(new URL(path, import.meta.url), 'utf8');
