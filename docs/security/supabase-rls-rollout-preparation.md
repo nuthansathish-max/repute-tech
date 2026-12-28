@@ -561,3 +561,21 @@ Additional findings and required controls:
 ### Worker rollout gate
 
 Before RLS can be enabled, add isolated integration tests that connect using each actual non-owner worker principal and prove both allowed and denied operations. Cover cross-tenant review sync, trial reminder ownership and deduplication, announcement audience boundaries, concurrent execution, retry behavior, and rejection of request-user or forged worker identity. No worker principal, grants, policies, credentials, production configuration, or deployment were created or changed by this audit.
+
+
+## Additional background polling module discovered: order notifications
+
+A broader root-module sweep found `order-notifications.js`, which was not included in the three scheduler entry points reviewed above. This is a business-facing order-notification module; it was inspected for security inventory only and was not modified.
+
+Source-level findings:
+
+- The module creates its own `new PrismaClient()`, outside the shared singleton and request-aware Prisma wrapper. This is an additional connection pool and a direct blocker for consistent request identity.
+- Its `/api/owner/order-notifications` route resolves the `rp_session` cookie using that standalone client, then reads pending orders for the selected business IDs.
+- Its business-scope helper grants a cross-business ID list to any session user whose ordinary `User.role` string is `ADMIN` or `SUPER_ADMIN`. This check does not consult the active `AdminAccess` grant or explicit Admin permission catalog. The behavior must be replaced with a verified platform-admin authorization check before it can be considered safe under tenant isolation.
+- For other users, business IDs are derived from `BusinessMember` membership, which is the correct tenant source in principle; the actual order query still needs to execute under a verified request identity and be tested against a non-owner database principal.
+- The injected browser polling script runs every ten seconds, but browser polling is not itself a database worker. The protected server endpoint is the relevant authorization boundary.
+- The route returns order/customer details and totals. Its response must remain limited to businesses the authenticated user is currently authorized to access; revoked sessions, removed memberships, inactive AdminAccess grants, and cross-tenant IDs must fail closed.
+
+Required isolated tests: ordinary member sees only their memberships; forged or stale session sees nothing; revoked membership immediately removes visibility; ordinary `ADMIN` role text alone does not grant platform-wide access; only active verified Super Admin with the required permission receives any cross-tenant view; and the route runs through the same request-scoped database wrapper as other authenticated routes.
+
+This discovery expands the Prisma-client consolidation inventory. Do not change this business-facing module as part of the Admin-only project without a separately approved scope; document and test its security boundary in the isolated RLS workstream first.
