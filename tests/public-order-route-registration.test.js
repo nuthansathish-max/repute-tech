@@ -37,13 +37,15 @@ test('authoritative module registers its order routes before the legacy duplicat
     const response = await fetch(`http://127.0.0.1:${server.address().port}/api/public/orders`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({})
+      body: JSON.stringify({}),
+      signal: AbortSignal.timeout(5000)
     });
     assert.equal(response.status, 400);
     assert.deepEqual(await response.json(), {
       error: 'Name, phone number and at least one item are required'
     });
   } finally {
+    server.closeAllConnections?.();
     if (server.listening) {
       await new Promise((resolve, reject) => {
         server.close(error => error ? reject(error) : resolve());
