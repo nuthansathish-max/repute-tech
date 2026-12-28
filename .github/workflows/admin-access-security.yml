@@ -109,6 +109,7 @@ jobs:
         run: |
           node --check business-permissions.js
           node --check db-request-context.js
+          node --check tests/db-worker-assertion.test.js
           node --check request-identity-middleware.js
           node --check notification-preload.js
           node --check feature-entitlements.js
@@ -187,6 +188,8 @@ jobs:
             echo "Reapplying $migration to Prisma-created tenant_test database"
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
+      - name: Verify signed worker assertion contract
+        run: node --test tests/db-worker-assertion.test.js
       - name: Verify signed RLS identity context on disposable PostgreSQL
         env:
           DATABASE_URL: postgresql://repute_app_runtime:test-only-password@localhost:5432/migration_test
