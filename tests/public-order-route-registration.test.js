@@ -1,22 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import express from 'express';
 
-// Isolated module-level test; the full server import chain is audited separately.
+// Capture route-registration behavior without invoking the application's
+// listen wrapper. The test starts its own HTTP server after both modules have
+// registered their routes, so it can verify first-match dispatch safely.
+const originalListen = express.application.listen;
+express.application.listen = function registrationOnlyListen() { return null; };
 await import('../authoritative-public-order.js');
 await import('../customer-order-and-owner-management.js');
+const registerRoutesListen = express.application.listen;
 
 test('authoritative module registers its order routes before the legacy duplicate when imported first', async () => {
   const app = express();
-  let listenTimer;
-  const server = await Promise.race([
-    app.listen(0, '127.0.0.1'),
-    new Promise((_, reject) => {
-      listenTimer = setTimeout(() => reject(new Error('Public-order route registration did not finish before the listen timeout')), 5000);
-    })
-  ]).finally(() => clearTimeout(listenTimer));
-
+  let server;
   try {
+    await Promise.race([
+      registerRoutesListen.call(app, 0, '127.0.0.1'),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Public-order route registration timed out')), 5000))
+    ]);
+    express.application.listen = originalListen;
+    server = createServer(app);
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
     const stack = app._router?.stack || app.router?.stack || [];
     const postRoutes = stack.filter(layer =>
       layer.route?.path === '/api/public/orders' && layer.route.methods?.post
@@ -51,8 +60,9 @@ test('authoritative module registers its order routes before the legacy duplicat
       error: 'Name, phone number and at least one item are required'
     });
   } finally {
-    server.closeAllConnections?.();
-    if (server.listening) {
+    express.application.listen = originalListen;
+    server?.closeAllConnections?.();
+    if (server?.listening) {
       await new Promise((resolve, reject) => {
         server.close(error => error ? reject(error) : resolve());
       });
