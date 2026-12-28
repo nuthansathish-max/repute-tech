@@ -765,3 +765,24 @@ The source call graph distinguishes **event enqueueing** from **delivery dispatc
 - Run the real startup chain in an isolated environment and assert each timer is registered exactly once and receives only its intended worker-scoped database context.
 
 These findings refine the existing access matrix; they do not authorize production worker credentials, policy activation, or deployment.
+
+
+### Worker assertion trust-boundary finding (2026-12-28)
+
+A deeper read of the current signer and disposable SQL verifier found an important gap between the worker test fixture and a production-grade worker identity boundary:
+
+- signWorkerAssertion() accepts a caller-supplied worker name and any non-empty list of scope strings (up to 16). It uses one process-wide RLS_WORKER_HMAC_KEY by default.
+- private.assertion_claims() verifies the signature, issuer, audience, expiry, and basic worker-claim shape. It does not currently bind a key ID to one worker identity or verify each claimed scope against a database-owned worker/scope allowlist.
+- private.worker_has_scope() checks only whether the requested scope string appears in the signed assertion. private.current_worker_name() returns the signed worker name. The proof-table policies then compare the row's worker name and requested scope.
+- Consequently, the existing integration tests prove isolation between two correctly constructed assertions, but they do not prove that a worker holding the shared signing key cannot mint an assertion claiming another worker name or additional scopes. A shared-key compromise or accidental signer misuse could cross the intended worker boundary.
+
+This is a test-fixture/design gap, not a production exploit claim: the current worker signers are not wired into the active scheduler runtime, and no production worker key or policy has been installed.
+
+Required correction before runtime integration:
+1. Bind each worker key ID to exactly one worker name in the database verifier, or use distinct worker signing secrets that the verifier maps to a single worker identity. Do not accept arbitrary worker names for a given key ID.
+2. Maintain a database-owned allowlist of permitted scopes per worker/key ID. Reject the entire assertion if any requested scope is unknown or not assigned to that worker; do not merely let individual policies silently ignore the excess scope.
+3. Make worker_has_scope() require both a verified worker identity and a database-authorized worker/scope mapping.
+4. Add negative tests: trial-reminder key claiming announcement identity; trial-reminder key requesting announcement scope; unknown scope; disabled/revoked worker key; missing key; expired assertion; and valid worker assertion with only its exact allowed scopes.
+5. Keep worker-specific signing secrets out of general request handlers and separate from request/public assertion keys. Rotation must support an explicit overlap window and revocation test.
+
+No runtime code or SQL fixture was changed in this follow-up. The next implementation step is to add the database-owned key-to-worker/scope contract to the disposable fixture and prove the negative cases before any scheduler is wired to signed worker assertions.
