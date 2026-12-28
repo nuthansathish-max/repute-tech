@@ -44,6 +44,7 @@ export function signPublicAssertion({
   qrId,
   businessId,
   menuId,
+  menuIds,
   customerPhoneHash,
   orderId,
   interactionId,
@@ -57,6 +58,14 @@ export function signPublicAssertion({
   }
   if (['public_menu', 'public_order'].includes(scope) && !menuId) {
     throw new Error('A public menu or public-order assertion requires a published menu ID.');
+  }
+  const allowedMenuIds = [...new Set((menuIds || []).map(value => String(value || '').trim()).filter(Boolean))];
+  if (scope === 'public_order' && (
+    allowedMenuIds.length === 0 ||
+    allowedMenuIds.length > 32 ||
+    !allowedMenuIds.includes(String(menuId))
+  )) {
+    throw new Error('A public-order assertion requires one to 32 published menu IDs, including its primary menu ID.');
   }
   if (scope === 'public_order' && !/^[a-f0-9]{64}$/i.test(String(customerPhoneHash || ''))) {
     throw new Error('A public-order assertion requires a keyed HMAC-SHA-256 customer phone digest.');
@@ -82,6 +91,7 @@ export function signPublicAssertion({
     qr_id: String(qrId),
     business_id: String(businessId),
     ...(menuId ? { menu_id: String(menuId) } : {}),
+    ...(scope === 'public_order' ? { menu_ids: allowedMenuIds } : {}),
     ...(customerPhoneHash ? { customer_phone_hash: String(customerPhoneHash).toLowerCase() } : {}),
     ...(orderId ? { order_id: String(orderId) } : {}),
     ...(interactionId ? { interaction_id: String(interactionId) } : {}),

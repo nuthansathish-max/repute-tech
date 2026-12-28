@@ -397,3 +397,6 @@ The disposable PostgreSQL fixture now exercises a complete, narrow checkout writ
 - Negative tests reject foreign-business customers, mismatched phone digests, cross-business menus, unavailable items, foreign order/customer links, and attempts to use menu-read or QR-scan assertions for checkout writes.
 
 This remains a disposable PostgreSQL policy proof. The live public checkout route still does not compute a keyed phone digest or generate these scoped assertions, and no RLS policy was installed in Supabase. Do not enable public-order table RLS or change the application route until server-side digest/key handling, menu selection semantics, route registration, and end-to-end checkout tests are completed.
+
+
+The public-order assertion carries a bounded allowlist of published menu IDs (one to 32) because the current customer ordering page can place items from multiple published menus in one order. The order's primary menu remains bound to the signed primary menu ID, while each order item must belong to one of the signed menu IDs. This preserves the existing multi-menu cart behavior without broadening access to every menu in the business.

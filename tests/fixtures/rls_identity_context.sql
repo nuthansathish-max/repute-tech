@@ -153,7 +153,16 @@ BEGIN
     END IF;
     IF v_payload->>'public_scope' = 'public_order'
        AND (
-         jsonb_typeof(v_payload->'customer_phone_hash') IS DISTINCT FROM 'string'
+         jsonb_typeof(v_payload->'menu_ids') IS DISTINCT FROM 'array'
+         OR CASE WHEN jsonb_typeof(v_payload->'menu_ids') = 'array' THEN jsonb_array_length(v_payload->'menu_ids') NOT BETWEEN 1 AND 32 ELSE TRUE END
+         OR NOT (COALESCE(v_payload->'menu_ids', '[]'::jsonb) @> jsonb_build_array(v_payload->>'menu_id'))
+         OR EXISTS (
+           SELECT 1
+             FROM jsonb_array_elements(CASE WHEN jsonb_typeof(v_payload->'menu_ids') = 'array' THEN v_payload->'menu_ids' ELSE '[]'::jsonb END) AS menu_id(value)
+            WHERE jsonb_typeof(menu_id.value) IS DISTINCT FROM 'string'
+               OR menu_id.value #>> '{}' = ''
+         )
+         OR jsonb_typeof(v_payload->'customer_phone_hash') IS DISTINCT FROM 'string'
          OR v_payload->>'customer_phone_hash' !~ '^[a-fA-F0-9]{64}$'
          OR jsonb_typeof(v_payload->'order_id') IS DISTINCT FROM 'string'
          OR COALESCE(v_payload->>'order_id', '') = ''
@@ -392,6 +401,23 @@ AS $function$
     FROM (SELECT private.assertion_claims() AS claims) verified
 $function$;
 
+CREATE OR REPLACE FUNCTION private.current_public_menu_ids()
+RETURNS TEXT[]
+LANGUAGE SQL
+STABLE
+SET search_path = pg_catalog, private
+AS $function$
+  SELECT CASE
+    WHEN claims->>'actor_type' = 'public' AND claims->>'public_scope' = 'public_order'
+      THEN ARRAY(SELECT jsonb_array_elements_text(claims->'menu_ids'))
+    ELSE ARRAY[]::TEXT[]
+  END
+    FROM (SELECT private.assertion_claims() AS claims) verified
+$function$;
+
+REVOKE ALL ON FUNCTION private.current_public_menu_ids() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.current_public_menu_ids() TO repute_app_runtime;
+
 REVOKE ALL ON FUNCTION private.current_public_order_id() FROM PUBLIC;
 REVOKE ALL ON FUNCTION private.current_public_interaction_id() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.current_public_order_id() TO repute_app_runtime;
@@ -512,7 +538,10 @@ CREATE POLICY rls_test_public_menu_select
   USING (
     is_published = TRUE
     AND private.current_public_scope() IN ('public_menu', 'public_order')
-    AND id = private.current_public_menu_id()
+    AND (
+      (private.current_public_scope() = 'public_menu' AND id = private.current_public_menu_id())
+      OR (private.current_public_scope() = 'public_order' AND id = ANY(private.current_public_menu_ids()))
+    )
     AND business_id = private.current_public_business_id()
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_qr q
@@ -559,7 +588,7 @@ CREATE POLICY rls_test_public_customer_insert
     AND phone_hash = private.current_public_customer_phone_hash()
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_menu m
-       WHERE m.id = private.current_public_menu_id()
+       WHERE m.id = ANY(private.current_public_menu_ids())
          AND m.business_id = public.rls_test_public_customer.business_id
     )
     AND EXISTS (
@@ -667,7 +696,7 @@ CREATE POLICY rls_test_public_order_item_select
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_menu_item mi
        WHERE mi.id = public.rls_test_public_order_item.menu_item_id
-         AND mi.menu_id = private.current_public_menu_id()
+         AND mi.menu_id = ANY(private.current_public_menu_ids())
          AND mi.available = TRUE
     )
   );
@@ -684,7 +713,7 @@ CREATE POLICY rls_test_public_order_item_insert
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_menu_item mi
        WHERE mi.id = public.rls_test_public_order_item.menu_item_id
-         AND mi.menu_id = private.current_public_menu_id()
+         AND mi.menu_id = ANY(private.current_public_menu_ids())
          AND mi.available = TRUE
     )
   );

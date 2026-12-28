@@ -205,14 +205,16 @@ test('signed request identity is verified and transaction-local under a restrict
       'customer-other-business', 'business-b', customerPhoneHash
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO public.rls_test_public_menu ("id", "business_id", "is_published") VALUES ($1, $2, TRUE), ($3, $4, TRUE), ($5, $6, FALSE)',
+      'INSERT INTO public.rls_test_public_menu ("id", "business_id", "is_published") VALUES ($1, $2, TRUE), ($3, $4, TRUE), ($5, $6, TRUE), ($7, $8, FALSE)',
       'menu-public-a', 'business-a',
+      'menu-public-a-secondary', 'business-a',
       'menu-public-b', 'business-b',
       'menu-unpublished-a', 'business-a'
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO public.rls_test_public_menu_item ("id", "menu_id", "available") VALUES ($1, $2, TRUE), ($3, $4, TRUE), ($5, $6, FALSE)',
+      'INSERT INTO public.rls_test_public_menu_item ("id", "menu_id", "available") VALUES ($1, $2, TRUE), ($3, $4, TRUE), ($5, $6, TRUE), ($7, $8, FALSE)',
       'item-public-a', 'menu-public-a',
+      'item-public-a-secondary', 'menu-public-a-secondary',
       'item-public-b', 'menu-public-b',
       'item-unavailable-a', 'menu-public-a'
     );
@@ -344,6 +346,7 @@ test('signed request identity is verified and transaction-local under a restrict
       qrId: 'qr-public-a',
       businessId: 'business-a',
       menuId: 'menu-public-a',
+      menuIds: ['menu-public-a', 'menu-public-a-secondary'],
       customerPhoneHash,
       orderId: publicOrderId,
       interactionId: publicInteractionId,
@@ -476,13 +479,13 @@ test('signed request identity is verified and transaction-local under a restrict
       const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_public_menu ORDER BY id');
       return rows.map(row => row.id);
     });
-    assert.deepEqual(publicOrderMenuRows, ['menu-public-a'], 'public checkout context is restricted to the same published menu');
+    assert.deepEqual(publicOrderMenuRows, ['menu-public-a', 'menu-public-a-secondary'], 'public checkout context is restricted to published menus attached to the same QR and business');
 
     const publicOrderMenuItems = await requestDbContext.run({ assertion: publicOrderToken }, async () => {
       const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_public_menu_item ORDER BY id');
       return rows.map(row => row.id);
     });
-    assert.deepEqual(publicOrderMenuItems, ['item-public-a'], 'public checkout context reads only available items in its selected menu');
+    assert.deepEqual(publicOrderMenuItems, ['item-public-a', 'item-public-a-secondary'], 'public checkout context reads available items across its signed published menus');
 
     const publicOrderCustomers = await requestDbContext.run({ assertion: publicOrderToken }, async () => {
       const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_public_customer ORDER BY id');
@@ -512,12 +515,16 @@ test('signed request identity is verified and transaction-local under a restrict
           'customer-phone-match',
           'ORDER-PUBLIC-A'
         );
-        const createdItem = await tx.$queryRawUnsafe(
-          'INSERT INTO public.rls_test_public_order_item (id, order_id, menu_item_id, quantity) VALUES ($1, $2, $3, $4) RETURNING id',
+        const createdItems = await tx.$queryRawUnsafe(
+          'INSERT INTO public.rls_test_public_order_item (id, order_id, menu_item_id, quantity) VALUES ($1, $2, $3, $4), ($5, $6, $7, $8) RETURNING id',
           'order-item-public-a',
           publicOrderId,
           'item-public-a',
-          2
+          2,
+          'order-item-public-a-secondary',
+          publicOrderId,
+          'item-public-a-secondary',
+          1
         );
         const createdInteraction = await tx.$queryRawUnsafe(
           'INSERT INTO public.rls_test_public_interaction (id, customer_id, interaction_type, metadata) VALUES ($1, $2, $3, $4::jsonb) RETURNING id',
@@ -530,7 +537,7 @@ test('signed request identity is verified and transaction-local under a restrict
           updatedCustomer: updatedCustomer.map(row => row.id),
           createdCustomer: createdCustomer.map(row => row.id),
           createdOrder: createdOrder.map(row => row.id),
-          createdItem: createdItem.map(row => row.id),
+          createdItems: createdItems.map(row => row.id),
           createdInteraction: createdInteraction.map(row => row.id)
         };
       })
@@ -539,7 +546,7 @@ test('signed request identity is verified and transaction-local under a restrict
       updatedCustomer: ['customer-phone-match'],
       createdCustomer: ['customer-new-valid'],
       createdOrder: [publicOrderId],
-      createdItem: ['order-item-public-a'],
+      createdItems: ['order-item-public-a', 'order-item-public-a-secondary'],
       createdInteraction: [publicInteractionId]
     }, 'public checkout can write only its scoped customer, order, item, and interaction rows');
 
@@ -575,6 +582,7 @@ test('signed request identity is verified and transaction-local under a restrict
       qrId: 'qr-public-a',
       businessId: 'business-a',
       menuId: 'menu-public-a',
+      menuIds: ['menu-public-a', 'menu-public-a-secondary'],
       customerPhoneHash,
       orderId: 'order-foreign-customer',
       interactionId: 'interaction-foreign-customer',
@@ -603,6 +611,7 @@ test('signed request identity is verified and transaction-local under a restrict
       qrId: 'qr-public-a',
       businessId: 'business-a',
       menuId: 'menu-public-b',
+      menuIds: ['menu-public-b'],
       customerPhoneHash,
       orderId: 'order-foreign-menu',
       interactionId: 'interaction-foreign-menu',
@@ -638,6 +647,19 @@ test('signed request identity is verified and transaction-local under a restrict
       ),
       /row-level security|violates row-level security|P2010/i,
       'public checkout cannot order an unavailable menu item'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: publicOrderToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_public_order_item (id, order_id, menu_item_id, quantity) VALUES ($1, $2, $3, $4)',
+          'order-item-foreign-menu',
+          publicOrderId,
+          'item-public-b',
+          1
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'public checkout cannot order an item from another business menu'
     );
     await assert.rejects(
       requestDbContext.run({ assertion: publicOrderToken }, () =>
