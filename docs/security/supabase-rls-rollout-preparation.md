@@ -535,3 +535,29 @@ Do not modify the production route or database schema as part of this read-only 
 6. End-to-end checkout verification against disposable PostgreSQL with the restricted runtime role; no production policy activation until the live application role, keys, workers, and recovery plan are separately verified.
 
 No production route, schema, database, Render configuration, deployment, or Business UI was changed during this review.
+
+
+
+## Background-worker identity and authorization audit
+
+A source-level review of the active scheduler modules confirms that the current workers are not yet isolated behind worker-specific database identities:
+
+| Worker entry point | Data access observed | Required isolated worker boundary |
+|---|---|---|
+| `scheduler.js` review sync + trial-ending platform alerts | Reads subscriptions, locations, Google connections, businesses and memberships; writes review-sync logs, tenant notifications, and platform push events across businesses | Separate review-sync and platform-alert identities. Review sync needs only its integration credentials, location/business mapping, review records/logs, and notification outbox operations. Platform alerts need subscription/business summary reads and a narrowly scoped admin-push outbox write. |
+| `trial-reminder-scheduler.js` | Scans all trial subscriptions and owner memberships; inserts deduplication claims and creates tenant notifications in a transaction | Dedicated trial-reminder identity limited to subscription/business-owner reads, reminder-claim insert, and notification create. Enforce that every notification businessId matches the subscription business and recipient is an active OWNER member. |
+| `announcement-service.js` | Reads due AdminAnnouncement rows, selects businesses by global audience criteria, reads owner memberships/notifications, creates tenant notifications, and updates announcement publication/expiry state | Dedicated announcement publisher identity with read-only audience-selection access, scoped notification outbox writes, and only the required announcement status/timestamp updates. Admin authorship and audience edits remain in the authenticated Admin request path. |
+
+Additional findings and required controls:
+
+- These scheduler functions receive a general `prisma` client. The source does not establish a distinct database principal, signed worker assertion, per-worker table allowlist, or transaction-local worker identity.
+- The review scheduler performs a cross-tenant scan by design. It must not be run under an ordinary tenant request identity; give it a dedicated, auditable worker identity and constrain its SQL/table privileges to the review-sync job.
+- Trial reminders use an insert-on-conflict claim to deduplicate per business/reminder key. Preserve the unique key and atomic claim behavior in the migration; do not let a worker update arbitrary business notifications.
+- Announcement publishing uses a row lock for each announcement and notification deduplication by user/business pair. Verify concurrent publisher behavior and make its allowed audience selection explicit. A publisher must not be able to create or edit announcements or impersonate the Admin actor that authored them.
+- The current announcement due-row selection includes both SCHEDULED and PUBLISHED rows. The publisher should be tested for safe idempotency under concurrent runs and retry after partial failure before any worker grant is finalized.
+- Worker credentials must be server-side only, distinct from the migration and request principals, rotatable, and absent from browser bundles. Logs must not include credentials, signed assertions, Google refresh tokens, or customer data.
+- Each worker must fail closed when its worker identity is absent or invalid. Do not silently fall back to the broad shared application database principal after RLS is enabled.
+
+### Worker rollout gate
+
+Before RLS can be enabled, add isolated integration tests that connect using each actual non-owner worker principal and prove both allowed and denied operations. Cover cross-tenant review sync, trial reminder ownership and deduplication, announcement audience boundaries, concurrent execution, retry behavior, and rejection of request-user or forged worker identity. No worker principal, grants, policies, credentials, production configuration, or deployment were created or changed by this audit.
