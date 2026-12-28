@@ -446,6 +446,7 @@ CREATE TABLE public.rls_test_public_qr (
 );
 CREATE TABLE public.rls_test_public_scan (
   id TEXT PRIMARY KEY,
+  qr_id TEXT NOT NULL,
   business_id TEXT NOT NULL
 );
 ALTER TABLE public.rls_test_public_qr ENABLE ROW LEVEL SECURITY;
