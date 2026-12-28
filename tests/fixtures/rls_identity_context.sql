@@ -28,7 +28,8 @@ CREATE TABLE private.worker_identity_keys (
   allowed_scopes TEXT[] NOT NULL CHECK (cardinality(allowed_scopes) BETWEEN 1 AND 16),
   enabled BOOLEAN NOT NULL DEFAULT TRUE,
   CHECK (worker_name <> ''),
-  CHECK (array_position(allowed_scopes, '') IS NULL)
+  CHECK (array_position(allowed_scopes, '') IS NULL),
+  CHECK (array_position(allowed_scopes, NULL) IS NULL)
 );
 REVOKE ALL ON TABLE private.worker_identity_keys FROM PUBLIC, repute_app_runtime;
 GRANT SELECT ON TABLE private.worker_identity_keys TO rls_context_owner;
