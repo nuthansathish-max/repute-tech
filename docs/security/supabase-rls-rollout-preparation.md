@@ -579,3 +579,28 @@ Source-level findings:
 Required isolated tests: ordinary member sees only their memberships; forged or stale session sees nothing; revoked membership immediately removes visibility; ordinary `ADMIN` role text alone does not grant platform-wide access; only active verified Super Admin with the required permission receives any cross-tenant view; and the route runs through the same request-scoped database wrapper as other authenticated routes.
 
 This discovery expands the Prisma-client consolidation inventory. Do not change this business-facing module as part of the Admin-only project without a separately approved scope; document and test its security boundary in the isolated RLS workstream first.
+
+
+## Additional Prisma and Admin worker entry points discovered
+
+The next pass identified two more access paths that must be accounted for before any RLS rollout. This was a source/documentation audit only; neither runtime module was changed.
+
+### Legacy public order preload
+
+- `order-preload.js` constructs a separate `new PrismaClient()`, outside `db.js` and `db-request-context.js`. It is therefore another independent connection pool and bypasses the signed request-context wrapper.
+- The module intercepts public HTTP requests for order status and customer order feedback. The status lookup is handled through `publicOrderStatus`; feedback resolves an active Smart QR by slug, looks up an order by QR business and order number, requires DELIVERED status, then writes `OrderReview` using raw SQL.
+- The feedback flow currently relies on possession of a QR slug plus an order number. Its authorization and anti-enumeration properties must be tested explicitly; it does not demonstrate a signed public-order assertion or a request-scoped transaction.
+- This is a public/business-facing path. Keep it out of the Admin-only implementation scope. Before RLS enforcement, either retire the legacy preload in favor of the authoritative request-scoped public routes or give it a narrowly scoped public-feedback identity and signed assertion. Verify route ordering, QR/business binding, delivered-order checks, replay/update behavior, and denial of cross-business order IDs in a disposable full-bootstrap test.
+- Do not simply replace its Prisma import with the shared client: the public request identity and transaction boundary must be designed and tested first.
+
+### Admin webhook and push retry worker
+
+- `admin-management.js` imports the shared `prisma` from `db.js`, then starts `webhookWorker()` automatically after a short timeout and repeats it every ten seconds. The worker scans enabled webhook endpoints, reads audit logs, creates delivery rows, updates endpoint cursors, sends webhook requests, updates delivery retry state, and dispatches queued Admin push notifications.
+- Although it uses the shared Prisma export rather than constructing a new client, this is a background execution context, not an authenticated Admin HTTP request. The source does not establish a dedicated worker principal, signed worker assertion, or a worker-specific table/operation allowlist for this loop.
+- The worker handles webhook secrets and Admin audit metadata. Keep secrets out of logs and browser responses; continue signing outbound webhook bodies and enforce bounded network timeouts/retry backoff.
+- Before RLS enforcement, move the loop behind a dedicated Admin webhook/push worker identity. Restrict reads to enabled endpoint metadata and eligible audit events, inserts/updates to delivery and cursor fields, and push access to the required outbox operations. Ensure the worker cannot create endpoints, change endpoint secrets, edit audit logs, or impersonate an Admin actor.
+- Add isolated tests for disabled endpoints, endpoint ownership/secret confidentiality, delivery deduplication, retry limits/backoff, concurrent worker runs, malformed destinations, and denial of unrelated Admin table writes. The worker must fail closed when its identity is unavailable rather than falling back to the general app principal.
+
+### Updated inventory conclusion
+
+The current source inventory includes at least two standalone Prisma clients in business/public-facing modules (`order-notifications.js` and `order-preload.js`) and multiple timer-driven workers that still lack demonstrated dedicated DB identities (`scheduler.js`, `trial-reminder-scheduler.js`, `announcement-service.js`, and the webhook/push loop in `admin-management.js`). This list is a verified minimum, not proof that every runtime entry point has been exhaustively classified. RLS remains blocked until the remaining modules are inventoried, each worker/public flow has an explicit least-privilege identity, and the isolated integration gates pass.
