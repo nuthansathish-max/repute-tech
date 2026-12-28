@@ -61,7 +61,7 @@ We may share limited information with providers that support hosting, database i
 - payment provider or bank/UPI workflow: [verify exact manual-payment process];
 - analytics/error monitoring providers: [list only if actually used].
 
-We do not sell personal information to advertisers. Do not add any provider to this list unless its integration is active and its data flow has been verified.
+[Insert a verified statement about sale or sharing of personal information for advertising. Do not make a no-sale/no-sharing commitment until the business owner has confirmed the actual practices.] Do not add any provider to the list unless its integration is active and its data flow has been verified.
 
 ## 6. International processing
 
