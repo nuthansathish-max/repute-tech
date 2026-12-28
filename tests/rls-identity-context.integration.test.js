@@ -424,6 +424,57 @@ test('signed request identity is verified and transaction-local under a restrict
       return rows.map(row => row.id);
     });
     assert.deepEqual(workerCannotReadUserRows, [], 'worker assertions do not become user identities');
+
+    await assert.rejects(
+      requestDbContext.run({ assertion: workerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_worker_resource ("id", "worker_name", "body") VALUES ($1, $2, $3)',
+          'spoofed-announcement-row',
+          'announcement_publisher',
+          'must not be inserted'
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'trial-reminder worker cannot insert a row attributed to another worker'
+    );
+
+    await assert.rejects(
+      requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_worker_resource ("id", "worker_name", "body") VALUES ($1, $2, $3)',
+          'announcement-into-trial-queue',
+          'trial_reminder',
+          'must not be inserted'
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'announcement worker cannot write into the trial-reminder queue'
+    );
+
+    await assert.rejects(
+      requestDbContext.run({ assertion: workerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_resource ("id", "owner_user_id", "body") VALUES ($1, $2, $3)',
+          'worker-forged-user-row',
+          userA,
+          'must not be inserted'
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'worker identity cannot create tenant-owned user data'
+    );
+
+    await assert.rejects(
+      requestDbContext.run({ assertion: workerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'UPDATE public.rls_test_worker_resource SET body = $1 WHERE id = $2',
+          'worker attempted mutation',
+          'trial-reminder-row'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'worker role has no UPDATE grant on the queue proof table'
+    );
     const publicQrRows = await requestDbContext.run({ assertion: publicQrToken }, async () => {
       const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_public_qr ORDER BY id');
       return rows.map(row => row.id);
