@@ -9,11 +9,15 @@ import express from 'express';
 const originalListen = express.application.listen;
 express.application.listen = function registrationOnlyListen() { return null; };
 await import('../authoritative-public-order.js');
+const app = express();
+// Install the authoritative routes before importing the legacy module. This
+// makes the intended first-match order explicit and avoids nested install calls
+// while the legacy module registers its duplicate routes.
+app.get('/__route_registration_trigger', (_req, res) => res.end());
 await import('../customer-order-and-owner-management.js');
 const registerRoutesListen = express.application.listen;
 
 test('authoritative module registers its order routes before the legacy duplicate when imported first', async () => {
-  const app = express();
   let server;
   try {
     await Promise.race([
