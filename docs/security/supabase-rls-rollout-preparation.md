@@ -617,3 +617,31 @@ A further source sweep found `public-all-order-route.js`, another module that co
 - Treat this as business-facing legacy checkout code. Do not patch it in the Admin-only workstream. Before RLS, either remove it from the active import chain after confirming no supported workflow depends on it, or redesign it under the same signed multi-menu assertion and full-bootstrap integration requirements listed above.
 
 The verified standalone-client inventory now includes at least `order-notifications.js`, `order-preload.js`, and `public-all-order-route.js`. This remains a minimum inventory; do not infer that uninspected or dynamically loaded modules are clear.
+
+
+## Production entrypoint and legacy-module classification
+
+The production import chain was traced further to distinguish active paths from root-level legacy modules:
+
+`production.js` imports `bootstrap.js`; `bootstrap.js` imports `orderRoutes.js` and `server.js`; `server.js` imports `authoritative-public-order.js`, `notification-preload.js`, and then `server (1).js`. The latter is the actual Express application and starts the three schedulers.
+
+### Active request identity status
+
+- In `server (1).js`, the request identity middleware is conditionally mounted near application creation, before Helmet, CORS, JSON parsing, and route registration.
+- It is enabled only when `RLS_REQUEST_CONTEXT_ENABLED === 'true'`; when enabled, startup rejects an HMAC key shorter than 32 bytes.
+- This confirms the middleware is positioned early enough in the active application chain, but does not make RLS active: the production/testing environment inventory still lacks the required key/configuration, and the database bootstrap function and restricted runtime principal are not deployed.
+- The active public checkout handler is `authoritative-public-order.js`, which imports the shared `prisma` wrapper. Its transaction, signed assertion, customer digest, and full-bootstrap test gaps remain as documented above.
+
+### Active background workers
+
+The actual server entry point starts `startReviewSyncScheduler`, `startTrialReminderScheduler`, and `startAnnouncementScheduler` with the general shared `prisma` client. This confirms these are active production workers, not merely unused helper modules. Their separate worker identities and table/operation allowlists remain a hard RLS prerequisite. The Admin webhook/push loop in `admin-management.js` is also imported by the active `server.js` chain and starts its own timer.
+
+### Legacy or non-entrypoint modules requiring disposition
+
+The following root-level files were inspected but were not found in the traced `production.js → bootstrap.js → server.js → server (1).js` static import chain: `public-order.js`, `public-order-enhancement.js`, `public-hub.js`, `public-all-order-route.js`, and `order-preload.js`. They include standalone Prisma clients; `public-order.js` additionally contains runtime `CREATE TABLE IF NOT EXISTS` statements. Do not assume they are active in production based solely on their presence in the repository, and do not delete them without checking all dynamic imports, alternate deployment entrypoints, and rollback needs. Mark them for explicit retirement or isolated migration after a repository-wide reference check.
+
+The active `notification-preload.js` imports the shared Prisma client and registers notification/order UI and endpoints; it does not import the standalone `order-notifications.js` file in the inspected source. The previously documented `order-notifications.js` standalone-client and role-string authorization findings therefore remain a verified module-level risk requiring reference/alternate-entrypoint disposition, rather than a claim that this file is on the current production import path.
+
+### Current gate
+
+This import-chain trace improves the inventory but does not certify the whole repository. The next required checks are a repository-wide static/dynamic import reference search, explicit review of alternate deployment/start commands, and full-bootstrap integration tests that import the exact production entrypoint. No runtime code, route, database, Render setting, or deployment was changed by this trace.
