@@ -794,7 +794,7 @@ The isolated PostgreSQL fixture now enforces worker identity independently of th
 
 - Added a private worker-key registry mapping each worker key ID to exactly one worker name, an explicit array of allowed scopes, and an enabled/revoked state. The application runtime role has no access to this registry; only the NOLOGIN verifier owner can read it.
 - The signed-assertion verifier now rejects a worker assertion unless its key ID is enabled, the signed worker name matches the database mapping, and every claimed scope is contained in that worker's database-owned allowlist.
-- `private.worker_has_scope()` independently checks the verified worker/key mapping, enabled state, and requested scope against both the database allowlist and signed claims.
+- `private.worker_has_scope()` obtains claims through `private.assertion_claims()` (which rejects missing, mismatched, disabled, or over-scoped worker-key mappings) and then checks the requested scope against the verified signed claims. The fixture also rejects NULL and empty entries in the database-owned scope array.
 - The disposable integration test now uses separate trial-reminder and announcement key IDs/secrets and covers cross-worker identity spoofing, excess scopes, unknown scopes, unknown keys, expired assertions, and immediate key revocation. It restores the key after the revocation check so the remaining fixture assertions can continue.
 - These changes are confined to the test fixture and test harness. No production SQL, runtime scheduler, environment variable, credential, grant, policy, or deployment was changed.
 
