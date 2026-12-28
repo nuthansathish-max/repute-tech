@@ -384,6 +384,41 @@ test('signed request identity is verified and transaction-local under a restrict
     });
     assert.deepEqual(otherWorkerRows, [], 'a different worker scope cannot read the trial reminder queue');
 
+    const trialWorkerClaims = await requestDbContext.run({ assertion: workerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT private.current_worker_name() AS worker_name, private.worker_has_scope($1) AS allowed_scope, private.worker_has_scope($2) AS denied_scope',
+        'TrialReminderDelivery',
+        'AdminAnnouncement'
+      )
+    );
+    assert.deepEqual(trialWorkerClaims, [{
+      worker_name: 'trial_reminder',
+      allowed_scope: true,
+      denied_scope: false
+    }], 'database verifier binds the worker identity to only its declared scope');
+
+    const announcementWorkerClaims = await requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT private.current_worker_name() AS worker_name, private.worker_has_scope($1) AS allowed_scope, private.worker_has_scope($2) AS denied_scope',
+        'AdminAnnouncement',
+        'TrialReminderDelivery'
+      )
+    );
+    assert.deepEqual(announcementWorkerClaims, [{
+      worker_name: 'announcement_publisher',
+      allowed_scope: true,
+      denied_scope: false
+    }], 'a second worker assertion receives only its separate declared scope');
+
+    const noWorkerClaims = await scopedPrisma.$queryRawUnsafe(
+      'SELECT private.current_worker_name() AS worker_name, private.worker_has_scope($1) AS allowed_scope',
+      'TrialReminderDelivery'
+    );
+    assert.deepEqual(noWorkerClaims, [{
+      worker_name: null,
+      allowed_scope: false
+    }], 'no request assertion grants no worker identity or scope');
+
     const workerCannotReadUserRows = await requestDbContext.run({ assertion: workerToken }, async () => {
       const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_resource ORDER BY id');
       return rows.map(row => row.id);
