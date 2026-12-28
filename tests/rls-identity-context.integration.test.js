@@ -32,7 +32,8 @@ test('signed request identity is verified and transaction-local under a restrict
   const adminPrisma = new PrismaClient({ datasources: { db: { url: process.env.ADMIN_DATABASE_URL || process.env.DATABASE_URL } } });
   const scopedPrisma = prisma;
   const secret = randomBytes(32).toString('hex');
-  const workerSecret = randomBytes(32).toString('hex');
+  const trialWorkerSecret = randomBytes(32).toString('hex');
+  const announcementWorkerSecret = randomBytes(32).toString('hex');
   const publicSecret = randomBytes(32).toString('hex');
   const invitationTokenHash = randomBytes(32).toString('hex');
   const expiredInvitationTokenHash = randomBytes(32).toString('hex');
@@ -171,13 +172,24 @@ test('signed request identity is verified and transaction-local under a restrict
       expiresAt
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO private.request_signing_keys ("key_id", "secret", "enabled") VALUES ($1, $2, TRUE), ($3, $4, TRUE), ($5, $6, TRUE) ON CONFLICT ("key_id") DO UPDATE SET "secret" = EXCLUDED."secret", "enabled" = TRUE',
+      'INSERT INTO private.request_signing_keys ("key_id", "secret", "enabled") VALUES ($1, $2, TRUE), ($3, $4, TRUE), ($5, $6, TRUE), ($7, $8, TRUE) ON CONFLICT ("key_id") DO UPDATE SET "secret" = EXCLUDED."secret", "enabled" = TRUE',
       'rls-test-key',
       secret,
-      'rls-worker-test-key',
-      workerSecret,
+      'rls-trial-worker-key',
+      trialWorkerSecret,
+      'rls-announcement-worker-key',
+      announcementWorkerSecret,
       'rls-public-test-key',
       publicSecret
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO private.worker_identity_keys ("key_id", "worker_name", "allowed_scopes", "enabled") VALUES ($1, $2, $3::TEXT[], TRUE), ($4, $5, $6::TEXT[], TRUE) ON CONFLICT ("key_id") DO UPDATE SET "worker_name" = EXCLUDED."worker_name", "allowed_scopes" = EXCLUDED."allowed_scopes", "enabled" = TRUE',
+      'rls-trial-worker-key',
+      'trial_reminder',
+      ['TrialReminderDelivery'],
+      'rls-announcement-worker-key',
+      'announcement_publisher',
+      ['AdminAnnouncement']
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public.rls_test_resource ("id", "owner_user_id", "body") VALUES ($1, $2, $3), ($4, $5, $6)',
@@ -309,17 +321,58 @@ test('signed request identity is verified and transaction-local under a restrict
     const workerToken = signWorkerAssertion({
       workerName: 'trial_reminder',
       scopes: ['TrialReminderDelivery'],
-      secret: workerSecret,
-      keyId: 'rls-worker-test-key',
+      secret: trialWorkerSecret,
+      keyId: 'rls-trial-worker-key',
       issuedAt: now,
       ttlSeconds: 45
     });
     const announcementWorkerToken = signWorkerAssertion({
       workerName: 'announcement_publisher',
       scopes: ['AdminAnnouncement'],
-      secret: workerSecret,
-      keyId: 'rls-worker-test-key',
+      secret: announcementWorkerSecret,
+      keyId: 'rls-announcement-worker-key',
       issuedAt: now,
+      ttlSeconds: 45
+    });
+
+    const forgedWorkerIdentityToken = signWorkerAssertion({
+      workerName: 'announcement_publisher',
+      scopes: ['AdminAnnouncement'],
+      secret: trialWorkerSecret,
+      keyId: 'rls-trial-worker-key',
+      issuedAt: now,
+      ttlSeconds: 45
+    });
+    const excessWorkerScopeToken = signWorkerAssertion({
+      workerName: 'trial_reminder',
+      scopes: ['TrialReminderDelivery', 'AdminAnnouncement'],
+      secret: trialWorkerSecret,
+      keyId: 'rls-trial-worker-key',
+      issuedAt: now,
+      ttlSeconds: 45
+    });
+    const unknownWorkerScopeToken = signWorkerAssertion({
+      workerName: 'trial_reminder',
+      scopes: ['UnknownWorkerScope'],
+      secret: trialWorkerSecret,
+      keyId: 'rls-trial-worker-key',
+      issuedAt: now,
+      ttlSeconds: 45
+    });
+    const missingWorkerKeyToken = signWorkerAssertion({
+      workerName: 'trial_reminder',
+      scopes: ['TrialReminderDelivery'],
+      secret: trialWorkerSecret,
+      keyId: 'rls-missing-worker-key',
+      issuedAt: now,
+      ttlSeconds: 45
+    });
+    const expiredWorkerToken = signWorkerAssertion({
+      workerName: 'trial_reminder',
+      scopes: ['TrialReminderDelivery'],
+      secret: trialWorkerSecret,
+      keyId: 'rls-trial-worker-key',
+      issuedAt: now - 90,
       ttlSeconds: 45
     });
     const publicQrToken = signPublicAssertion({
@@ -409,6 +462,39 @@ test('signed request identity is verified and transaction-local under a restrict
       allowed_scope: true,
       denied_scope: false
     }], 'a second worker assertion receives only its separate declared scope');
+
+    for (const [label, assertion] of [
+      ['worker key cannot impersonate another worker', forgedWorkerIdentityToken],
+      ['worker key cannot request another worker scope', excessWorkerScopeToken],
+      ['unknown worker scope is rejected', unknownWorkerScopeToken],
+      ['unknown worker key is rejected', missingWorkerKeyToken],
+      ['expired worker assertion is rejected', expiredWorkerToken]
+    ]) {
+      const claims = await requestDbContext.run({ assertion }, () =>
+        scopedPrisma.$queryRawUnsafe(
+          'SELECT private.current_worker_name() AS worker_name, private.worker_has_scope($1) AS allowed_scope',
+          'TrialReminderDelivery'
+        )
+      );
+      assert.deepEqual(claims, [{ worker_name: null, allowed_scope: false }], label);
+    }
+
+    await adminPrisma.$executeRawUnsafe(
+      'UPDATE private.worker_identity_keys SET enabled = FALSE WHERE key_id = $1',
+      'rls-trial-worker-key'
+    );
+    const revokedWorkerClaims = await requestDbContext.run({ assertion: workerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT private.current_worker_name() AS worker_name, private.worker_has_scope($1) AS allowed_scope',
+        'TrialReminderDelivery'
+      )
+    );
+    assert.deepEqual(revokedWorkerClaims, [{ worker_name: null, allowed_scope: false }],
+      'disabled worker key is rejected immediately');
+    await adminPrisma.$executeRawUnsafe(
+      'UPDATE private.worker_identity_keys SET enabled = TRUE WHERE key_id = $1',
+      'rls-trial-worker-key'
+    );
 
     const noWorkerClaims = await scopedPrisma.$queryRawUnsafe(
       'SELECT private.current_worker_name() AS worker_name, private.worker_has_scope($1) AS allowed_scope',
@@ -1140,7 +1226,8 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_qr WHERE "id" LIKE $1', 'qr-public-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminInvitation" WHERE "id" LIKE $1', 'invite-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminAccess" WHERE "userId" IN ($1, $2)', userA, userB).catch(() => {});
-    await adminPrisma.$executeRawUnsafe('DELETE FROM private.request_signing_keys WHERE "key_id" IN ($1, $2, $3)', 'rls-test-key', 'rls-worker-test-key', 'rls-public-test-key').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM private.worker_identity_keys WHERE "key_id" IN ($1, $2)', 'rls-trial-worker-key', 'rls-announcement-worker-key').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM private.request_signing_keys WHERE "key_id" IN ($1, $2, $3, $4)', 'rls-test-key', 'rls-trial-worker-key', 'rls-announcement-worker-key', 'rls-public-test-key').catch(() => {});
     await prisma.$disconnect();
     await adminPrisma.$disconnect();
   }
