@@ -6,7 +6,8 @@ import morgan from 'morgan';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { prisma } from './db.js';
+import { prisma, lookupSessionIdentity } from './db.js';
+import { createRequestIdentityMiddleware } from './request-identity-middleware.js';
 import { hashPassword, verifyPassword, randomToken, tokenHash, setSessionCookie, clearSessionCookie, getCookie, encrypt } from './auth.js';
 import { googleAuthUrl, exchangeCode, googleUser, googleAccounts, googleLocations, oauthState } from './google.js';
 import { syncLocationReviews, mockSyncLocationReviews, analyzeAndDraft, publishGoogleReply } from './reviewPipeline.js';
@@ -31,6 +32,19 @@ import customerJourneyRouter from './customerJourney.js';
 // Render terminates TLS at its edge proxy. Trust only the nearest proxy so
 // Express rate limits use the originating client IP rather than the proxy IP.
 app.set('trust proxy', 1);
+
+// The request-scoped RLS identity path stays disabled until its database
+// bootstrap function, restricted runtime role, and signing key are deployed.
+// Setting the flag explicitly opts in; a missing/weak key prevents startup.
+if (process.env.RLS_REQUEST_CONTEXT_ENABLED === 'true') {
+  if (Buffer.byteLength(String(process.env.RLS_IDENTITY_HMAC_KEY || ''), 'utf8') < 32) {
+    throw new Error('RLS_IDENTITY_HMAC_KEY must contain at least 32 bytes when RLS request context is enabled');
+  }
+  app.use(createRequestIdentityMiddleware({
+    enabled: true,
+    lookupSessionIdentity
+  }));
+}
 
 const configuredFrontendOrigins = String(process.env.FRONTEND_ORIGIN || '')
   .split(',')

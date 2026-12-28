@@ -458,3 +458,10 @@ A source-level review found:
 - The active Express server entry point does not install an Express compression middleware. Render may apply edge compression, but that was not verified from an external response.
 
 No runtime Lighthouse/PageSpeed, mobile viewport, or contrast audit has been completed. Treat performance and accessibility as pending; do not change the Business UI as part of this Admin security branch.
+
+
+## Opt-in request identity middleware registration
+
+The active Express entry point now has an explicit, disabled-by-default registration point for the request identity middleware. With `RLS_REQUEST_CONTEXT_ENABLED` unset or not equal to `true`, the middleware is not mounted and existing request behavior is unchanged. If explicitly enabled, startup requires an `RLS_IDENTITY_HMAC_KEY` of at least 32 bytes; each signed-in request then resolves session hashes through the narrowly scoped `private.lookup_session_identity` helper before the request-scoped Prisma proxy runs.
+
+This is integration wiring only, not production activation. The database helper and restricted role must already exist, and the runtime connection must be tested under that role before enabling the flag. The flag remains unset in both Render services. No Render environment variables or database objects were changed.

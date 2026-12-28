@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import express from 'express';
 import helmet from 'helmet';
 import { createRateLimiter, isAllowedFrontendAssetPath } from '../security-middleware.js';
+import { createRequestIdentityMiddleware } from '../request-identity-middleware.js';
 
 function responseRecorder() {
   return {
@@ -149,4 +150,32 @@ test('Helmet emits baseline browser security headers and is enabled in the appli
       });
     }
   }
+});
+
+
+test('request identity middleware is a no-op unless explicitly enabled', async () => {
+  let lookupCalls = 0;
+  let nextCalls = 0;
+  const middleware = createRequestIdentityMiddleware({
+    enabled: false,
+    lookupSessionIdentity: async () => {
+      lookupCalls += 1;
+      return null;
+    }
+  });
+  await middleware(
+    { headers: { cookie: 'rp_session=should-not-be-read' } },
+    {},
+    error => {
+      assert.equal(error, undefined);
+      nextCalls += 1;
+    }
+  );
+  assert.equal(nextCalls, 1);
+  assert.equal(lookupCalls, 0);
+
+  const server = await readFile(new URL('../server (1).js', import.meta.url), 'utf8');
+  assert.ok(server.includes("if (process.env.RLS_REQUEST_CONTEXT_ENABLED === 'true')"));
+  assert.ok(server.includes("app.use(createRequestIdentityMiddleware({"));
+  assert.ok(server.includes("RLS_IDENTITY_HMAC_KEY must contain at least 32 bytes"));
 });
