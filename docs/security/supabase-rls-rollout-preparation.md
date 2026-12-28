@@ -435,7 +435,7 @@ Supabase Storage objects are not included in database backups; they require a se
 
 ## Runtime secret and RLS activation gate
 
-The production Render service exposes environment-variable names `DATABASE_URL` and `SUPABASE_SECRET_KEY`; the values were not accessed. The production and testing Render services both lack the `RLS_IDENTITY_HMAC_KEY`, `RLS_PUBLIC_HMAC_KEY`, `PUBLIC_CUSTOMER_LOOKUP_HMAC_KEY`, and `RLS_REQUEST_CONTEXT_ENABLED` environment-variable names. The request-identity middleware remains opt-in and is not registered in the active Express startup path.
+The production Render service exposes environment-variable names `DATABASE_URL` and `SUPABASE_SECRET_KEY`; the values were not accessed. The production and testing Render services both lack the `RLS_IDENTITY_HMAC_KEY`, `RLS_PUBLIC_HMAC_KEY`, `PUBLIC_CUSTOMER_LOOKUP_HMAC_KEY`, and `RLS_REQUEST_CONTEXT_ENABLED` environment-variable names. The request-identity middleware has an explicit registration point in the active Express startup path, but remains disabled unless `RLS_REQUEST_CONTEXT_ENABLED=true`; the flag and required key are not configured on either service.
 
 Do not enable RLS enforcement in the application until the restricted runtime DB role, assertion keys, public customer lookup key, session bootstrap, public QR/menu lookup, public-order route integration, worker identities, and backup/restore drill are all verified in a disposable environment. No production RLS or key changes have been made.
 
@@ -477,3 +477,29 @@ Read-only Render inspection confirms the production web service `reputetechs.in`
 The production service exposes the environment-variable names `DATABASE_URL` and `SUPABASE_SECRET_KEY` (along with its existing application configuration), but values were not accessed. A repository-wide GitHub code search for the literal `SUPABASE_SECRET_KEY` returned no indexed matches; this is not proof that runtime code never reads it dynamically or through a deployment wrapper. The testing service exposes only `DATABASE_URL`, `FRONTEND_ORIGIN`, `SESSION_SECRET`, and Admin recovery test configuration names; it has no RLS identity key names. Both services therefore remain unconfigured for the RLS request-context rollout.
 
 The current Render topology also confirms why the feature branch cannot be treated as deployed: production tracks `main`, and the isolated testing service tracks a different branch. Do not change either branch binding or trigger a deployment as part of this preparation-only phase.
+
+
+## Active public checkout route and schema verification — 2026-12-28
+
+- A source-level trace of `production.js` → `bootstrap.js` → `server.js` → `server (1).js` confirms the active startup chain.
+- `server.js` imports `order-hardening.js` before `authoritative-public-order.js`, then imports the legacy `customer-order-and-owner-management.js` route module before the active server module.
+- `authoritative-public-order.js` patches the Express application route methods. Its first route registration is triggered by the active server's first route declaration, after the app-wide `express.json({limit:'1mb'})` middleware has already been mounted.
+- The authoritative `/api/public/orders` handler is registered before the legacy duplicate. It also attaches its own JSON parser. The active `order-hardening.js` wrapper adds server-side Indian mobile-number and required-notes validation to the route. The legacy handler remains registered later and should not be treated as the active handler.
+- `tests/public-order-route-registration.test.js` verifies first-match dispatch in a reduced Express setup and confirms the authoritative route's route-specific JSON parser. It does **not** import the full production startup chain or `order-hardening.js`; therefore it is not a full-bootstrap integration proof. A dedicated test of the actual startup chain is still required before RLS route integration can be called complete.
+- The current Prisma schema is at repository root (`schema.prisma`), not `prisma/schema.prisma`. It contains `Customer`, `CustomerInteraction`, `Order`, and `OrderItem` models. `Customer.phone` is a nullable plain string; there is no customer phone-digest column in the current schema.
+- The active authoritative handler normalizes/validates the submitted phone through the existing route hardening wrapper, then performs a tenant-scoped lookup on `{ businessId, phone }`, and persists the phone in `Customer.phone` and `Order.customerPhone`. It does not compute the keyed digest required by the disposable RLS public-order policies.
+- The authoritative handler resolves items from published menus and available menu items for the QR's business. It currently filters the submitted item list against that available set; unknown/unavailable item IDs can be silently omitted when another valid item is present. Before enabling strict RLS checkout writes, the handler should reject the entire checkout if any submitted item is invalid, rather than create a partial order.
+- The order is written through separate Prisma operations for customer lookup/create/update, order-with-items creation, and customer-interaction creation. These operations are not yet enclosed in one request-scoped interactive transaction carrying a signed public-order assertion.
+
+### Public checkout integration gates
+
+Do not modify the production route or database schema as part of this read-only verification. The next implementation must be developed and tested on an isolated branch/database and must include:
+
+1. A full-bootstrap route test that imports the same entrypoint chain as production, proves the authoritative handler wins over the legacy duplicate, and exercises the real middleware order.
+2. A migration design for keyed customer phone digests that preserves existing customer matching and does not silently normalize historical numbers or expose the digest key. Backfill and rollback behavior must be tested against a disposable copy first.
+3. Server-side generation of the public-order assertion only after validating the QR, business, published menu set, available item IDs, quantities, and customer details. The phone digest must be computed with a dedicated secret and must never be accepted from the browser.
+4. One interactive request-scoped transaction for customer, order, order-item, and interaction writes, with all identifiers and relationships bound to the signed assertion.
+5. Negative tests for mixed valid/invalid item submissions, cross-business IDs, stale/unpublished menus, unavailable items, malformed quantities, replayed/expired assertions, and transaction rollback.
+6. End-to-end checkout verification against disposable PostgreSQL with the restricted runtime role; no production policy activation until the live application role, keys, workers, and recovery plan are separately verified.
+
+No production route, schema, database, Render configuration, deployment, or Business UI was changed during this review.
