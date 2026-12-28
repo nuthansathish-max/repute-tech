@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import express from 'express';
+import helmet from 'helmet';
 import { createRateLimiter, isAllowedFrontendAssetPath } from '../security-middleware.js';
 
 function responseRecorder() {
@@ -112,4 +115,38 @@ test('anonymous public QR feedback is rate limited before the customer router is
   assert.ok(router >= 0, 'customer journey router must be registered');
   assert.ok(limiter < router, 'feedback rate limiter must run before the public feedback route');
   assert.ok(server.includes("name: 'public-customer-feedback', windowMs: 15 * 60 * 1000, max: 10"));
+});
+
+ 
+test('Helmet emits baseline browser security headers and is enabled in the application', async () => {
+  const app = express();
+  app.use(helmet({ contentSecurityPolicy: false }));
+  app.get('/security-header-probe', (_req, res) => res.status(200).send('ok'));
+  const server = createServer(app);
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+
+  try {
+    const response = await fetch('http://127.0.0.1:' + server.address().port + '/security-header-probe', {
+      signal: AbortSignal.timeout(5000)
+    });
+    assert.equal(response.status, 200);
+    await response.text();
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(response.headers.get('x-frame-options'), 'SAMEORIGIN');
+    assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+    assert.match(response.headers.get('strict-transport-security') || '', /max-age=/);
+
+    const application = await readFile(new URL('../server (1).js', import.meta.url), 'utf8');
+    assert.ok(application.includes("app.use(helmet({ contentSecurityPolicy: false }));"));
+  } finally {
+    server.closeAllConnections?.();
+    if (server.listening) {
+      await new Promise((resolve, reject) => {
+        server.close(error => error ? reject(error) : resolve());
+      });
+    }
+  }
 });

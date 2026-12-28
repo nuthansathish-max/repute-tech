@@ -400,3 +400,8 @@ This remains a disposable PostgreSQL policy proof. The live public checkout rout
 
 
 The public-order assertion carries a bounded allowlist of published menu IDs (one to 32) because the current customer ordering page can place items from multiple published menus in one order. The order's primary menu remains bound to the signed primary menu ID, while each order item must belong to one of the signed menu IDs. This preserves the existing multi-menu cart behavior without broadening access to every menu in the business.
+
+
+## HTTP security headers
+
+The application enables Helmet before CORS and route registration. CI now exercises the default X-Content-Type-Options, X-Frame-Options, Referrer-Policy, and HSTS headers in an HTTP integration probe and confirms Helmet is installed in the active server entry point. Content Security Policy remains explicitly disabled because the current frontend contains inline scripts/styles; enabling a meaningful CSP requires a separate nonce/hash migration and must not be approximated with a permissive policy.
