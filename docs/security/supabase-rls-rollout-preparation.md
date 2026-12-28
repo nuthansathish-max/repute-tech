@@ -340,6 +340,20 @@ The user-session proof is not sufficient to enable RLS globally. Each table must
 | `AdminAnnouncement`, `AdminAlertAction`, `AdminPlatformSetting`, `AuditLog`, `AdminRecoveryRecord`, `AdminIncident`, `AdminDangerousAction` | Super Admin/Admin with mapped permission; announcement/alert workers | Read/write by explicit Admin permission and ownership. Background publishing/delivery uses a distinct system assertion and table allowlist. Dangerous actions still require fresh password/2FA at the API layer. |
 | `TrialReminderDelivery` | Trial reminder worker only | No ordinary user writes. Worker may claim one reminder key per business and create the corresponding owner notifications. |
 
+### Schema-to-matrix coverage audit — 2026-12-28
+
+A static comparison of the root `schema.prisma` against the table-group matrix above found **46 Prisma models and 46/46 explicitly named in the matrix**. This verifies inventory coverage only; it does not prove that every proposed actor or policy predicate matches the live database constraints.
+
+Before authoring policies, the following models need special handling because tenant ownership is indirect, global, or security-sensitive:
+
+- **Child rows without a direct `businessId`:** `OrderItem`, `CustomerInteraction`, `Consent`, and `CampaignMessage` must derive tenant access through their parent `Order`, `Customer`, or `Campaign` and verify the full relationship chain. Never infer tenant membership from a caller-supplied parent ID alone.
+- **Global catalog/configuration rows:** `PlanCatalog` and `SubscriptionUpiSettings` are not ordinary tenant-owned rows. Keep them behind narrow server-side read paths and explicit billing/Admin write permissions; do not create blanket anonymous table policies.
+- **Security and audit records:** `AuditLog`, `AdminPlatformSetting`, `AdminRecoveryRecord`, `AdminIncident`, `AdminDangerousAction`, `AdminTwoFactor`, and `AdminTwoFactorChallenge` require explicit actor/ownership predicates and backend-only handling for secrets, tokens, and evidence references.
+- **Queue/delivery records:** `AdminPushDelivery`, `AdminWebhookDelivery`, `CampaignMessage`, and `TrialReminderDelivery` need per-worker claim/update scopes. A worker must not gain general access to the corresponding owner configuration or unrelated queue rows.
+- **Records without a Prisma relation expressing the authorization path:** models such as `AuditLog`, `AdminTwoFactor`, `AdminTwoFactorChallenge`, `AdminPushSubscription`, `AdminPushDelivery`, `AdminAnnouncement`, `AdminRecoveryRecord`, `AdminIncident`, `AdminDangerousAction`, `AdminWebhookEndpoint`, `AdminWebhookDelivery`, `AdminAlertAction`, `AdminPlatformSetting`, `SubscriptionUpiSettings`, and `TrialReminderDelivery` need their ownership/actor rules specified from actual server call sites and database constraints, not assumed from a Prisma relation.
+
+The schema inventory is therefore complete at the model-name level, while the authorization design remains incomplete at the relationship, action, and runtime-call-site levels. This audit made no schema or application-code changes and does not authorize production RLS activation.
+
 ### Public and worker contexts still to prove
 
 - **Published-menu read:** context derived from the requested published menu/QR slug; no arbitrary tenant-wide menu read.
