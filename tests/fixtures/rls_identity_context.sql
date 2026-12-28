@@ -485,7 +485,7 @@ CREATE POLICY rls_test_public_scan_insert
       SELECT 1
         FROM public.rls_test_public_qr q
        WHERE q.id = qr_id
-         AND q.business_id = public.rls_test_public_customer.business_id
+         AND q.business_id = public.rls_test_public_scan.business_id
          AND q.active = TRUE
     )
   );
@@ -517,7 +517,7 @@ CREATE POLICY rls_test_public_menu_select
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_qr q
        WHERE q.id = private.current_public_qr_id()
-         AND q.business_id = public.rls_test_public_customer.business_id
+         AND q.business_id = public.rls_test_public_menu.business_id
          AND q.active = TRUE
     )
   );
@@ -612,11 +612,11 @@ CREATE POLICY rls_test_public_order_select
     )
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_menu m
-       WHERE m.id = menu_id AND m.business_id = public.rls_test_public_customer.business_id
+       WHERE m.id = menu_id AND m.business_id = public.rls_test_public_order.business_id
     )
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_qr q
-       WHERE q.id = qr_id AND q.business_id = public.rls_test_public_customer.business_id AND q.active = TRUE
+       WHERE q.id = qr_id AND q.business_id = public.rls_test_public_order.business_id AND q.active = TRUE
     )
   );
 CREATE POLICY rls_test_public_order_insert
@@ -636,11 +636,11 @@ CREATE POLICY rls_test_public_order_insert
     )
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_menu m
-       WHERE m.id = menu_id AND m.business_id = public.rls_test_public_customer.business_id
+       WHERE m.id = menu_id AND m.business_id = public.rls_test_public_order.business_id
     )
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_qr q
-       WHERE q.id = qr_id AND q.business_id = public.rls_test_public_customer.business_id AND q.active = TRUE
+       WHERE q.id = qr_id AND q.business_id = public.rls_test_public_order.business_id AND q.active = TRUE
     )
   );
 GRANT SELECT, INSERT ON public.rls_test_public_order TO repute_app_runtime;
