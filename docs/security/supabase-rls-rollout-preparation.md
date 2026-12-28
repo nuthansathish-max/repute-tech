@@ -724,3 +724,44 @@ A fresh platform-level read-only check reconfirmed the backup prerequisite and c
 - The current all-category Supabase issue checks returned no warning-or-higher findings for either project, and all three security/performance/health check categories completed. This does not override the explicit RLS policy gap or the missing backup/restore evidence.
 
 Official current backup reference: https://supabase.com/docs/guides/platform/backups. The documentation states daily automatic backups for Pro/Team/Enterprise, recommends CLI logical exports and off-site copies for Free projects, and notes that database backups exclude Storage API objects. No plan change, export, backup, restore, database write, or production setting change was made during this check.
+
+
+## Follow-up worker call-graph audit (2026-12-28)
+
+This section records a narrower call-graph audit of the active startup and worker functions. It is source-level evidence only; no runtime code, credentials, grants, policies, or deployment settings were changed.
+
+### Confirmed active startup path
+
+- `production.js` loads `db-pool.js`, applies the existing connection-pool URL tuning, loads compatibility routes, then imports `bootstrap.js`.
+- `bootstrap.js` imports `server.js`; the compatibility server module then imports the actual Express application in `server (1).js`.
+- `server (1).js` starts the review-sync, trial-reminder, and announcement schedulers with the shared `prisma` export from `db.js`.
+- `admin-management.js` is imported into the active server chain and starts its webhook/push loop using a five-second initial delay and a ten-second repeat interval.
+- The configured `npm start` command remains `node production.js`. The separately reviewed `bootstrap (1).js` remains an unconfirmed alternate entrypoint and is not included in this active-path conclusion.
+
+### Important push-queue boundary
+
+The source call graph distinguishes **event enqueueing** from **delivery dispatch**:
+
+- `queueAdminPushEvent()` is called by ordinary Admin and application request handlers as well as by scheduled jobs. It reads eligible Admin push subscriptions and active Admin access, inserts deduplicated `AdminPushDelivery` rows, and may trigger an immediate dispatch.
+- `dispatchAdminPushQueue()` performs delivery-only work: it resets stale SENDING rows, claims due delivery rows with `FOR UPDATE SKIP LOCKED`, sends Web Push requests, updates delivery/retry status, and deletes a subscription only after provider status 404/410.
+- Therefore, moving the entire `queueAdminPushEvent()` function behind a worker-only principal would break legitimate request-time event creation or force the worker principal to gain Admin-access and subscription-read powers. Keep request-side event authorization/enqueueing separate from the delivery worker. If immediate dispatch is retained, it must be an explicit handoff to the delivery worker, not an implicit use of the request principal for broad worker work.
+- The webhook worker is similarly distinct from webhook configuration APIs: its runtime reads endpoint secrets and audit events, inserts delivery rows, advances endpoint cursors, and updates retry state. It must not inherit endpoint-configuration or audit-mutation permissions.
+
+### Worker isolation implications
+
+1. Split review sync from platform trial-ending alert scans before granting separate identities; the current review scheduler combines both workloads.
+2. Keep trial reminder claims and notification creation in one atomic transaction, with database-enforced recipient/business ownership checks.
+3. Test announcement publication for idempotency and concurrent execution; its due-row query includes both SCHEDULED and PUBLISHED states.
+4. Extract the webhook/push timer from `admin-management.js` before assigning it a worker principal. Keep Admin HTTP configuration handlers on the request identity.
+5. Separate Admin push outbox creation from push delivery. Test the enqueue path under the authenticated request identity and the claim/delivery path under a dedicated worker identity.
+6. The active workers still receive the general shared Prisma client. No signed worker assertion is currently installed by these entry points; do not treat the existing worker assertion fixture as proof that runtime worker isolation is implemented.
+
+### Required isolated verification before rollout
+
+- For each worker, prove the permitted table/action set and deny unrelated Admin, tenant, customer, order, and payment operations.
+- Verify request-side push enqueue cannot forge an Admin actor, target inactive Admin accounts, or write arbitrary delivery endpoints.
+- Verify delivery workers cannot create/edit push subscriptions, webhook endpoints, endpoint secrets, Admin permissions, or audit events.
+- Exercise concurrent claims, duplicate events, stale SENDING recovery, retry ceilings/backoff, expired endpoint deletion, disabled webhook endpoints, and worker-key absence/rotation.
+- Run the real startup chain in an isolated environment and assert each timer is registered exactly once and receives only its intended worker-scoped database context.
+
+These findings refine the existing access matrix; they do not authorize production worker credentials, policy activation, or deployment.
