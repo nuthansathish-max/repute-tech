@@ -154,9 +154,14 @@ BEGIN
     IF v_payload->>'public_scope' = 'public_order'
        AND (
          jsonb_typeof(v_payload->'customer_phone_hash') IS DISTINCT FROM 'string'
-         OR v_payload->>'customer_phone_hash' !~ '^[a-fA-F0-9]{64}
-
-  END IF;
+         OR v_payload->>'customer_phone_hash' !~ '^[a-fA-F0-9]{64}$'
+         OR jsonb_typeof(v_payload->'order_id') IS DISTINCT FROM 'string'
+         OR COALESCE(v_payload->>'order_id', '') = ''
+         OR jsonb_typeof(v_payload->'interaction_id') IS DISTINCT FROM 'string'
+         OR COALESCE(v_payload->>'interaction_id', '') = ''
+       ) THEN
+      RETURN NULL;
+    END IF;
 
   v_key_id := v_payload->>'kid';
   v_issued_at := (v_payload->>'iat')::BIGINT;
