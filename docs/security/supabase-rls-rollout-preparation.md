@@ -435,7 +435,7 @@ Supabase Storage objects are not included in database backups; they require a se
 
 ## Runtime secret and RLS activation gate
 
-The production Render service exposes environment-variable names `DATABASE_URL` and `SUPABASE_SECRET_KEY`; the values were not accessed. The separate testing Render service currently has no `RLS_IDENTITY_HMAC_KEY`, `RLS_PUBLIC_HMAC_KEY`, or `PUBLIC_CUSTOMER_LOOKUP_HMAC_KEY` environment-variable names configured. The request-identity middleware remains opt-in and is not registered in the active Express startup path.
+The production Render service exposes environment-variable names `DATABASE_URL` and `SUPABASE_SECRET_KEY`; the values were not accessed. The production and testing Render services both lack the `RLS_IDENTITY_HMAC_KEY`, `RLS_PUBLIC_HMAC_KEY`, `PUBLIC_CUSTOMER_LOOKUP_HMAC_KEY`, and `RLS_REQUEST_CONTEXT_ENABLED` environment-variable names. The request-identity middleware remains opt-in and is not registered in the active Express startup path.
 
 Do not enable RLS enforcement in the application until the restricted runtime DB role, assertion keys, public customer lookup key, session bootstrap, public QR/menu lookup, public-order route integration, worker identities, and backup/restore drill are all verified in a disposable environment. No production RLS or key changes have been made.
 
