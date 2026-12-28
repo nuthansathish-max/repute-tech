@@ -354,6 +354,24 @@ Before authoring policies, the following models need special handling because te
 
 The schema inventory is therefore complete at the model-name level, while the authorization design remains incomplete at the relationship, action, and runtime-call-site levels. This audit made no schema or application-code changes and does not authorize production RLS activation.
 
+### Relation-path findings from the Prisma model definitions
+
+The following are concrete schema-level gaps to resolve before writing enforceable policies:
+
+- `BusinessCategory.businessId` and `BusinessDetails.businessId` are scalar ownership keys without declared Prisma relations to `Business`. Verify the physical foreign keys and existing data before relying on joins; add a migration only after a separately reviewed compatibility plan.
+- `ReviewSyncLog.businessId` and optional `locationId` have no declared Prisma relation. A policy must verify that a non-null location belongs to the same business and that a null location is permitted for the relevant sync operation.
+- `CustomerInteraction` and `Consent` reference only `Customer`; tenant checks must traverse `Customer.businessId`. `CampaignMessage` references a `Campaign` and optional `Customer`; enforce that both belong to the same business whenever `customerId` is non-null.
+- `Order` has independent `businessId`, optional `menuId`, and optional `customerId`. The database policy must verify that any supplied menu and customer belong to that same business. `OrderItem` references an order and optional menu item; enforce that the menu item belongs to the order's selected menu or signed multi-menu allowlist, not merely that the item exists.
+- `PlanRequest` and `SubscriptionPaymentSubmission` each carry both business and user identifiers. The latter also carries `planRequestId`; verify the payment submission's business/user pair matches the referenced request and that the user is an authorized member/owner for that business.
+- `AdminPermission` is owned through `AdminAccess`; `AdminInvitation` has inviter and accepted-user IDs but no declared Prisma relations. Token bootstrap and audit rules must validate those identities without granting general table reads.
+- Several Admin operational tables use scalar actor IDs rather than relations (`AuditLog`, `AdminAnnouncement`, `AdminRecoveryRecord`, `AdminIncident`, `AdminDangerousAction`, `AdminAlertAction`, `AdminPlatformSetting`). Authorize against the verified Admin identity and explicit permission/action matrix; do not infer trust from a caller-supplied actor ID.
+- `AdminWebhookDelivery.endpointId` and `auditId` have no declared Prisma relations. Validate endpoint ownership/availability and audit-event provenance in the worker path before allowing claim or delivery updates.
+- `AdminPushDelivery` duplicates endpoint cryptographic material and is not related to `AdminPushSubscription` in the Prisma model. Treat delivery payload and endpoint credentials as highly sensitive; define retention, revocation, and worker claim boundaries independently.
+- `AdminTwoFactor` and `AdminTwoFactorChallenge` have no relation to `User` in Prisma. Policies must bind `userId` to the authenticated Admin identity and enforce challenge expiry/attempt limits in trusted server-side functions.
+- `TrialReminderDelivery` uses a composite primary key (`businessId`, `reminderKey`) but declares no Prisma relation to `Business`. Verify the business exists and is eligible in the trusted worker path before inserting the idempotency record.
+
+These findings are schema-derived design requirements, not claims that the corresponding physical database constraints or current route validations already exist. Before policy rollout, reconcile them against the live PostgreSQL catalog and actual Prisma query call sites in an isolated database. No production changes are authorized by this audit.
+
 ### Public and worker contexts still to prove
 
 - **Published-menu read:** context derived from the requested published menu/QR slug; no arbitrary tenant-wide menu read.
