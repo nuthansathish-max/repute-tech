@@ -8,7 +8,13 @@ await import('../customer-order-and-owner-management.js');
 
 test('authoritative module registers its order routes before the legacy duplicate when imported first', async () => {
   const app = express();
-  const server = await app.listen(0, '127.0.0.1');
+  let listenTimer;
+  const server = await Promise.race([
+    app.listen(0, '127.0.0.1'),
+    new Promise((_, reject) => {
+      listenTimer = setTimeout(() => reject(new Error('Public-order route registration did not finish before the listen timeout')), 5000);
+    })
+  ]).finally(() => clearTimeout(listenTimer));
 
   try {
     const stack = app._router?.stack || app.router?.stack || [];
