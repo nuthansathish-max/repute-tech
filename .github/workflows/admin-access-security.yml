@@ -137,6 +137,7 @@ jobs:
           node --check business-status.js
           node --check customerJourney.js
           node --check tests/admin-prisma-singleton.test.js
+          node --check tests/production-prisma-import-graph.test.js
           node --check tests/rls-identity-context.integration.test.js
           node --check authoritative-public-order.js
           node --check customer-order-and-owner-management.js
@@ -203,7 +204,9 @@ jobs:
       - name: Run Admin access tests
         run: npm run test:admin-access
       - name: Verify active Prisma singleton usage
-        run: node --test tests/admin-prisma-singleton.test.js
+        run: |
+          node --test tests/admin-prisma-singleton.test.js
+          node --test tests/production-prisma-import-graph.test.js
       - name: Run Admin invitation email tests
         run: npm run test:admin-invitation-email
       - name: Run Admin password recovery email tests
