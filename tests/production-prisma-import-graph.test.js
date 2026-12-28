@@ -59,14 +59,18 @@ test('configured production entrypoint has no standalone Prisma clients in its r
 
   const graph = await productionImportGraph();
   const standaloneClients = [];
+  const computedDynamicImports = [];
+  const runtimeDdlModules = [];
   for (const file of graph) {
-    if (path.basename(file) === 'db.js') continue;
     const source = await readFile(file, 'utf8');
-    if (/new\s+PrismaClient\s*\(/.test(source)) {
-      standaloneClients.push(path.relative(root, file));
-    }
+    const relative = path.relative(root, file);
+    if (/\bimport\s*\(\s*(?!['"])/.test(source)) computedDynamicImports.push(relative);
+    if (/\b(?:CREATE|ALTER|DROP)\s+(?:TABLE|INDEX|TYPE|FUNCTION|POLICY|ROLE)\b/i.test(source)) runtimeDdlModules.push(relative);
+    if (path.basename(file) !== 'db.js' && /new\s+PrismaClient\s*\(/.test(source)) standaloneClients.push(relative);
   }
   assert.deepEqual(standaloneClients, []);
+  assert.deepEqual(computedDynamicImports, []);
+  assert.deepEqual(runtimeDdlModules, []);
   assert.ok(graph.includes(path.join(root, 'server (1).js')));
   assert.ok(!graph.includes(path.join(root, 'bootstrap (1).js')));
   assert.ok(!graph.includes(path.join(root, 'public-hub.js')));
