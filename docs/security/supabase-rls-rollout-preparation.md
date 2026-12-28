@@ -469,3 +469,11 @@ This is integration wiring only, not production activation. The database helper 
 ### Production connection-role recheck — 2026-12-28
 
 A read-only snapshot of `pg_stat_activity` grouped by database user, application name, and connection state showed only Supabase-managed connections at the instant queried (PostgREST/authenticator, management API/postgres, pg_net/postgres, and Supabase admin/monitoring services). No Render application connection was visible in that snapshot. This does **not** establish which role the Render application uses; connection pools may be idle, disconnected, or not present at query time. Runtime DB role verification remains an activation gate. Do not infer that the application connects as `postgres` from the management API row.
+
+### Render service and environment configuration recheck — 2026-12-28
+
+Read-only Render inspection confirms the production web service `reputetechs.in` is configured to deploy from `main` with commit-triggered auto-deploy. The isolated testing service `reputetech-admin-testing` is configured to deploy from `feature/admin-account-recovery` with auto-deploy disabled. Neither service is currently configured to run this preparation branch, and no deployment was triggered.
+
+The production service exposes the environment-variable names `DATABASE_URL` and `SUPABASE_SECRET_KEY` (along with its existing application configuration), but values were not accessed. A repository-wide GitHub code search for the literal `SUPABASE_SECRET_KEY` returned no indexed matches; this is not proof that runtime code never reads it dynamically or through a deployment wrapper. The testing service exposes only `DATABASE_URL`, `FRONTEND_ORIGIN`, `SESSION_SECRET`, and Admin recovery test configuration names; it has no RLS identity key names. Both services therefore remain unconfigured for the RLS request-context rollout.
+
+The current Render topology also confirms why the feature branch cannot be treated as deployed: production tracks `main`, and the isolated testing service tracks a different branch. Do not change either branch binding or trigger a deployment as part of this preparation-only phase.
