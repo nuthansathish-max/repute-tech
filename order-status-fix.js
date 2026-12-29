@@ -38,9 +38,9 @@ async function updateOrderStatus(req,res,next){
       if(!member)return res.status(403).json({error:'Business access denied'});
     }
     const status=String(req.body?.status||'').toUpperCase();
-    const allowed=['PENDING','ACCEPTED','DELIVERED','CANCELLED'];
-    if(!allowed.includes(status))return res.status(400).json({error:'Invalid order status. Use PENDING, ACCEPTED, DELIVERED or CANCELLED.'});
-    const transitions={PENDING:['PENDING','ACCEPTED','CANCELLED'],ACCEPTED:['ACCEPTED','DELIVERED','CANCELLED'],DELIVERED:['DELIVERED'],CANCELLED:['CANCELLED']};
+    const allowed=['PENDING','ACCEPTED','PREPARING','DELIVERED','CANCELLED'];
+    if(!allowed.includes(status))return res.status(400).json({error:'Invalid order status. Use PENDING, ACCEPTED, PREPARING, DELIVERED or CANCELLED.'});
+    const transitions={PENDING:['PENDING','ACCEPTED','CANCELLED'],ACCEPTED:['ACCEPTED','PREPARING','DELIVERED','CANCELLED'],PREPARING:['PREPARING','DELIVERED','CANCELLED'],DELIVERED:['DELIVERED'],CANCELLED:['CANCELLED']};
     if(!transitions[order.status]?.includes(status)){
       if(order.status==='DELIVERED')return res.status(400).json({error:'Delivered orders cannot be changed.'});
       if(order.status==='CANCELLED')return res.status(400).json({error:'Cancelled orders cannot be changed.'});
