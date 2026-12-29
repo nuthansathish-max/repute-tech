@@ -80,7 +80,7 @@ function register(app){
         return res.status(403).json({error:'Orders is disabled by the platform administrator or your subscription plan.',feature:'ORDERS',featureDisabled:true});
       }
       const status=String(req.body?.status||'').toUpperCase();
-      const transitions={PENDING:['ACCEPTED','CANCELLED'],ACCEPTED:['DELIVERED','CANCELLED'],DELIVERED:[],CANCELLED:[]};
+      const transitions={PENDING:['ACCEPTED','CANCELLED'],ACCEPTED:['PREPARING','DELIVERED','CANCELLED'],PREPARING:['DELIVERED','CANCELLED'],DELIVERED:[],CANCELLED:[]};
       if(!Object.prototype.hasOwnProperty.call(transitions,order.status)||!transitions[order.status].includes(status)){
         if(status===order.status)return res.json({ok:true,order});
         return res.status(400).json({error:'This order can no longer move from '+order.status+' to '+status+'.'});
