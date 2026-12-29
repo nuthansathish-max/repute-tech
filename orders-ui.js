@@ -138,7 +138,7 @@
     const kitchenCount=(counts.ACCEPTED||0)+(counts.PREPARING||0);
     if($('kitchenQueueCount'))$('kitchenQueueCount').textContent=kitchenCount;
     summary.innerHTML='<div class="card"><div class="label">New orders</div><div class="value">'+counts.PENDING+'</div></div><div class="card"><div class="label">In kitchen</div><div class="value">'+counts.ACCEPTED+'</div></div><div class="card"><div class="label">Ready</div><div class="value">'+counts.DELIVERED+'</div></div><div class="card"><div class="label">Declined</div><div class="value">'+counts.CANCELLED+'</div></div>';
-    const visible=activeOrderView==='kitchen'?latestOrders.filter(o=>o.status==='ACCEPTED'):latestOrders;
+    const visible=activeOrderView==='kitchen'?latestOrders.filter(o=>o.status==='ACCEPTED'||o.status==='PREPARING'):latestOrders;
     if(!visible.length){
       list.innerHTML='<div class="order-empty">'+(activeOrderView==='kitchen'?'<div style="font-size:30px;margin-bottom:8px">🍃</div><strong>Kitchen is all clear</strong><div class="sub" style="margin-top:6px">Orders sent from the Orders tab will appear here.</div>':'<strong>No customer orders yet</strong><div class="sub" style="margin-top:6px">New orders from your published menu will appear here.</div>')+'</div>';
       return;
