@@ -105,7 +105,7 @@
     return orders.map(order=>({...order,dailyOrderNumber:numbers.get(String(order.id))??null}));
   }
   function formatPreparingElapsed(startValue){const start=new Date(startValue).getTime();const elapsed=Math.max(0,Math.floor((Date.now()-(Number.isFinite(start)?start:Date.now()))/1000));const hours=Math.floor(elapsed/3600),minutes=Math.floor((elapsed%3600)/60),seconds=elapsed%60;return hours>0?hours+':'+String(minutes).padStart(2,'0')+':'+String(seconds).padStart(2,'0'):String(minutes).padStart(2,'0')+':'+String(seconds).padStart(2,'0')}
-  function updatePreparingTimers(){document.querySelectorAll('#orders [data-preparing-start]').forEach(el=>{el.textContent='⏱ Preparing · '+formatPreparingElapsed(el.dataset.preparingStart)})}
+  function updatePreparingTimers(){document.querySelectorAll('#orders [data-preparing-start]').forEach(el=>{el.textContent=formatPreparingElapsed(el.dataset.preparingStart)})}
   function renderOrderCard(o,view){
     const status=String(o.status||'PENDING').toUpperCase();
     const kitchen=view==='kitchen';
