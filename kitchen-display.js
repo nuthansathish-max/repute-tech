@@ -10,7 +10,7 @@ function formatPreparingElapsed(startValue){
  const hours=Math.floor(elapsed/3600),minutes=Math.floor((elapsed%3600)/60),seconds=elapsed%60;
  return hours>0?`${hours}:${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}`:`${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}`;
 }
-function updateTimers(){document.querySelectorAll('[data-preparing-start]').forEach(el=>{el.textContent='⏱ Preparing · '+formatPreparingElapsed(el.dataset.preparingStart);});}
+function updateTimers(){document.querySelectorAll('[data-preparing-start]').forEach(el=>{el.textContent=formatPreparingElapsed(el.dataset.preparingStart);});}
 const moneyTime=value=>{const date=new Date(value);return Number.isNaN(date.getTime())?'':date.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})};
 const localDayKey=value=>{const date=new Date(value);if(Number.isNaN(date.getTime()))return '';return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0')};
 const displayDate=value=>{const date=new Date(value);if(Number.isNaN(date.getTime()))return '';return String(date.getDate()).padStart(2,'0')+'/'+String(date.getMonth()+1).padStart(2,'0')+'/'+date.getFullYear()};
