@@ -49,6 +49,8 @@ const PUBLIC_FRONTEND_ASSETS = new Set([
   '/index.html',
   '/app-enhancements.js',
   '/orders-ui.js',
+  '/kitchen-display.html',
+  '/kitchen-display.js',
   '/auth-enhancements.js',
   '/reliability-enhancements.js',
   '/manual-subscription-upi-owner.js',
