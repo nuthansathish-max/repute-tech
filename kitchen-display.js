@@ -5,8 +5,17 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const api=async(url,options={})=>{const response=await fetch('/api'+url,{credentials:'include',cache:'no-store',headers:{'content-type':'application/json',...(options.headers||{})},...options});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Request failed');return data};
 let businessId=null,orders=[],signature='',busy=false,interval=null,lastError='';
 const moneyTime=value=>{const date=new Date(value);return Number.isNaN(date.getTime())?'':date.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})};
+const localDayKey=value=>{const date=new Date(value);if(Number.isNaN(date.getTime()))return '';return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0')};
+const displayDate=value=>{const date=new Date(value);if(Number.isNaN(date.getTime()))return '';return String(date.getDate()).padStart(2,'0')+'/'+String(date.getMonth()+1).padStart(2,'0')+'/'+date.getFullYear()};
+function addDailyOrderNumbers(allOrders){
+ const sorted=[...allOrders].sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt)||String(a.id).localeCompare(String(b.id)));
+ const counters=new Map();
+ const numbered=new Map();
+ sorted.forEach(order=>{const day=localDayKey(order.createdAt);if(!day)return;const next=(counters.get(day)||0)+1;counters.set(day,next);numbered.set(String(order.id),next)});
+ return allOrders.map(order=>({...order,dailyOrderNumber:numbered.get(String(order.id))??null}));
+}
 function render(next){
- const nextSignature=JSON.stringify(next.map(o=>({id:o.id,status:o.status,updatedAt:o.updatedAt,items:o.items,createdAt:o.createdAt,orderNumber:o.orderNumber,menu:o.menu})));
+ const nextSignature=JSON.stringify(next.map(o=>({id:o.id,status:o.status,updatedAt:o.updatedAt,items:o.items,createdAt:o.createdAt,orderNumber:o.orderNumber,dailyOrderNumber:o.dailyOrderNumber,menu:o.menu})));
  if(nextSignature===signature)return;
  const oldIds=new Set(orders.map(o=>String(o.id)));orders=next;signature=nextSignature;
  $('orderCount').textContent=String(orders.length);
@@ -15,17 +24,20 @@ function render(next){
   const fresh=!oldIds.has(String(o.id));
   const dishes=(o.items||[]).map(i=>'<div class="dish"><span>'+esc(i.itemName)+'</span><span class="qty">× '+Number(i.quantity||0)+'</span></div>').join('');
   const created=new Date(o.createdAt);
-  const date=Number.isNaN(created.getTime())?'':created.toLocaleDateString();
+  const date=displayDate(o.createdAt);
   const time=moneyTime(o.createdAt);
-  return '<article class="order'+(fresh?' new':'')+'" data-order="'+esc(o.id)+'"><div class="order-head"><div class="number">'+esc(o.orderNumber||'Order')+'</div><div class="time">'+esc(time)+'</div></div><div class="items">'+(dishes||'<div class="dish">Item details unavailable</div>')+'</div><div class="meta"><span>📅 '+esc(date)+'</span><span>🕒 '+esc(time)+'</span><span>🍽 '+esc(o.menu?.name||'Menu')+'</span></div><div class="actions"><button class="action ready" data-status="DELIVERED" type="button">✓ Mark Ready</button><button class="action decline" data-status="CANCELLED" type="button">Decline</button></div></article>';
+  const orderLabel=o.dailyOrderNumber?'Order #'+o.dailyOrderNumber:'Order';
+  return '<article class="order'+(fresh?' new':'')+'" data-order="'+esc(o.id)+'"><div class="order-head"><div class="number">'+esc(orderLabel)+'</div><div class="time">'+esc(time)+'</div></div><div class="items">'+(dishes||'<div class="dish">Item details unavailable</div>')+'</div><div class="meta"><span>📅 '+esc(date)+'</span><span>🕒 '+esc(time)+'</span><span>🍽 '+esc(o.menu?.name||'Menu')+'</span></div><div class="actions"><button class="action ready" data-status="DELIVERED" type="button">✓ Mark Ready</button><button class="action decline" data-status="CANCELLED" type="button">Decline</button></div></article>';
  }).join('');
 }
 async function load(){
  if(busy)return;busy=true;
  try{
   if(!businessId){const list=await api('/businesses');const selected=Array.isArray(list)?list[0]:null;if(!selected?.id)throw new Error('No business is available for this account. Please sign in to the business workspace.');businessId=selected.id;$('businessName').textContent=(selected.name||'Restaurant')+' · Kitchen';}
-  const data=await api('/businesses/'+encodeURIComponent(businessId)+'/orders?status=ACCEPTED');
-  const accepted=Array.isArray(data)?data.filter(o=>String(o.status).toUpperCase()==='ACCEPTED'):[];
+  const data=await api('/businesses/'+encodeURIComponent(businessId)+'/orders');
+  const allOrders=Array.isArray(data)?data:[];
+  const numbered=addDailyOrderNumbers(allOrders);
+  const accepted=numbered.filter(o=>String(o.status).toUpperCase()==='ACCEPTED');
   render(accepted);lastError='';$('liveText').textContent='Live · updates every 1.5 sec';
  }catch(error){
   lastError=error.message||'Unable to load kitchen orders';$('liveText').textContent='Connection issue';
