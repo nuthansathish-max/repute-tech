@@ -65,6 +65,6 @@ async function update(button,id,status){
 $('orders').addEventListener('click',event=>{const button=event.target.closest('[data-status]');if(!button)return;const card=button.closest('[data-order]');if(card)update(button,card.dataset.order,button.dataset.status)});
 $('refresh').addEventListener('click',async()=>{const button=$('refresh');if(!button||button.disabled)return;button.disabled=true;button.textContent='Refreshing…';try{while(busy)await new Promise(resolve=>setTimeout(resolve,100));await load();}finally{button.disabled=false;button.textContent='Refresh';}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
-load();interval=setInterval(()=>{if(!document.hidden)load()},1500);clockInterval=setInterval(updateTimers,1000);
+load();interval=setInterval(()=>{if(!document.hidden)load()},1000);clockInterval=setInterval(updateTimers,1000);
 window.addEventListener('beforeunload',()=>{if(interval)clearInterval(interval);if(clockInterval)clearInterval(clockInterval)});
 })();
