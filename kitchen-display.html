@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#17231a">
+<meta name="robots" content="noindex,nofollow">
+<title>Kitchen Display · reputetechs.in</title>
+<style>
+:root{color-scheme:light;--bg:#f4f3e9;--card:#fffefa;--ink:#263329;--muted:#718071;--line:#dfe5da;--green:#526f55;--green2:#3f5b43;--red:#a9433b;--amber:#9a6b1d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+header{position:sticky;top:0;z-index:5;background:#17231a;color:#fff;padding:18px clamp(16px,3vw,36px);display:flex;align-items:center;justify-content:space-between;gap:18px;box-shadow:0 5px 22px #17231a22}
+.brand{min-width:0}.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#c0d0bd;font-weight:800}.brand h1{margin:4px 0 0;font-size:clamp(22px,3vw,32px);letter-spacing:-.04em}.head-right{display:flex;align-items:center;gap:12px}.live{display:flex;align-items:center;gap:8px;border:1px solid #ffffff30;background:#ffffff12;border-radius:999px;padding:9px 13px;font-size:12px;font-weight:800;white-space:nowrap}.dot{width:9px;height:9px;border-radius:50%;background:#72d58a;box-shadow:0 0 0 4px #72d58a22}.refresh{border:1px solid #ffffff35;color:#fff;background:#ffffff12;border-radius:10px;padding:10px 13px;font:inherit;font-weight:750;cursor:pointer}.refresh:disabled{opacity:.6}
+main{max-width:1600px;margin:0 auto;padding:22px clamp(14px,2.5vw,32px) 40px}.summary{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}.summary h2{margin:0;font-size:18px}.summary p{margin:4px 0 0;color:var(--muted);font-size:13px}.count{background:#e2ebdf;color:var(--green2);border-radius:12px;padding:9px 14px;font-weight:900;font-size:19px;min-width:48px;text-align:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:15px}.order{background:var(--card);border:1px solid var(--line);border-radius:17px;padding:17px;box-shadow:0 8px 22px #344a3510;animation:arrive .22s ease-out}.order.new{border-color:#8eb58c;box-shadow:0 0 0 2px #8eb58c33,0 8px 22px #344a3510}.order-head{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:12px}.number{font-size:20px;font-weight:900;letter-spacing:-.03em}.time{font-size:12px;font-weight:750;color:var(--muted);text-align:right}.items{display:grid;gap:9px;padding:15px 0}.dish{display:flex;justify-content:space-between;gap:14px;font-size:clamp(16px,1.5vw,19px);font-weight:750}.qty{flex:none;min-width:42px;text-align:center;background:#edf2e9;color:var(--green2);border-radius:9px;padding:5px 9px;font-weight:900}.meta{display:flex;flex-wrap:wrap;gap:8px 14px;color:var(--muted);font-size:12px;padding:10px 0 13px;border-top:1px solid var(--line)}.actions{display:flex;gap:9px}.action{flex:1;border:0;border-radius:11px;padding:12px 13px;font:inherit;font-size:14px;font-weight:850;cursor:pointer}.ready{background:var(--green);color:#fff}.decline{background:#fff0ed;color:var(--red);border:1px solid #f0d1cc}.action:disabled{opacity:.55;cursor:wait}.empty,.error{background:var(--card);border:1px dashed #cdd8c9;border-radius:18px;padding:clamp(30px,6vw,70px) 20px;text-align:center}.empty .symbol{font-size:42px;margin-bottom:10px}.empty h2{margin:0;font-size:22px}.empty p,.error p{color:var(--muted);margin:8px 0 0;font-size:14px}.error{border-color:#e5b7b0;color:var(--red)}footer{text-align:center;color:#829080;font-size:11px;padding:20px}
+@keyframes arrive{from{opacity:.5;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:620px){header{align-items:flex-start}.head-right{flex-direction:column;align-items:flex-end;gap:7px}.refresh{padding:8px 10px}.summary{align-items:flex-start}.grid{grid-template-columns:1fr}.order{padding:14px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><div class="eyebrow" id="businessName">reputetechs.in · Kitchen</div><h1>Kitchen Display</h1></div><div class="head-right"><div class="live"><span class="dot"></span><span id="liveText">Connecting…</span></div><button class="refresh" id="refresh" type="button">Refresh</button></div></header>
+<main><div class="summary"><div><h2>Incoming preparation queue</h2><p>Orders sent from the Orders page appear here automatically.</p></div><div class="count" id="orderCount">0</div></div><section class="grid" id="orders" aria-live="polite"><div class="empty"><div class="symbol">🍃</div><h2>Loading kitchen orders</h2><p>Connecting to your restaurant…</p></div></section></main>
+<footer>Kitchen-only workspace · reputetechs.in</footer>
+<script src="/kitchen-display.js"></script>
+</body></html>
