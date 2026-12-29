@@ -91,6 +91,13 @@
   const money=n=>'₹'+Number(n||0).toFixed(2);
   function updateBadge(n){['ordersBadge','ordersBadgeMobile'].forEach(id=>{const e=$(id);if(e){e.textContent=n;e.style.display=n?'inline-block':'none'}})}
   function statusLabel(status){return status==='PENDING'?'Pending':status==='ACCEPTED'?'In kitchen':status==='DELIVERED'?'Ready':status==='CANCELLED'?'Declined':status}
+  const orderDayKey=value=>{const date=new Date(value);if(Number.isNaN(date.getTime()))return '';return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0')};
+  function withDailyOrderNumbers(orders){
+    const sorted=[...orders].sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt)||String(a.id).localeCompare(String(b.id)));
+    const counters=new Map(),numbers=new Map();
+    sorted.forEach(order=>{const day=orderDayKey(order.createdAt);if(!day)return;const next=(counters.get(day)||0)+1;counters.set(day,next);numbers.set(String(order.id),next)});
+    return orders.map(order=>({...order,dailyOrderNumber:numbers.get(String(order.id))??null}));
+  }
   function renderOrderCard(o,view){
     const status=String(o.status||'PENDING').toUpperCase();
     const kitchen=view==='kitchen';
@@ -113,9 +120,9 @@
       : created.toLocaleString();
     const meta=[dateTime,o.menu?.name||'',!kitchen&&o.notes?'Note: '+o.notes:''].filter(Boolean).map(esc).join(' · ');
     if(kitchen){
-      return '<article class="order-card" data-order-id="'+esc(o.id)+'"><div class="order-card-head"><div style="font-size:16px;font-weight:900;color:#293a2d">'+esc(o.orderNumber)+'</div></div><div class="order-items">'+(items||'<div>No item details available.</div>')+'</div><div class="sub" style="line-height:1.6">'+meta+'</div>'+(actions.length?'<div class="order-actions">'+actions.join('')+'</div>':'')+'</article>';
+      return '<article class="order-card" data-order-id="'+esc(o.id)+'"><div class="order-card-head"><div style="font-size:16px;font-weight:900;color:#293a2d">'+esc(o.dailyOrderNumber?'Order #'+o.dailyOrderNumber:'Order')+'</div></div><div class="order-items">'+(items||'<div>No item details available.</div>')+'</div><div class="sub" style="line-height:1.6">'+meta+'</div>'+(actions.length?'<div class="order-actions">'+actions.join('')+'</div>':'')+'</article>';
     }
-    return '<article class="order-card" data-order-id="'+esc(o.id)+'"><div class="order-card-head"><div><div style="font-size:16px;font-weight:900;color:#293a2d">'+esc(o.orderNumber)+'</div><div class="sub" style="margin-top:5px">'+esc(o.customerName)+(o.customerPhone?' · '+esc(o.customerPhone):'')+'</div></div><span class="order-status '+status.toLowerCase()+'">'+esc(statusLabel(status))+'</span></div><div class="order-items">'+(items||'<div>No item details available.</div>')+'</div><div class="sub" style="line-height:1.6">'+meta+'</div><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px"><span class="sub">Pay at store</span><strong style="font-size:19px;color:#293a2d">'+money(o.total)+'</strong></div>'+(actions.length?'<div class="order-actions">'+actions.join('')+'</div>':'')+'</article>';
+    return '<article class="order-card" data-order-id="'+esc(o.id)+'"><div class="order-card-head"><div><div style="font-size:16px;font-weight:900;color:#293a2d">'+esc(o.dailyOrderNumber?'Order #'+o.dailyOrderNumber:'Order')+'</div><div class="sub" style="margin-top:5px">'+esc(o.customerName)+(o.customerPhone?' · '+esc(o.customerPhone):'')+'</div></div><span class="order-status '+status.toLowerCase()+'">'+esc(statusLabel(status))+'</span></div><div class="order-items">'+(items||'<div>No item details available.</div>')+'</div><div class="sub" style="line-height:1.6">'+meta+'</div><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px"><span class="sub">Pay at store</span><strong style="font-size:19px;color:#293a2d">'+money(o.total)+'</strong></div>'+(actions.length?'<div class="order-actions">'+actions.join('')+'</div>':'')+'</article>';
   }
   function renderOrders(){
     const list=$('ordersList'),summary=$('orderSummary');if(!list||!summary)return;
@@ -161,7 +168,7 @@
           return;
         }
         const orders=await api('/businesses/'+encodeURIComponent(businessId)+'/orders');
-        const nextOrders=Array.isArray(orders)?orders:[];
+        const nextOrders=withDailyOrderNumbers(Array.isArray(orders)?orders:[]);
         const nextSignature=JSON.stringify(nextOrders);
         ordersInitialized=true;
         if(nextSignature!==ordersSignature){
