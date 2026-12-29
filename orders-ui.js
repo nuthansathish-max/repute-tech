@@ -174,7 +174,14 @@
           return;
         }
         const orders=await api('/businesses/'+encodeURIComponent(businessId)+'/orders');
-        const nextOrders=withDailyOrderNumbers(Array.isArray(orders)?orders:[]);
+        const allNumbered=withDailyOrderNumbers(Array.isArray(orders)?orders:[]);
+        const terminalRetentionMs=10*60*1000;
+        const nextOrders=allNumbered.filter(order=>{
+          const status=String(order.status||'').toUpperCase();
+          if(status!=='DELIVERED'&&status!=='CANCELLED')return true;
+          const terminalAt=new Date(order.updatedAt||order.createdAt).getTime();
+          return !Number.isFinite(terminalAt)||Date.now()-terminalAt<terminalRetentionMs;
+        });
         const nextSignature=JSON.stringify(nextOrders);
         ordersInitialized=true;
         if(nextSignature!==ordersSignature){
