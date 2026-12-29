@@ -15,7 +15,7 @@ function addDailyOrderNumbers(allOrders){
  return allOrders.map(order=>({...order,dailyOrderNumber:numbered.get(String(order.id))??null}));
 }
 function render(next){
- const nextSignature=JSON.stringify(next.map(o=>({id:o.id,status:o.status,updatedAt:o.updatedAt,items:o.items,createdAt:o.createdAt,orderNumber:o.orderNumber,menu:o.menu})));
+ const nextSignature=JSON.stringify(next.map(o=>({id:o.id,status:o.status,updatedAt:o.updatedAt,items:o.items,createdAt:o.createdAt,orderNumber:o.orderNumber,dailyOrderNumber:o.dailyOrderNumber,menu:o.menu})));
  if(nextSignature===signature)return;
  const oldIds=new Set(orders.map(o=>String(o.id)));orders=next;signature=nextSignature;
  $('orderCount').textContent=String(orders.length);
