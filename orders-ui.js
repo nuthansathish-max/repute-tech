@@ -76,6 +76,11 @@
       '</style><div class="card order-workspace"><div class="row" style="justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap"><div><div class="section-title">Orders &amp; Kitchen</div><div class="sub">Receive customer orders, send them to the kitchen, and track preparation.</div></div><button class="btn secondary" id="reloadOrders" type="button">Reload</button></div><div class="order-tabs" role="tablist" aria-label="Order workspace"><button class="order-tab active" id="ordersTab" type="button" role="tab" aria-selected="true" data-order-view="orders">Orders</button><button class="order-tab" id="kitchenTab" type="button" role="button" aria-label="Open Kitchen Display in a new tab" data-order-view="kitchen">Kitchen Display ↗ <span class="tab-count" id="kitchenQueueCount">0</span></button></div><div id="orderSummary" class="grid order-summary" style="grid-template-columns:repeat(4,1fr);margin:14px 0"></div><div id="ordersList" class="list"></div></div>';
     main.appendChild(s);
     $('reloadOrders').addEventListener('click',loadOrders);
+    const timerSelect=$('kitchenTimerMinutes');
+    const timerKey=()=>`repute-kitchen-timer-${window.reputeBusinessId||'current'}`;
+    const savedTimer=Number(localStorage.getItem(timerKey())||10);timerSelect.value=String([5,10,15,20,25,30,45,60].includes(savedTimer)?savedTimer:10);
+    timerSelect.addEventListener('change',()=>{localStorage.setItem(timerKey(),String(Number(timerSelect.value)||10));notify(`Kitchen timer set to ${timerSelect.value} minutes.`)});
+    window.addEventListener('storage',event=>{if(event.key===timerKey()&&timerSelect)timerSelect.value=event.newValue||'10'});
     s.querySelectorAll('[data-order-view]').forEach(btn=>btn.addEventListener('click',()=>{if(btn.dataset.orderView==='kitchen'){const tab=window.open('/kitchen-display.html','_blank');if(tab)tab.opener=null;else notify('Allow pop-ups to open Kitchen Display in a new tab.');return;}setOrderView('orders')}));
     $('ordersList').addEventListener('click',e=>{const btn=e.target.closest('[data-next-status]');if(!btn)return;updateOrderStatus(btn.dataset.orderId,btn.dataset.nextStatus,btn)});
   }
@@ -90,7 +95,7 @@
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
   const money=n=>'₹'+Number(n||0).toFixed(2);
   function updateBadge(n){['ordersBadge','ordersBadgeMobile'].forEach(id=>{const e=$(id);if(e){e.textContent=n;e.style.display=n?'inline-block':'none'}})}
-  function statusLabel(status){return status==='PENDING'?'Pending':status==='ACCEPTED'?'In kitchen':status==='DELIVERED'?'Ready':status==='CANCELLED'?'Declined':status}
+  function statusLabel(status){return status==='PENDING'?'Pending':status==='ACCEPTED'?'In kitchen':status==='PREPARING'?'Preparing':status==='DELIVERED'?'Ready':status==='CANCELLED'?'Declined':status}
   const orderDayKey=value=>{const date=new Date(value);if(Number.isNaN(date.getTime()))return '';return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0')};
   function withDailyOrderNumbers(orders){
     const sorted=[...orders].sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt)||String(a.id).localeCompare(String(b.id)));
@@ -110,7 +115,8 @@
       actions.push('<button class="order-action send" type="button" data-order-id="'+esc(o.id)+'" data-next-status="ACCEPTED">Send to Kitchen →</button>');
       actions.push('<button class="order-action decline" type="button" data-order-id="'+esc(o.id)+'" data-next-status="CANCELLED">Cancel order</button>');
     }
-    if(kitchen&&status==='ACCEPTED'){
+    if(kitchen&&(status==='ACCEPTED'||status==='PREPARING')){
+      if(status==='ACCEPTED')actions.push('<button class="order-action send" type="button" data-order-id="'+esc(o.id)+'" data-next-status="PREPARING">Mark Preparing</button>');
       actions.push('<button class="order-action ready" type="button" data-order-id="'+esc(o.id)+'" data-next-status="DELIVERED">✓ Mark Ready</button>');
       actions.push('<button class="order-action decline" type="button" data-order-id="'+esc(o.id)+'" data-next-status="CANCELLED">Decline order</button>');
     }
@@ -126,10 +132,10 @@
   }
   function renderOrders(){
     const list=$('ordersList'),summary=$('orderSummary');if(!list||!summary)return;
-    const counts={PENDING:0,ACCEPTED:0,DELIVERED:0,CANCELLED:0};
+    const counts={PENDING:0,ACCEPTED:0,PREPARING:0,DELIVERED:0,CANCELLED:0};
     latestOrders.forEach(o=>{counts[o.status]=(counts[o.status]||0)+1});
     updateBadge(counts.PENDING);
-    const kitchenCount=counts.ACCEPTED||0;
+    const kitchenCount=(counts.ACCEPTED||0)+(counts.PREPARING||0);
     if($('kitchenQueueCount'))$('kitchenQueueCount').textContent=kitchenCount;
     summary.innerHTML='<div class="card"><div class="label">New orders</div><div class="value">'+counts.PENDING+'</div></div><div class="card"><div class="label">In kitchen</div><div class="value">'+counts.ACCEPTED+'</div></div><div class="card"><div class="label">Ready</div><div class="value">'+counts.DELIVERED+'</div></div><div class="card"><div class="label">Declined</div><div class="value">'+counts.CANCELLED+'</div></div>';
     const visible=activeOrderView==='kitchen'?latestOrders.filter(o=>o.status==='ACCEPTED'):latestOrders;
@@ -185,10 +191,10 @@
   }
   async function updateOrderStatus(id,status,button){
     if(status==='CANCELLED'&&!confirm(status==='CANCELLED'&&activeOrderView==='kitchen'?'Decline this order? It will be marked as declined in Orders.':'Cancel this order?'))return;
-    if(button){button.disabled=true;button.textContent=status==='ACCEPTED'?'Sending…':status==='DELIVERED'?'Updating…':'Declining…'}
+    if(button){button.disabled=true;button.textContent=status==='ACCEPTED'?'Sending…':status==='PREPARING'?'Updating…':status==='DELIVERED'?'Updating…':'Declining…'}
     try{
       await api('/orders/'+encodeURIComponent(id)+'/status',{method:'PATCH',body:JSON.stringify({status})});
-      notify(status==='ACCEPTED'?'Order sent to kitchen.':status==='DELIVERED'?'Order marked ready.':'Order declined.');
+      notify(status==='ACCEPTED'?'Order sent to kitchen.':status==='PREPARING'?'Order marked as preparing.':status==='DELIVERED'?'Order marked ready.':'Order declined.');
       await loadOrders();
     }catch(e){notify(e.message||'Unable to update order');await loadOrders()}
   }
