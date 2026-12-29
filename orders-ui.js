@@ -176,11 +176,19 @@
         const orders=await api('/businesses/'+encodeURIComponent(businessId)+'/orders');
         const allNumbered=withDailyOrderNumbers(Array.isArray(orders)?orders:[]);
         const terminalRetentionMs=10*60*1000;
+        const orderMaxAgeMs=12*60*60*1000;
+        const todayKey=orderDayKey(new Date());
+        const now=Date.now();
         const nextOrders=allNumbered.filter(order=>{
+          const createdAt=new Date(order.createdAt).getTime();
+          const createdDay=orderDayKey(order.createdAt);
+          // Orders are a daily workspace: never carry yesterday's orders into a new day,
+          // and expire any order once it reaches 12 hours old.
+          if(!Number.isFinite(createdAt)||createdDay!==todayKey||now-createdAt>=orderMaxAgeMs)return false;
           const status=String(order.status||'').toUpperCase();
           if(status!=='DELIVERED'&&status!=='CANCELLED')return true;
           const terminalAt=new Date(order.updatedAt||order.createdAt).getTime();
-          return !Number.isFinite(terminalAt)||Date.now()-terminalAt<terminalRetentionMs;
+          return !Number.isFinite(terminalAt)||now-terminalAt<terminalRetentionMs;
         });
         const nextSignature=JSON.stringify(nextOrders);
         ordersInitialized=true;
