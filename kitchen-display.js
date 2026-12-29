@@ -35,7 +35,7 @@ function render(next){
   const time=moneyTime(o.createdAt);
   const orderLabel=o.dailyOrderNumber?'Order #'+o.dailyOrderNumber:'Order';
   const preparing=String(o.status).toUpperCase()==='PREPARING';
-  const preparingTimer=preparing?'<div class="prep-timer" data-preparing-start="'+esc(o.updatedAt||o.createdAt)+'"><span class="prep-timer-label">PREPARATION TIME</span><strong class="prep-timer-value">00:00</strong></div>':'';
+  const preparingTimer=preparing?'<div class="prep-timer" data-preparing-start="'+esc(o.updatedAt||o.createdAt)+'"><strong class="prep-timer-value">00:00</strong></div>':'';
   const prepButton=preparing?'':'<button class="action preparing" data-status="PREPARING" type="button" style="background:#e8eee5;color:var(--green2);border:1px solid #d3dfcf">Mark Preparing</button>';
   return '<article class="order'+(fresh?' new':'')+'" data-order="'+esc(o.id)+'"><div class="order-head"><div class="number">'+esc(orderLabel)+(preparing?'<div style="font-size:12px;color:var(--green);margin-top:4px">Preparing</div>'+preparingTimer:'')+'</div><div class="time-wrap"><div class="time">'+esc(time)+'</div></div></div><div class="items">'+(dishes||'<div class="dish">Item details unavailable</div>')+'</div><div class="meta"><span>📅 '+esc(date)+'</span><span>🕒 '+esc(time)+'</span><span>🍽 '+esc(o.menu?.name||'Menu')+'</span></div><div class="actions"><button class="action ready" data-status="DELIVERED" type="button">✓ Mark Ready</button>'+prepButton+'<button class="action decline" data-status="CANCELLED" type="button">Decline</button></div></article>';
  }).join('');
