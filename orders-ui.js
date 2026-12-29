@@ -65,6 +65,7 @@
       '#orders .order-status.accepted{background:#e7f1e7;color:#45694a}'+
       '#orders .order-status.delivered{background:#e8f0e8;color:#45694a}'+
       '#orders .order-status.cancelled{background:#fcebea;color:#a3463d}'+
+      '#orders .preparing-elapsed{display:inline-flex;align-items:center;gap:5px;margin-top:5px;padding:3px 8px;border-radius:999px;background:linear-gradient(135deg,#edf5eb,#e3eee0);border:1px solid #d5e4d1;color:#486b4d;font-size:10px;font-weight:800;letter-spacing:.01em;box-shadow:0 2px 6px rgba(65,100,68,.08)}'+
       '#orders .order-items{display:grid;gap:7px;margin:14px 0;padding:12px 13px;background:#f8faf6;border-radius:12px;color:#354438;font-size:13px}'+
       '#orders .order-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}'+
       '#orders .order-action{border:0;border-radius:11px;padding:10px 14px;font-weight:800;cursor:pointer}'+
@@ -103,6 +104,8 @@
     sorted.forEach(order=>{const day=orderDayKey(order.createdAt);if(!day)return;const next=(counters.get(day)||0)+1;counters.set(day,next);numbers.set(String(order.id),next)});
     return orders.map(order=>({...order,dailyOrderNumber:numbers.get(String(order.id))??null}));
   }
+  function formatPreparingElapsed(startValue){const start=new Date(startValue).getTime();const elapsed=Math.max(0,Math.floor((Date.now()-(Number.isFinite(start)?start:Date.now()))/1000));const hours=Math.floor(elapsed/3600),minutes=Math.floor((elapsed%3600)/60),seconds=elapsed%60;return hours>0?hours+':'+String(minutes).padStart(2,'0')+':'+String(seconds).padStart(2,'0'):String(minutes).padStart(2,'0')+':'+String(seconds).padStart(2,'0')}
+  function updatePreparingTimers(){document.querySelectorAll('#orders [data-preparing-start]').forEach(el=>{el.textContent=formatPreparingElapsed(el.dataset.preparingStart)})}
   function renderOrderCard(o,view){
     const status=String(o.status||'PENDING').toUpperCase();
     const kitchen=view==='kitchen';
@@ -128,7 +131,8 @@
     if(kitchen){
       return '<article class="order-card" data-order-id="'+esc(o.id)+'"><div class="order-card-head"><div style="font-size:16px;font-weight:900;color:#293a2d">'+esc(o.dailyOrderNumber?'Order #'+o.dailyOrderNumber:'Order')+'</div></div><div class="order-items">'+(items||'<div>No item details available.</div>')+'</div><div class="sub" style="line-height:1.6">'+meta+'</div>'+(actions.length?'<div class="order-actions">'+actions.join('')+'</div>':'')+'</article>';
     }
-    return '<article class="order-card" data-order-id="'+esc(o.id)+'"><div class="order-card-head"><div><div style="font-size:16px;font-weight:900;color:#293a2d">'+esc(o.dailyOrderNumber?'Order #'+o.dailyOrderNumber:'Order')+'</div><div class="sub" style="margin-top:5px">'+esc(o.customerName)+(o.customerPhone?' · '+esc(o.customerPhone):'')+'</div></div><span class="order-status '+status.toLowerCase()+'">'+esc(statusLabel(status))+'</span></div><div class="order-items">'+(items||'<div>No item details available.</div>')+'</div><div class="sub" style="line-height:1.6">'+meta+'</div><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px"><span class="sub">Pay at store</span><strong style="font-size:19px;color:#293a2d">'+money(o.total)+'</strong></div>'+(actions.length?'<div class="order-actions">'+actions.join('')+'</div>':'')+'</article>';
+    const preparingTimer=status==='PREPARING'?'<div class="preparing-elapsed" data-preparing-start="'+esc(o.updatedAt||o.createdAt)+'">⏱ Preparing · '+formatPreparingElapsed(o.updatedAt||o.createdAt)+'</div>':'';
+    return '<article class="order-card" data-order-id="'+esc(o.id)+'"><div class="order-card-head"><div><div style="font-size:16px;font-weight:900;color:#293a2d">'+esc(o.dailyOrderNumber?'Order #'+o.dailyOrderNumber:'Order')+'</div><div class="sub" style="margin-top:5px">'+esc(o.customerName)+(o.customerPhone?' · '+esc(o.customerPhone):'')+'</div></div><div style="display:flex;flex-direction:column;align-items:flex-end"><span class="order-status '+status.toLowerCase()+'">'+esc(statusLabel(status))+'</span>'+preparingTimer+'</div></div><div class="order-items">'+(items||'<div>No item details available.</div>')+'</div><div class="sub" style="line-height:1.6">'+meta+'</div><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px"><span class="sub">Pay at store</span><strong style="font-size:19px;color:#293a2d">'+money(o.total)+'</strong></div>'+(actions.length?'<div class="order-actions">'+actions.join('')+'</div>':'')+'</article>';
   }
   function renderOrders(){
     const list=$('ordersList'),summary=$('orderSummary');if(!list||!summary)return;
@@ -174,7 +178,22 @@
           return;
         }
         const orders=await api('/businesses/'+encodeURIComponent(businessId)+'/orders');
-        const nextOrders=withDailyOrderNumbers(Array.isArray(orders)?orders:[]);
+        const allNumbered=withDailyOrderNumbers(Array.isArray(orders)?orders:[]);
+        const terminalRetentionMs=10*60*1000;
+        const orderMaxAgeMs=12*60*60*1000;
+        const todayKey=orderDayKey(new Date());
+        const now=Date.now();
+        const nextOrders=allNumbered.filter(order=>{
+          const createdAt=new Date(order.createdAt).getTime();
+          const createdDay=orderDayKey(order.createdAt);
+          // Orders are a daily workspace: never carry yesterday's orders into a new day,
+          // and expire any order once it reaches 12 hours old.
+          if(!Number.isFinite(createdAt)||createdDay!==todayKey||now-createdAt>=orderMaxAgeMs)return false;
+          const status=String(order.status||'').toUpperCase();
+          if(status!=='DELIVERED'&&status!=='CANCELLED')return true;
+          const terminalAt=new Date(order.updatedAt||order.createdAt).getTime();
+          return !Number.isFinite(terminalAt)||now-terminalAt<terminalRetentionMs;
+        });
         const nextSignature=JSON.stringify(nextOrders);
         ordersInitialized=true;
         if(nextSignature!==ordersSignature){
@@ -219,6 +238,7 @@
     addNav();addSection();setTimeout(()=>loadOrders(),700);
     setInterval(()=>addNav(),3000);
     setInterval(()=>{if($('orders')?.classList.contains('active'))loadOrders()},4000);
+    setInterval(()=>{if($('orders')?.classList.contains('active'))updatePreparingTimers()},1000);
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();
