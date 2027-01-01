@@ -750,10 +750,11 @@ test('signed request identity is verified and transaction-local under a restrict
         'SELECT "adminAccessId","permission" FROM public."AdminPermission" ORDER BY "adminAccessId"'
       )
     );
-    assert.deepEqual(adminPermissionRowsForAdmin, [{
-      adminAccessId: 'rls-admin-b',
-      permission: 'TENANTS_VIEW'
-    }], 'an Admin can read only permission grants attached to their own active AdminAccess row');
+    assert.deepEqual(adminPermissionRowsForAdmin, [
+      { adminAccessId: 'rls-admin-b', permission: 'TENANTS_VIEW' },
+      { adminAccessId: 'rls-admin-b', permission: 'NOTIFICATIONS_MANAGE' },
+      { adminAccessId: 'rls-admin-b', permission: 'NOTIFICATIONS_VIEW' }
+    ], 'an Admin can read all and only permission grants attached to their own active AdminAccess row');
 
     const adminCannotReadOtherAdminPermission = await requestDbContext.run({ assertion: validB }, () =>
       scopedPrisma.$queryRawUnsafe(
@@ -772,6 +773,8 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(superAdminPermissionRows, [
       { adminAccessId: 'rls-admin-a', permission: 'MASTER_OVERVIEW_VIEW' },
       { adminAccessId: 'rls-admin-b', permission: 'TENANTS_VIEW' },
+      { adminAccessId: 'rls-admin-b', permission: 'NOTIFICATIONS_MANAGE' },
+      { adminAccessId: 'rls-admin-b', permission: 'NOTIFICATIONS_VIEW' },
       { adminAccessId: 'rls-invite-existing-access', permission: 'TENANTS_VIEW' }
     ], 'Super Admin can inspect permission grants for all Admin accounts');
 
