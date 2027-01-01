@@ -234,6 +234,8 @@ jobs:
           node --test tests/active-business-permissions.integration.test.js
       - name: Run trial reminder delivery tests
         run: npm run test:trial-reminders
+      - name: Run review sync scheduler tests
+        run: node --test tests/review-sync-scheduler.test.js
       - name: Run announcement publisher tests
         run: npm run test:announcements
       - name: Run webhook worker tests
