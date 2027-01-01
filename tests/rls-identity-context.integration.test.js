@@ -35,6 +35,7 @@ test('signed request identity is verified and transaction-local under a restrict
   const trialWorkerSecret = randomBytes(32).toString('hex');
   const announcementWorkerSecret = randomBytes(32).toString('hex');
   const platformTrialWorkerSecret = randomBytes(32).toString('hex');
+  const adminPushWorkerSecret = randomBytes(32).toString('hex');
   const publicSecret = randomBytes(32).toString('hex');
   const invitationTokenHash = randomBytes(32).toString('hex');
   const expiredInvitationTokenHash = randomBytes(32).toString('hex');
@@ -183,7 +184,9 @@ test('signed request identity is verified and transaction-local under a restrict
       'rls-public-test-key',
       publicSecret,
       'rls-platform-trial-worker-key',
-      platformTrialWorkerSecret
+      platformTrialWorkerSecret,
+      'rls-admin-push-worker-key',
+      adminPushWorkerSecret
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO private.worker_identity_keys ("key_id", "worker_name", "allowed_scopes", "enabled") VALUES ($1, $2, $3::TEXT[], TRUE), ($4, $5, $6::TEXT[], TRUE), ($7, $8, $9::TEXT[], TRUE) ON CONFLICT ("key_id") DO UPDATE SET "worker_name" = EXCLUDED."worker_name", "allowed_scopes" = EXCLUDED."allowed_scopes", "enabled" = TRUE',
@@ -195,7 +198,10 @@ test('signed request identity is verified and transaction-local under a restrict
       ['AdminAnnouncement'],
       'rls-platform-trial-worker-key',
       'platform_trial_alert',
-      ['PlatformTrialAlertScan']
+      ['PlatformTrialAlertScan'],
+      'rls-admin-push-worker-key',
+      'admin_push_delivery',
+      ['AdminPushDelivery']
     );
     const invalidWorkerKey = 'rls-invalid-worker-key-' + randomUUID();
     await adminPrisma.$executeRawUnsafe(
@@ -234,6 +240,14 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public.rls_test_platform_trial_resource ("id", "worker_name", "body") VALUES ($1, $2, $3)',
       'platform-trial-row', 'platform_trial_alert', 'platform trial scan data'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public.rls_test_admin_push_delivery_resource ("id", "worker_name", "body") VALUES ($1, $2, $3)',
+      'admin-push-delivery-row', 'admin_push_delivery', 'push delivery payload'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public.rls_test_admin_push_subscription_resource ("id", "worker_name", "endpoint") VALUES ($1, $2, $3)',
+      'admin-push-subscription-row', 'admin_push_delivery', 'https://push.example.test/endpoint'
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public.rls_test_public_qr ("id", "business_id", "active", "scan_count") VALUES ($1, $2, TRUE, 0), ($3, $4, TRUE, 0), ($5, $6, FALSE, 0)',
@@ -373,6 +387,14 @@ test('signed request identity is verified and transaction-local under a restrict
       scopes: ['PlatformTrialAlertScan'],
       secret: platformTrialWorkerSecret,
       keyId: 'rls-platform-trial-worker-key',
+      issuedAt: now,
+      ttlSeconds: 45
+    });
+    const adminPushWorkerToken = signWorkerAssertion({
+      workerName: 'admin_push_delivery',
+      scopes: ['AdminPushDelivery'],
+      secret: adminPushWorkerSecret,
+      keyId: 'rls-admin-push-worker-key',
       issuedAt: now,
       ttlSeconds: 45
     });
@@ -547,6 +569,65 @@ test('signed request identity is verified and transaction-local under a restrict
       /permission denied|not authorized|P2010/i,
       'platform trial alert worker cannot delete its read-only resource'
     );
+
+    const adminPushRows = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_admin_push_delivery_resource ORDER BY id')
+    );
+    assert.deepEqual(adminPushRows.map(row => row.id), ['admin-push-delivery-row'],
+      'Admin push delivery worker can read only its delivery outbox');
+
+    await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'UPDATE public.rls_test_admin_push_delivery_resource SET body = $1 WHERE id = $2',
+        'push delivery result',
+        'admin-push-delivery-row'
+      )
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_admin_push_delivery_resource ("id", "worker_name", "body") VALUES ($1, $2, $3)',
+          'admin-push-forged-row', 'admin_push_delivery', 'worker cannot enqueue'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'Admin push delivery worker cannot enqueue arbitrary outbox rows'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'DELETE FROM public.rls_test_admin_push_delivery_resource WHERE id = $1',
+          'admin-push-delivery-row'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'Admin push delivery worker cannot delete delivery history'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'UPDATE public.rls_test_admin_push_subscription_resource SET endpoint = $1 WHERE id = $2',
+          'https://attacker.example.test/',
+          'admin-push-subscription-row'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'Admin push delivery worker cannot edit push subscriptions'
+    );
+    const deletedExpiredSubscription = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'DELETE FROM public.rls_test_admin_push_subscription_resource WHERE id = $1',
+        'admin-push-subscription-row'
+      )
+    );
+    assert.equal(deletedExpiredSubscription, 1,
+      'Admin push delivery worker may delete an expired subscription after provider 404/410');
+
+    const platformWorkerCannotReadPushRows = await requestDbContext.run({ assertion: platformTrialWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_admin_push_delivery_resource ORDER BY id')
+    );
+    assert.deepEqual(platformWorkerCannotReadPushRows, [],
+      'platform trial alert worker cannot read Admin push delivery rows');
 
     const trialWorkerClaims = await requestDbContext.run({ assertion: workerToken }, () =>
       scopedPrisma.$queryRawUnsafe(
@@ -1459,8 +1540,8 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_qr WHERE "id" LIKE $1', 'qr-public-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminInvitation" WHERE "id" LIKE $1', 'invite-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminAccess" WHERE "userId" IN ($1, $2)', userA, userB).catch(() => {});
-    await adminPrisma.$executeRawUnsafe('DELETE FROM private.worker_identity_keys WHERE "key_id" IN ($1, $2, $3)', 'rls-trial-worker-key', 'rls-announcement-worker-key', 'rls-platform-trial-worker-key').catch(() => {});
-    await adminPrisma.$executeRawUnsafe('DELETE FROM private.request_signing_keys WHERE "key_id" IN ($1, $2, $3, $4, $5)', 'rls-test-key', 'rls-trial-worker-key', 'rls-announcement-worker-key', 'rls-public-test-key', 'rls-platform-trial-worker-key').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM private.worker_identity_keys WHERE "key_id" IN ($1, $2, $3, $4)', 'rls-trial-worker-key', 'rls-announcement-worker-key', 'rls-platform-trial-worker-key', 'rls-admin-push-worker-key').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM private.request_signing_keys WHERE "key_id" IN ($1, $2, $3, $4, $5, $6)', 'rls-test-key', 'rls-trial-worker-key', 'rls-announcement-worker-key', 'rls-public-test-key', 'rls-platform-trial-worker-key', 'rls-admin-push-worker-key').catch(() => {});
     await prisma.$disconnect();
     await adminPrisma.$disconnect();
   }
