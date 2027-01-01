@@ -1598,7 +1598,6 @@ CREATE POLICY rls_test_public_order_select
          AND c.business_id = public.rls_test_public_order.business_id
          AND c.phone_hash = private.current_public_customer_phone_hash()
          AND c.phone_hash_version = private.current_public_customer_phone_hash_version()
-    AND phone_hash_version = private.current_public_customer_phone_hash_version()
     )
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_menu m
@@ -1626,7 +1625,6 @@ CREATE POLICY rls_test_public_order_insert
          AND c.business_id = public.rls_test_public_order.business_id
          AND c.phone_hash = private.current_public_customer_phone_hash()
          AND c.phone_hash_version = private.current_public_customer_phone_hash_version()
-    AND phone_hash_version = private.current_public_customer_phone_hash_version()
     )
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_menu m
@@ -5253,7 +5251,6 @@ CREATE POLICY rls_test_public_order_select
          AND c.business_id = public.rls_test_public_order.business_id
          AND c.phone_hash = private.current_public_customer_phone_hash()
          AND c.phone_hash_version = private.current_public_customer_phone_hash_version()
-    AND phone_hash_version = private.current_public_customer_phone_hash_version()
     )
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_menu m
@@ -5281,7 +5278,6 @@ CREATE POLICY rls_test_public_order_insert
          AND c.business_id = public.rls_test_public_order.business_id
          AND c.phone_hash = private.current_public_customer_phone_hash()
          AND c.phone_hash_version = private.current_public_customer_phone_hash_version()
-    AND phone_hash_version = private.current_public_customer_phone_hash_version()
     )
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_menu m
@@ -8907,7 +8903,6 @@ CREATE POLICY rls_test_public_order_select
          AND c.business_id = public.rls_test_public_order.business_id
          AND c.phone_hash = private.current_public_customer_phone_hash()
          AND c.phone_hash_version = private.current_public_customer_phone_hash_version()
-    AND phone_hash_version = private.current_public_customer_phone_hash_version()
     )
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_menu m
@@ -8935,7 +8930,6 @@ CREATE POLICY rls_test_public_order_insert
          AND c.business_id = public.rls_test_public_order.business_id
          AND c.phone_hash = private.current_public_customer_phone_hash()
          AND c.phone_hash_version = private.current_public_customer_phone_hash_version()
-    AND phone_hash_version = private.current_public_customer_phone_hash_version()
     )
     AND EXISTS (
       SELECT 1 FROM public.rls_test_public_menu m
