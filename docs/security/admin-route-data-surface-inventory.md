@@ -164,3 +164,15 @@ The current route permission map in `admin-access.js` assigns:
 - `POST /api/admin/businesses/:businessId/delete` remains a 410 tombstone; direct deletion is disabled and the separate Dangerous Actions approval flow is required.
 
 The permission mapping is covered by `tests/admin-access.test.js`. These handlers still perform their data writes through the normal Prisma path; the tenant-detail helper does not protect them. The next RLS implementation tranche must add dedicated permission-rechecking, business-ID-bound mutation helpers and positive/negative disposable PostgreSQL tests before any runtime flag is enabled. Password reset must be treated separately because it crosses from Business ownership into User and Session rows: the helper must derive owner IDs from the requested tenant and preserve session revocation/audit atomicity. Do not broaden the tenant-detail read helper to perform writes.
+
+### First tenant mutation helper: business open/close status
+
+Implemented on `feature/rls-rollout-preparation`:
+
+- `private.set_admin_business_status(TEXT, BOOLEAN)` is SECURITY DEFINER, owned by `rls_context_owner`, revoked from PUBLIC, and executable by the restricted runtime role.
+- It rechecks `TENANTS_MANAGE` inside the database, validates the business ID and boolean input, and updates only the requested Business row's `isOpen` column.
+- The helper owner has only the required `UPDATE(isOpen)` grant and an RLS UPDATE policy requiring `TENANTS_MANAGE`; direct runtime updates remain unavailable.
+- The Admin status route can use the helper only when `RLS_ADMIN_TENANT_MUTATIONS_ENABLED=true`. The flag is not enabled in any environment by this change; the existing Prisma path remains the default.
+- Disposable PostgreSQL integration coverage checks successful Super Admin updates, view-only delegated Admin denial, missing-tenant behavior, and denial of direct runtime UPDATE.
+
+This is the first isolated mutation tranche only. Feature flags and password reset remain on their existing paths pending their own narrowly scoped helpers and tests. Audit logging and the business-closed push event remain in the route after a successful helper result.
