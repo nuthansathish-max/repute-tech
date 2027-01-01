@@ -1,88 +1,134 @@
 import { syncLocationReviews, mockSyncLocationReviews } from './reviewPipeline.js';
 import { queueAdminPushEvent } from './admin-push.js';
 
-export function startReviewSyncScheduler({ prisma }) {
+const LOCATION_SYNC_SELECT = Object.freeze({
+  id: true,
+  businessId: true,
+  name: true,
+  googleLocationId: true,
+  googleAccountId: true
+});
+
+const GOOGLE_CONNECTION_SYNC_SELECT = Object.freeze({
+  id: true,
+  userId: true,
+  businessId: true,
+  googleAccountId: true,
+  accessTokenEnc: true,
+  refreshTokenEnc: true,
+  expiresAt: true,
+  scope: true
+});
+
+export async function runReviewSyncPass({
+  prisma,
+  syncReviews = syncLocationReviews,
+  mockSyncReviews = mockSyncLocationReviews,
+  enqueuePush = queueAdminPushEvent,
+  mockGoogleReviews = process.env.MOCK_GOOGLE_REVIEWS === 'true',
+  now = () => new Date(),
+  logger = console
+} = {}) {
+  if (!prisma) throw new Error('Review sync requires a Prisma client');
+
+  const locations = await prisma.location.findMany({
+    where: { googleLocationId: { not: null }, googleAccountId: { not: null } },
+    select: LOCATION_SYNC_SELECT
+  });
+
+  let imported = 0;
+  let failed = 0;
+
+  for (const location of locations) {
+    try {
+      const connection = await prisma.googleConnection.findFirst({
+        where: { businessId: location.businessId },
+        orderBy: { createdAt: 'desc' },
+        select: GOOGLE_CONNECTION_SYNC_SELECT
+      }) || await prisma.googleConnection.findFirst({
+        where: { user: { memberships: { some: { businessId: location.businessId } } } },
+        orderBy: { createdAt: 'desc' },
+        select: GOOGLE_CONNECTION_SYNC_SELECT
+      });
+
+      if (!connection && !mockGoogleReviews) continue;
+
+      const result = mockGoogleReviews
+        ? await mockSyncReviews({ prisma, businessId: location.businessId, location })
+        : await syncReviews({ prisma, businessId: location.businessId, location, connection });
+
+      const count = Number(result?.imported || 0);
+      imported += count;
+
+      if (count > 0) {
+        const members = await prisma.businessMember.findMany({
+          where: { businessId: location.businessId },
+          select: { userId: true }
+        });
+
+        for (const member of members) {
+          await prisma.notification.create({
+            data: {
+              userId: member.userId,
+              businessId: location.businessId,
+              type: 'NEW_REVIEWS',
+              title: `${count} new review${count === 1 ? '' : 's'}`,
+              message: `${location.name} was synced successfully.`
+            }
+          });
+        }
+
+        const timestamp = now().toISOString().slice(0, 16);
+        await enqueuePush(prisma, {
+          eventKey: 'NEW_REVIEWS_SYNCED:' + location.id + ':' + timestamp,
+          title: 'New reviews synced',
+          body: `${count} new review${count === 1 ? '' : 's'} were synced for ${location.name}.`,
+          category: 'REVIEWS',
+          url: '/admin-panel'
+        }).catch(error => logger.error('New reviews push queue failed:', error?.message || error));
+      }
+    } catch (error) {
+      failed += 1;
+      await prisma.reviewSyncLog.create({
+        data: {
+          businessId: location.businessId,
+          locationId: location.id,
+          status: 'FAILED',
+          error: String(error?.message || error)
+        }
+      }).catch(() => {});
+
+      const date = now().toISOString().slice(0, 10);
+      await enqueuePush(prisma, {
+        eventKey: 'REVIEW_SYNC_FAILED:' + location.id + ':' + date,
+        title: 'Google review sync failed',
+        body: `Review sync failed for ${location.name}. Open the admin alerts to investigate.`,
+        category: 'REVIEWS',
+        url: '/admin-panel'
+      }).catch(pushError => logger.error('Review sync failure push queue failed:', pushError?.message || pushError));
+    }
+  }
+
+  return { skipped: false, locations: locations.length, imported, failed };
+}
+
+export function startReviewSyncScheduler({ prisma, ...options }) {
   const parsedMinutes = Number(process.env.REVIEW_SYNC_INTERVAL_MINUTES || 30);
   const minutes = Number.isFinite(parsedMinutes) && parsedMinutes > 0 ? Math.max(5, parsedMinutes) : 30;
   const intervalMs = minutes * 60 * 1000;
   let running = false;
 
-
-
   const run = async () => {
-    // Prevent overlapping sync jobs when a previous run takes longer than the interval.
     if (running) return { skipped: true, reason: 'sync-already-running' };
     running = true;
-
     try {
-      const locations = await prisma.location.findMany({
-        where: { googleLocationId: { not: null }, googleAccountId: { not: null } },
-        include: { business: true }
-      });
-
-      let imported = 0;
-      let failed = 0;
-
-      for (const location of locations) {
-        try {
-          const connection = await prisma.googleConnection.findFirst({
-            where: { businessId: location.businessId },
-            orderBy: { createdAt: 'desc' }
-          }) || await prisma.googleConnection.findFirst({
-            where: { user: { memberships: { some: { businessId: location.businessId } } } },
-            orderBy: { createdAt: 'desc' }
-          });
-
-          if (!connection && process.env.MOCK_GOOGLE_REVIEWS !== 'true') continue;
-
-          const result = process.env.MOCK_GOOGLE_REVIEWS === 'true'
-            ? await mockSyncLocationReviews({ prisma, businessId: location.businessId, location })
-            : await syncLocationReviews({ prisma, businessId: location.businessId, location, connection });
-
-          const count = Number(result?.imported || 0);
-          imported += count;
-
-          if (count > 0) {
-            const members = await prisma.businessMember.findMany({
-              where: { businessId: location.businessId }
-            });
-
-            for (const m of members) {
-              await prisma.notification.create({
-                data: {
-                  userId: m.userId,
-                  businessId: location.businessId,
-                  type: 'NEW_REVIEWS',
-                  title: `${count} new review${count === 1 ? '' : 's'}`,
-                  message: `${location.name} was synced successfully.`
-                }
-              });
-            }
-            await queueAdminPushEvent(prisma,{eventKey:'NEW_REVIEWS_SYNCED:'+location.id+':'+new Date().toISOString().slice(0,16),title:'New reviews synced',body:`${count} new review${count===1?'':'s'} were synced for ${location.name}.`,category:'REVIEWS',url:'/admin-panel'}).catch(e=>console.error('New reviews push queue failed:',e?.message||e));
-          }
-        } catch (err) {
-          failed += 1;
-          await prisma.reviewSyncLog.create({
-            data: {
-              businessId: location.businessId,
-              locationId: location.id,
-              status: 'FAILED',
-              error: String(err?.message || err)
-            }
-          }).catch(() => {});
-          await queueAdminPushEvent(prisma,{eventKey:'REVIEW_SYNC_FAILED:'+location.id+':'+new Date().toISOString().slice(0,10),title:'Google review sync failed',body:`Review sync failed for ${location.name}. Open the admin alerts to investigate.`,category:'REVIEWS',url:'/admin-panel'}).catch(e=>console.error('Review sync failure push queue failed:',e?.message||e));
-        }
-      }
-
-      return { skipped: false, locations: locations.length, imported, failed };
+      return await runReviewSyncPass({ prisma, ...options });
     } finally {
       running = false;
     }
   };
 
-  // Run once on startup so the dashboard does not wait for the first interval.
   run().catch(() => {});
-
   const timer = setInterval(() => {
     run().catch(() => {});
   }, intervalMs);
