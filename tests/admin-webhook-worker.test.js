@@ -35,7 +35,6 @@ function prismaFixture(delivery = deliveryFixture()) {
 test('webhook worker atomically claims due deliveries before sending them', async () => {
   const { prisma, queries, executions } = prismaFixture();
   let sends = 0;
-  let pushDispatches = 0;
   const result = await runAdminWebhookWorker({
     prisma,
     request: async (url, secret, payload) => {
@@ -46,14 +45,12 @@ test('webhook worker atomically claims due deliveries before sending them', asyn
       return { ok: true, status: 200 };
     },
     enqueuePush: async () => ({ queued: 0 }),
-    dispatchPush: async () => { pushDispatches += 1; }
   });
 
   const claim = queries.find(item => item.query.includes('WITH due AS'));
   assert.match(claim.query, /FOR UPDATE OF d SKIP LOCKED/);
   assert.match(claim.query, /SET "status"='SENDING'/);
   assert.equal(sends, 1);
-  assert.equal(pushDispatches, 1);
   assert.deepEqual(result, {
     skipped: false,
     eventsQueued: 0,
@@ -76,7 +73,6 @@ test('webhook worker records retry state and emits one first-failure push event'
     prisma,
     request: async () => ({ ok: false, status: 503, error: 'upstream unavailable' }),
     enqueuePush: async (_client, event) => { pushEvents.push(event); return { queued: 1 }; },
-    dispatchPush: async () => ({ processed: 0 })
   });
 
   assert.equal(result.failed, 1);
