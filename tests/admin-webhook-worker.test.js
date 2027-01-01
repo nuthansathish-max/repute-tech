@@ -83,7 +83,7 @@ test('webhook worker records retry state and emits one first-failure push event'
   assert.equal(result.delivered, 0);
   assert.equal(pushEvents.length, 1);
   assert.equal(pushEvents[0].eventKey, 'WEBHOOK_FAILED:delivery-1');
-  const failureUpdate = executions.find(item => item.query.includes('nextAttemptAt'));
+  const failureUpdate = executions.find(item => item.query.includes('nextAttemptAt') && item.query.includes('WHERE "id"=$6'));
   assert.ok(failureUpdate);
   assert.equal(failureUpdate.args[0], 'FAILED');
   assert.equal(failureUpdate.args[1], 1);
