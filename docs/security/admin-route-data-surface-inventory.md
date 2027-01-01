@@ -1,0 +1,46 @@
+# Admin route data-surface inventory
+
+## Scope
+
+This is a source-level inventory of Prisma model and raw-table families touched by active Admin API route handlers. It was built from the configured production Admin modules and is intended to guide the exact-column/relationship RLS pass. Model names below are not grants. A route being Super Admin-only or permission-gated in application code does not replace database row policies.
+
+## Route-family data surfaces
+
+| Route family | Models / tables touched | Required relationship checks |
+|---|---|---|
+| Admin session and permission identity | `Session`, `User`, `AdminAccess`, `AdminPermission` | Session token hash and expiry; AdminAccess userId matches signed actor; active status; permission rows belong to the matching AdminAccess ID. |
+| Push configuration and subscription endpoints | `AdminPushSubscription`, `AdminPushDelivery`, `AdminAccess` | Subscription userId equals current Admin; delivery enqueue uses only enabled subscription tuple for an active Admin; delivery worker cannot change subscription configuration. |
+| New business and tenant overview | `Business`, `BusinessMember`, `User`, `Subscription`, `AdminAlertAction` | Business-to-owner membership; member user relationship; subscription.businessId; alert key bound to the business. |
+| Tenant detail | `Business`, `Subscription`, `Location`, `BusinessMember`, `User`, `BusinessDetails`, `PlanRequest`, `Customer`, `CustomerInteraction`, `Order` | Every child row must match the requested business through its direct or parent relationship. BusinessDetails uses its legacy business_id key. |
+| Tenant export | `Business`, `BusinessMember`, `User`, `Location`, `Review`, `Menu`, `MenuItem`, `SmartQr`, `QrScan`, `Customer`, `CustomerInteraction`, `Consent`, `Campaign`, `CampaignMessage`, `PlanRequest`, `Subscription`, `Notification`, `ReviewSyncLog`, `Order`, `OrderItem`, `GoogleConnection`, `WhatsAppConnection`, `AuditLog` | All exported child rows must be constrained to the single businessId, including indirect MenuItem, QrScan, CustomerInteraction, Consent, CampaignMessage and OrderItem relations. The export must not leak unrelated notifications or personal data. |
+| Tenant status, feature flags and account recovery | `Business`, `WhatsAppConnection`, `User`, `Session`, `AuditLog` | Update only the requested tenant row; linked integration changes must remain tenant-bound; reset/recovery must revoke only the target user's sessions and never return a password. |
+| Subscription/payment ledger | `PlanRequest`, `Subscription`, `Business`, `BusinessMember`, `User`, `AuditLog` | Payment/refund metadata is tied to the exact PlanRequest and business; payment state changes require the relevant permission and conditional state transition. |
+| Plan catalogue | `PlanCatalog`, `PlanRequest`, `AuditLog` | Catalogue mutations are restricted to permitted Admins; historical PlanRequest data remains intact when a plan is deactivated. |
+| Platform analytics and orders | `Business`, `Subscription`, `PlanRequest`, `Order`, `User` | Aggregate queries must not bypass the Admin permission gate; any per-business detail joins must preserve business ownership and not expose unrelated customer fields. |
+| Reviews and Google integration | `Review`, `GoogleConnection`, `Location`, `ReviewSyncLog`, `Business`, `BusinessMember`, `Notification` | GoogleConnection owner/business relationship; location and review business relationship; sync logs match the location business; notification recipient is a valid business member. |
+| Menus and QR fleet | `Menu`, `MenuItem`, `SmartQr`, `QrScan`, `Business` | Every menu/QR/scan row must be tied to the requested business; indirect MenuItem and QrScan relationships must be enforced. |
+| Webhook and event bus | `AdminWebhookEndpoint`, `AdminWebhookDelivery`, `AuditLog`, `User` | Admin request can configure only platform endpoints under its permission; endpoint secret never leaves server response; worker delivery must reference an enabled endpoint and an authorized audit event. |
+| Alert actions and audit | `AdminAlertAction`, `AuditLog`, `User`, `AdminAccess` | Alert state is keyed by its intended alertKey; updatedByUserId is current actor; audit actor is signed user or explicitly trusted system actor. |
+| Announcements | `AdminAnnouncement`, `Business`, `Subscription`, `PlanRequest`, `BusinessMember`, `Notification`, `AuditLog` | Audience joins must match business/subscription state; owner notifications must match membership; publisher may update only publication fields; request-side content editing remains separate. |
+| Admin invitations and RBAC | `AdminInvitation`, `AdminAccess`, `AdminPermission`, `User`, `Session`, `AuditLog` | Invitation token hash is private and single-use; email matches the accepting user; pending Admin row is inactive; permission cleanup is tied to that AdminAccess row; only Super Admin may grant/revoke. |
+| 2FA | `AdminTwoFactor`, `AdminTwoFactorChallenge`, `AdminAccess`, `User`, `Session`, `AuditLog` | Secret and challenge userId match current Admin; challenge is short-lived and single-use. The feature remains paused. |
+| Dangerous actions and recovery readiness | `AdminDangerousAction`, `AdminIncident`, `AdminRecoveryRecord`, `Business`, `User`, `AuditLog` | Requester and approver are different active Super Admins; request is pending/unexpired; status update is conditional; deletion transaction is atomic and each deleted child row is bound to the target business. Readiness evidence is not self-verifying. |
+
+## High-risk raw SQL relationships to prove
+
+1. `BusinessDetails.business_id → Business.id`.
+2. `MenuItem.menuId → Menu.id → Business.id`.
+3. `QrScan.qrId → SmartQr.id → Business.id`.
+4. `CustomerInteraction.customerId → Customer.id → Business.id`.
+5. `Consent.customerId → Customer.id → Business.id`.
+6. `CampaignMessage.campaignId → Campaign.id → Business.id`.
+7. `OrderItem.orderId → Order.id → Business.id`.
+8. `AdminPermission.adminAccessId → AdminAccess.id`, with AdminAccess.userId bound to the signed actor for self-read and Super Admin-only management.
+9. `AdminWebhookDelivery.endpointId → AdminWebhookEndpoint.id`, and delivery is invisible when its endpoint is disabled.
+10. `AdminPushDelivery.(userId, endpoint, p256dh, auth) → AdminPushSubscription`, with the subscription enabled and its AdminAccess active.
+
+## Validation status
+
+The worker-specific rows and actions have disposable PostgreSQL positive/negative tests recorded in `docs/security/rls-table-access-inventory.md`. The request-side Admin route map and permission gates are recorded in `docs/security/admin-route-permission-inventory.md`.
+
+This data-surface inventory is not a complete exact-column policy specification. The next pass must derive each query's SELECT columns, mutation columns, tenant relationship and transaction boundary from the source, then add disposable positive/negative tests. Do not generate or apply production grants/policies from this table alone.
