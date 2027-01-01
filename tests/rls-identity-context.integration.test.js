@@ -43,8 +43,12 @@ test('signed request identity is verified and transaction-local under a restrict
   const invitationTokenHash = randomBytes(32).toString('hex');
   const expiredInvitationTokenHash = randomBytes(32).toString('hex');
   const acceptedInvitationTokenHash = randomBytes(32).toString('hex');
+  const existingInvitationTokenHash = randomBytes(32).toString('hex');
   const userA = 'rls-user-' + randomUUID();
   const userB = 'rls-user-' + randomUUID();
+  const inviteUser = 'rls-invite-user-' + randomUUID();
+  const wrongInviteUser = 'rls-invite-wrong-user-' + randomUUID();
+  const existingInviteUser = 'rls-invite-existing-user-' + randomUUID();
   const sessionA = 'rls-session-' + randomUUID();
   const sessionB = 'rls-session-' + randomUUID();
   const sessionAdminA = 'rls-admin-session-' + randomUUID();
@@ -153,6 +157,12 @@ test('signed request identity is verified and transaction-local under a restrict
       userB
     );
     await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."User" ("id","email") VALUES ($1,$2),($3,$4),($5,$6)',
+      inviteUser, 'valid@example.test',
+      wrongInviteUser, 'wrong@example.test',
+      existingInviteUser, 'existing@example.test'
+    );
+    await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."AdminAccess" ("id", "userId", "role", "isActive") VALUES ($1, $2, $3, TRUE), ($4, $5, $6, TRUE)',
       'rls-admin-a',
       userA,
@@ -160,6 +170,14 @@ test('signed request identity is verified and transaction-local under a restrict
       'rls-admin-b',
       userB,
       'ADMIN'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."AdminAccess" ("id","userId","role","isActive","grantedByUserId") VALUES ($1,$2,$3,FALSE,$4)',
+      'rls-invite-existing-access', existingInviteUser, 'ADMIN', userA
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."AdminPermission" ("id","adminAccessId","permission","grantedByUserId") VALUES ($1,$2,$3,$4)',
+      'rls-invite-existing-permission', 'rls-invite-existing-access', 'TENANTS_VIEW', userA
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."AdminPermission" ("id","adminAccessId","permission","grantedByUserId") VALUES ($1,$2,$3,$4),($5,$6,$7,$8)',
@@ -429,10 +447,11 @@ test('signed request identity is verified and transaction-local under a restrict
       'item-unavailable-a', 'menu-public-a'
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO public."AdminInvitation" ("id", "email", "name", "tokenHash", "status", "invitedByUserId", "expiresAt") VALUES ($1, $2, $3, $4, $5, $6, $7), ($8, $9, $10, $11, $12, $13, $14), ($15, $16, $17, $18, $19, $20, $21)',
+      'INSERT INTO public."AdminInvitation" ("id", "email", "name", "tokenHash", "status", "invitedByUserId", "expiresAt") VALUES ($1, $2, $3, $4, $5, $6, $7), ($8, $9, $10, $11, $12, $13, $14), ($15, $16, $17, $18, $19, $20, $21), ($22,$23,$24,$25,$26,$27,$28)',
       'invite-valid', 'valid@example.test', 'Valid Invite', invitationTokenHash, 'PENDING', userA, new Date(Date.now() + 3600000),
       'invite-expired', 'expired@example.test', 'Expired Invite', expiredInvitationTokenHash, 'PENDING', userA, new Date(Date.now() - 60000),
-      'invite-accepted', 'accepted@example.test', 'Accepted Invite', acceptedInvitationTokenHash, 'ACCEPTED', userA, new Date(Date.now() + 3600000)
+      'invite-accepted', 'accepted@example.test', 'Accepted Invite', acceptedInvitationTokenHash, 'ACCEPTED', userA, new Date(Date.now() + 3600000),
+      'invite-existing', 'existing@example.test', 'Existing Invite', existingInvitationTokenHash, 'PENDING', userA, new Date(Date.now() + 3600000)
     );
 
     const lookupA = await lookupSessionIdentity(tokenHashA);
