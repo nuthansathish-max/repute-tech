@@ -2483,7 +2483,13 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  }catch(e){ next(e); }
  });
  originalGet.call(app,'/api/admin/webhooks-event-bus',async(req,res,next)=>{try{
- const user=await requireAdmin(req,res);if(!user)return;await ensureWebhookTables();const since=new Date(Date.now()-86400000);
+ const user=await requireAdmin(req,res);if(!user)return;await ensureWebhookTables();
+ if(process.env.RLS_REQUEST_CONTEXT_ENABLED==='true'){
+  const summaryRows=await prisma.$queryRawUnsafe('SELECT private.get_admin_webhook_event_bus_summary() AS "data"');
+  if(!summaryRows[0]?.data)throw new Error('Webhook event-bus summary unavailable');
+  return res.json(summaryRows[0].data);
+ }
+ const since=new Date(Date.now()-86400000);
  const [eventCount24h,logs,endpoints,deliveries,retry]=await Promise.all([
   prisma.auditLog.count({where:{createdAt:{gte:since}}}),prisma.auditLog.findMany({orderBy:{createdAt:'desc'},take:25}),
   prisma.$queryRawUnsafe(`SELECT "id","url","enabled" FROM "AdminWebhookEndpoint" ORDER BY "createdAt" DESC LIMIT 1`),
