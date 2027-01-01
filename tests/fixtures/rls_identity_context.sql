@@ -1941,7 +1941,7 @@ CREATE OR REPLACE FUNCTION private.accept_admin_invitation(
   p_access_id TEXT,
   p_audit_id TEXT
 )
-RETURNS TABLE ("id" TEXT, "invitedByUserId" TEXT)
+RETURNS TABLE ("id" TEXT, "invitedByUserId" TEXT, "adminAccessId" TEXT, "permissionCleanupCount" INTEGER)
 LANGUAGE plpgsql
 VOLATILE
 SECURITY DEFINER
@@ -1951,6 +1951,7 @@ DECLARE
   invitation_row RECORD;
   access_id TEXT;
   affected_count INTEGER;
+  deleted_count INTEGER;
 BEGIN
   PERFORM set_config('app.admin_invitation_token_hash', p_token_hash, TRUE);
   SELECT i."id", i."email", i."invitedByUserId"
@@ -2009,6 +2010,7 @@ BEGIN
   END IF;
 
   DELETE FROM public."AdminPermission" WHERE "adminAccessId" = access_id;
+  GET DIAGNOSTICS deleted_count = ROW_COUNT;
   INSERT INTO public."AuditLog" ("id","actorUserId","action","entity","entityId","metadata","createdAt")
   VALUES (
     p_audit_id,
@@ -2019,7 +2021,7 @@ BEGIN
     jsonb_build_object('invitedByUserId', invitation_row."invitedByUserId"),
     CURRENT_TIMESTAMP
   );
-  RETURN QUERY SELECT invitation_row."id", invitation_row."invitedByUserId";
+  RETURN QUERY SELECT invitation_row."id", invitation_row."invitedByUserId", access_id, deleted_count;
 END;
 $function$;
 
