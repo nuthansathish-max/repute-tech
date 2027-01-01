@@ -202,6 +202,16 @@ test('webhook event collection deduplicates endpoint/audit pairs and advances th
   assert.match(insert.query, /ON CONFLICT \("endpointId","auditId"\) DO NOTHING/);
   assert.equal(insert.args[1], 'endpoint-1');
   assert.equal(insert.args[2], 'audit-1');
+  const auditRead = calls.find(call => call.kind === 'audit.findMany');
+  assert.deepEqual(auditRead.query.select, {
+    id: true,
+    action: true,
+    createdAt: true,
+    entity: true,
+    entityId: true,
+    actorUserId: true,
+    metadata: true
+  }, 'webhook worker reads only the audit fields included in its outbound event payload');
   const cursor = calls.find(call =>
     call.kind === 'execute' &&
     call.query.includes('UPDATE "AdminWebhookEndpoint" SET "lastEventAt"')
