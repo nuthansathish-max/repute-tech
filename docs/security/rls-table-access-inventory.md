@@ -266,3 +266,14 @@ A source-level review of `tests/rls-identity-context.integration.test.js` confir
 This is useful policy/claim coverage, but it is not an end-to-end test of the active Express route. The test manually places a signed assertion into `requestDbContext`; the active public routes do not yet issue that assertion or enter a public request context. The suite is gated by `RUN_RLS_IDENTITY_TEST=true` and requires the disposable role/helper schema to exist, so these tests are not evidence that the current testing Supabase project is ready.
 
 Do not add a public assertion by trusting client-supplied business, QR, menu, customer, order, or interaction IDs. The future route integration must resolve the QR slug and published menu server-side, derive allowed IDs from that trusted result, derive the customer digest using a dedicated server secret, generate order/interaction IDs server-side, and keep the public assertion transaction-local. Existing user and worker assertion types must remain non-interchangeable.
+
+### Public assertion signer contract tests (2027-01-01)
+
+Added a database-independent Node test suite at `tests/public-assertion-signing.test.js` for the existing `signPublicAssertion()` issuer. It checks:
+- QR-scan claims contain only QR/business scope and do not accidentally carry menu, customer, order or interaction claims.
+- Public-menu assertions require and bind one menu.
+- Public-order assertions require a bounded menu allowlist containing the primary menu, a 64-character keyed phone digest, and both server-generated order and interaction IDs.
+- Menu allowlists are deduplicated and sorted, and phone digests are normalized to lowercase.
+- Unsupported scopes, missing bindings, malformed order claims, weak secrets, invalid TTLs and invalid issue times are rejected.
+
+These are issuer-contract tests only; they do not prove route-level assertion issuance, database signature verification, or tenant RLS. The active public routes still need a trusted server-side QR/menu resolver and end-to-end request-context tests before any runtime flag can be enabled. The test is wired into the Admin access security workflow. No database or runtime configuration was changed.
