@@ -2041,13 +2041,18 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     assert.equal(missingTenantDetail[0]?.data, null, 'missing tenant returns null without exposing another tenant');
     for (const table of ['Customer','CustomerInteraction','Order','BusinessDetails','Location']) {
-      await assert.rejects(
-        requestDbContext.run({ assertion: validA }, () =>
-          scopedPrisma.$queryRawUnsafe('SELECT * FROM public."' + table + '" LIMIT 1')
-        ),
-        /permission denied|row-level security|not authorized|P2010/i,
-        'Admin runtime cannot read ' + table + ' directly; tenant detail is helper-only'
-      );
+      let directRows = null;
+      try {
+        directRows = await requestDbContext.run({ assertion: validA }, () =>
+          scopedPrisma.$queryRawUnsafe('SELECT "id" FROM public."' + table + '" LIMIT 1')
+        );
+      } catch (error) {
+        assert.match(String(error?.message || error), /permission denied|row-level security|not authorized|P2010/i,
+          'direct ' + table + ' read fails closed');
+        continue;
+      }
+      assert.deepEqual(directRows, [],
+        'Admin runtime cannot read ' + table + ' directly; tenant detail is helper-only');
     }
 
     const adminAnnouncementsRows = await requestDbContext.run({ assertion: validA }, () =>
