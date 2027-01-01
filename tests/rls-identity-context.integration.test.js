@@ -55,9 +55,11 @@ test('signed request identity is verified and transaction-local under a restrict
   const sessionA = 'rls-session-' + randomUUID();
   const sessionB = 'rls-session-' + randomUUID();
   const sessionAdminA = 'rls-admin-session-' + randomUUID();
+  const sessionExistingAdmin = 'rls-inactive-admin-session-' + randomUUID();
   const tokenHashA = randomBytes(32).toString('hex');
   const tokenHashB = randomBytes(32).toString('hex');
   const tokenHashAdminA = randomBytes(32).toString('hex');
+  const tokenHashExistingAdmin = randomBytes(32).toString('hex');
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
   async function identify(token, rawUserId) {
@@ -203,7 +205,7 @@ test('signed request identity is verified and transaction-local under a restrict
       'platformTagline', 'Platform test tagline', userA
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO public."Session" ("id", "userId", "tokenHash", "expiresAt") VALUES ($1, $2, $3, $4), ($5, $6, $7, $8), ($9, $10, $11, $12)',
+      'INSERT INTO public."Session" ("id", "userId", "tokenHash", "expiresAt") VALUES ($1, $2, $3, $4), ($5, $6, $7, $8), ($9, $10, $11, $12), ($13,$14,$15,$16)',
       sessionA,
       userA,
       tokenHashA,
@@ -215,6 +217,10 @@ test('signed request identity is verified and transaction-local under a restrict
       sessionAdminA,
       userA,
       tokenHashAdminA,
+      expiresAt,
+      sessionExistingAdmin,
+      existingInviteUser,
+      tokenHashExistingAdmin,
       expiresAt
     );
     await adminPrisma.$executeRawUnsafe(
@@ -476,11 +482,14 @@ test('signed request identity is verified and transaction-local under a restrict
     const lookupA = await lookupSessionIdentity(tokenHashA);
     const lookupB = await lookupSessionIdentity(tokenHashB);
     const lookupAdminA = await lookupSessionIdentity(tokenHashAdminA);
+    const lookupExistingAdmin = await lookupSessionIdentity(tokenHashExistingAdmin);
     assert.equal(lookupA?.user_id, userA, 'restricted bootstrap function resolves the first session');
     assert.equal(lookupA?.session_id, sessionA);
     assert.equal(lookupB?.user_id, userB, 'restricted bootstrap function resolves the second session');
     assert.equal(lookupAdminA?.user_id, userA, 'a separate Admin session resolves to the same user');
     assert.equal(lookupAdminA?.session_id, sessionAdminA);
+    assert.equal(lookupExistingAdmin?.user_id, existingInviteUser, 'inactive Admin session still resolves its user identity');
+    assert.equal(lookupExistingAdmin?.session_id, sessionExistingAdmin);
     assert.equal(await lookupSessionIdentity('not-a-session-token-hash'), null, 'unknown session hashes do not resolve');
 
     const now = Math.floor(Date.now() / 1000);
