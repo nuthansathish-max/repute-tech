@@ -206,6 +206,8 @@ model Customer {
   businessId String
   name String?
   phone String?
+  phoneHash String?
+  phoneHashVersion String?
   email String?
   notes String?
   lastInteractionAt DateTime?
@@ -216,6 +218,7 @@ model Customer {
   campaignMessages CampaignMessage[]
   orders Order[]
   @@index([businessId,createdAt])
+  @@index([businessId,phoneHashVersion,phoneHash])
 }
 model CustomerInteraction {
   id String @id @default(cuid())
