@@ -2202,14 +2202,7 @@ CREATE POLICY rls_admin_permission_invitation_bootstrap_delete
   USING (
     current_user = 'rls_context_owner'
     AND public."AdminPermission"."adminAccessId" =
-      current_setting('app.admin_invitation_access_id', TRUE)
-    AND EXISTS (
-      SELECT 1
-        FROM public."AdminInvitation" AS invitation
-       WHERE invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
-         AND invitation."status" = 'ACCEPTED'
-         AND invitation."acceptedUserId" IS NOT NULL
-    )
+      NULLIF(current_setting('app.admin_invitation_access_id', TRUE), '')
   );
 CREATE POLICY rls_audit_invitation_bootstrap_insert
   ON public."AuditLog"
