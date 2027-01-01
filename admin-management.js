@@ -2537,8 +2537,8 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
   if(!alertKey||alertKey.length>500)return res.status(400).json({error:'Invalid alert key.'});
   if(!['OPEN','ACKNOWLEDGED','RESOLVED'].includes(status))return res.status(400).json({error:'Invalid alert status.'});
   if(notes.length>1000)return res.status(400).json({error:'Handling notes must be 1000 characters or fewer.'});
-  if(assignedToUserId){const access=(await prisma.$queryRawUnsafe('SELECT private.is_active_admin_for_alerts($1) AS "active"',assignedToUserId))[0];if(!access?.active)return res.status(400).json({error:'Choose an active admin account.'});}
-  await prisma.$executeRawUnsafe('INSERT INTO "AdminAlertAction" ("alertKey","status","assignedToUserId","notes","updatedByUserId","updatedAt") VALUES ($1,$2,$3,$4,$5,CURRENT_TIMESTAMP) ON CONFLICT ("alertKey") DO UPDATE SET "status"=EXCLUDED."status","assignedToUserId"=EXCLUDED."assignedToUserId","notes"=EXCLUDED."notes","updatedByUserId"=EXCLUDED."updatedByUserId","updatedAt"=CURRENT_TIMESTAMP',alertKey,status,assignedToUserId,notes,user.id);
+  const saved=(await prisma.$queryRawUnsafe('SELECT private.upsert_admin_alert_action($1,$2,$3,$4) AS "ok"',alertKey,status,assignedToUserId,notes))[0];
+  if(!saved?.ok)return res.status(400).json({error:'Choose an active admin account.'});
   await prisma.auditLog.create({data:{actorUserId:user.id,action:'ADMIN_ALERT_HANDLING_UPDATED',entity:'AdminAlertAction',entityId:alertKey,metadata:{status,assignedToUserId,notesLength:notes.length}}});
   res.json({ok:true,status,assignedToUserId,notes,updatedAt:new Date().toISOString(),updatedBy:user.name||user.email});
  }catch(e){next(e)}});
