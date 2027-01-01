@@ -64,6 +64,7 @@ export function createPublicRequestIdentity({
   resolvePublicQr,
   assertionSecret = process.env.RLS_PUBLIC_HMAC_KEY,
   phoneHashSecret = process.env.RLS_PUBLIC_PHONE_HMAC_KEY,
+  phoneHashVersion = process.env.RLS_PUBLIC_PHONE_HMAC_KEY_VERSION || 'v1',
   keyId = process.env.RLS_PUBLIC_IDENTITY_KEY_ID || 'public-primary',
   now = () => Math.floor(Date.now() / 1000)
 }) {
@@ -72,6 +73,9 @@ export function createPublicRequestIdentity({
   }
   if (typeof phoneHashSecret !== 'string' || Buffer.byteLength(phoneHashSecret, 'utf8') < 32) {
     throw new Error('RLS_PUBLIC_PHONE_HMAC_KEY must contain at least 32 bytes.');
+  }
+  if (!/^[a-z0-9][a-z0-9._-]{0,31}$/i.test(String(phoneHashVersion || ''))) {
+    throw new Error('RLS_PUBLIC_PHONE_HMAC_KEY_VERSION must be a valid version identifier.');
   }
 
   async function resolve(slug) {
@@ -149,6 +153,7 @@ export function createPublicRequestIdentity({
           menuId: selectedMenuIds[0],
           menuIds,
           customerPhoneHash,
+          customerPhoneHashVersion: phoneHashVersion,
           orderId,
           interactionId
         }),
@@ -156,6 +161,7 @@ export function createPublicRequestIdentity({
         businessId: qr.businessId,
         menuId: selectedMenuIds[0],
         menuIds: Object.freeze(menuIds),
+        customerPhoneHashVersion: phoneHashVersion,
         orderId,
         interactionId
       });
