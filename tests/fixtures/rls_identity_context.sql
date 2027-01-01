@@ -2352,6 +2352,39 @@ ALTER FUNCTION private.get_admin_businesses_overview() OWNER TO rls_context_owne
 REVOKE ALL ON FUNCTION private.get_admin_businesses_overview() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.get_admin_businesses_overview() TO repute_app_runtime;
 
+-- Plan catalogue is platform-visible but returned to Admin routes only after
+-- the explicit billing-tier permission check in this helper.
+GRANT SELECT ("id","code","name","price","billingInterval","description","features","providerPlanId","active","updatedAt","createdAt")
+  ON public."PlanCatalog" TO rls_context_owner;
+CREATE OR REPLACE FUNCTION private.get_admin_plan_catalog()
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+DECLARE
+  catalog JSONB;
+BEGIN
+  IF NOT (
+    private.current_admin_has_permission('BILLING_TIERS_VIEW')
+    OR private.current_admin_has_permission('BILLING_TIERS_MANAGE')
+  ) THEN
+    RAISE EXCEPTION 'billing tier view permission required' USING ERRCODE = '42501';
+  END IF;
+  SELECT COALESCE(
+    jsonb_agg(to_jsonb(plan) ORDER BY plan."price" ASC),
+    '[]'::JSONB
+  )
+    INTO catalog
+    FROM public."PlanCatalog" AS plan;
+  RETURN catalog;
+END;
+$function$;
+ALTER FUNCTION private.get_admin_plan_catalog() OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.get_admin_plan_catalog() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.get_admin_plan_catalog() TO repute_app_runtime;
+
 -- Platform settings are readable only by an active Super Admin. Writes
 -- are performed through a narrow SECURITY DEFINER helper, not table grants.
 ALTER TABLE public."AdminPlatformSetting" ENABLE ROW LEVEL SECURITY;
