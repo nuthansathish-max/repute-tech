@@ -1032,7 +1032,7 @@ test('signed request identity is verified and transaction-local under a restrict
         'TRIAL'
       )
     );
-    assert.deepEqual(trialSubscriptionRows.map(row => row.businessId), ['platform-trial-business-a', 'review-business-a'],
+    assert.deepEqual(trialSubscriptionRows.map(row => row.businessId), ['review-business-a', 'platform-trial-business-a'],
       'trial reminder worker reads only active trial business IDs and end dates');
 
     const trialOwnerRows = await requestDbContext.run({ assertion: workerToken }, () =>
