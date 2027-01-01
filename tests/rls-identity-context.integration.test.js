@@ -49,6 +49,8 @@ test('signed request identity is verified and transaction-local under a restrict
   const inviteUser = 'rls-invite-user-' + randomUUID();
   const wrongInviteUser = 'rls-invite-wrong-user-' + randomUUID();
   const existingInviteUser = 'rls-invite-existing-user-' + randomUUID();
+  const invitationSessionId = 'rls-invite-session-' + randomUUID();
+  const invitationSessionTokenHash = randomBytes(32).toString('hex');
   const sessionA = 'rls-session-' + randomUUID();
   const sessionB = 'rls-session-' + randomUUID();
   const sessionAdminA = 'rls-admin-session-' + randomUUID();
@@ -585,6 +587,123 @@ test('signed request identity is verified and transaction-local under a restrict
       /row-level security|violates row-level security|P2010/i,
       'Admin helper owner cannot move a row outside its token-scoped policy'
     );
+    const invitationLookupRows = await scopedPrisma.$queryRawUnsafe(
+      'SELECT "id","email","name","invitedByUserId" FROM private.lookup_admin_invitation($1)',
+      invitationTokenHash
+    );
+    assert.deepEqual(invitationLookupRows, [{
+      id: 'invite-valid',
+      email: 'valid@example.test',
+      name: 'Valid Invite',
+      invitedByUserId: userA
+    }], 'public invitation lookup returns only the token-matched safe invitation fields');
+
+    const directInvitationRows = await scopedPrisma.$queryRawUnsafe(
+      'SELECT "id" FROM public."AdminInvitation" WHERE "tokenHash" = $1',
+      invitationTokenHash
+    );
+    assert.deepEqual(directInvitationRows, [],
+      'unauthenticated runtime requests cannot read invitation rows directly');
+
+    const wrongUserAcceptance = await scopedPrisma.$queryRawUnsafe(
+      'SELECT "id" FROM private.accept_admin_invitation($1,$2,$3)',
+      invitationTokenHash, wrongInviteUser, 'rls-wrong-invite-access'
+    );
+    assert.deepEqual(wrongUserAcceptance, [],
+      'an invitation token cannot be accepted for a user whose email does not match the invitation');
+
+    const acceptedInvitationRows = await scopedPrisma.$queryRawUnsafe(
+      'SELECT "id","invitedByUserId" FROM private.accept_admin_invitation($1,$2,$3)',
+      invitationTokenHash, inviteUser, 'rls-invite-access-new'
+    );
+    assert.deepEqual(acceptedInvitationRows, [{
+      id: 'invite-valid',
+      invitedByUserId: userA
+    }], 'valid invitation acceptance creates pending Admin access through the scoped bootstrap function');
+
+    const pendingInviteAccess = await adminPrisma.$queryRawUnsafe(
+      'SELECT "id","userId","role","isActive","grantedByUserId" FROM public."AdminAccess" WHERE "userId" = $1',
+      inviteUser
+    );
+    assert.deepEqual(pendingInviteAccess, [{
+      id: 'rls-invite-access-new',
+      userId: inviteUser,
+      role: 'ADMIN',
+      isActive: false,
+      grantedByUserId: userA
+    }]);
+
+    const invitationSessionCreated = await scopedPrisma.$queryRawUnsafe(
+      'SELECT private.create_invitation_session($1,$2,$3,$4,$5) AS created',
+      invitationTokenHash, inviteUser, invitationSessionId,
+      invitationSessionTokenHash, new Date(Date.now() + 14 * 86400_000)
+    );
+    assert.deepEqual(invitationSessionCreated, [{ created: true }],
+      'a session can be created only for the user who accepted the invitation');
+
+    const wrongUserSessionCreated = await scopedPrisma.$queryRawUnsafe(
+      'SELECT private.create_invitation_session($1,$2,$3,$4,$5) AS created',
+      invitationTokenHash, wrongInviteUser, 'rls-invite-session-wrong',
+      randomBytes(32).toString('hex'), new Date(Date.now() + 14 * 86400_000)
+    );
+    assert.deepEqual(wrongUserSessionCreated, [{ created: false }],
+      'an accepted invitation cannot bootstrap a session for a different user');
+
+    const storedInvitationSession = await adminPrisma.$queryRawUnsafe(
+      'SELECT "id","userId","tokenHash" FROM public."Session" WHERE "id" = $1',
+      invitationSessionId
+    );
+    assert.deepEqual(storedInvitationSession, [{
+      id: invitationSessionId,
+      userId: inviteUser,
+      tokenHash: invitationSessionTokenHash
+    }]);
+
+    const replayedInvitation = await scopedPrisma.$queryRawUnsafe(
+      'SELECT "id" FROM private.accept_admin_invitation($1,$2,$3)',
+      invitationTokenHash, inviteUser, 'rls-invite-access-replay'
+    );
+    assert.deepEqual(replayedInvitation, [],
+      'an accepted invitation cannot be replayed');
+
+    const existingInviteAccepted = await scopedPrisma.$queryRawUnsafe(
+      'SELECT "id","invitedByUserId" FROM private.accept_admin_invitation($1,$2,$3)',
+      existingInvitationTokenHash, existingInviteUser, 'rls-invite-access-replacement'
+    );
+    assert.deepEqual(existingInviteAccepted, [{
+      id: 'invite-existing',
+      invitedByUserId: userA
+    }], 'acceptance can safely refresh an existing pending Admin account');
+
+    const existingInviteAccess = await adminPrisma.$queryRawUnsafe(
+      'SELECT "id","userId","role","isActive","grantedByUserId" FROM public."AdminAccess" WHERE "userId" = $1',
+      existingInviteUser
+    );
+    assert.deepEqual(existingInviteAccess, [{
+      id: 'rls-invite-existing-access',
+      userId: existingInviteUser,
+      role: 'ADMIN',
+      isActive: false,
+      grantedByUserId: userA
+    }]);
+    const staleInvitePermissions = await adminPrisma.$queryRawUnsafe(
+      'SELECT "id" FROM public."AdminPermission" WHERE "adminAccessId" = $1',
+      'rls-invite-existing-access'
+    );
+    assert.deepEqual(staleInvitePermissions, [],
+      're-accepting a pending Admin invitation clears stale permission grants');
+
+    const expiredInvitationLookup = await scopedPrisma.$queryRawUnsafe(
+      'SELECT "id" FROM private.lookup_admin_invitation($1)',
+      expiredInvitationTokenHash
+    );
+    assert.deepEqual(expiredInvitationLookup, []);
+    const alreadyAcceptedInvitationLookup = await scopedPrisma.$queryRawUnsafe(
+      'SELECT "id" FROM private.lookup_admin_invitation($1)',
+      acceptedInvitationTokenHash
+    );
+    assert.deepEqual(alreadyAcceptedInvitationLookup, []);
+
     const workerToken = signWorkerAssertion({
       workerName: 'trial_reminder',
       scopes: ['TrialReminderDelivery'],
@@ -2669,6 +2788,10 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_scan WHERE "id" LIKE $1', 'scan-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_qr WHERE "id" LIKE $1', 'qr-public-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminInvitation" WHERE "id" LIKE $1', 'invite-%').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."Session" WHERE "userId" IN ($1,$2,$3)', inviteUser, wrongInviteUser, existingInviteUser).catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPermission" WHERE "adminAccessId" IN ($1,$2)', 'rls-invite-access-new', 'rls-invite-existing-access').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminAccess" WHERE "userId" IN ($1,$2,$3)', inviteUser, wrongInviteUser, existingInviteUser).catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."User" WHERE "id" IN ($1,$2,$3)', inviteUser, wrongInviteUser, existingInviteUser).catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminAccess" WHERE "userId" IN ($1, $2)', userA, userB).catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM private.worker_identity_keys WHERE "key_id" IN ($1, $2, $3, $4, $5, $6)', 'rls-trial-worker-key', 'rls-announcement-worker-key', 'rls-platform-trial-worker-key', 'rls-admin-push-worker-key', 'rls-webhook-worker-key', 'rls-review-worker-key').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM private.request_signing_keys WHERE "key_id" IN ($1, $2, $3, $4, $5, $6, $7, $8)', 'rls-test-key', 'rls-trial-worker-key', 'rls-announcement-worker-key', 'rls-public-test-key', 'rls-platform-trial-worker-key', 'rls-admin-push-worker-key', 'rls-webhook-worker-key', 'rls-review-worker-key').catch(() => {});
