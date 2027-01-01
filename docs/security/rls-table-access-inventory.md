@@ -93,3 +93,10 @@ The disposable fixture now covers both worker and request identities for Admin p
 All Admin push outbox enqueue operations now use the `admin_push_enqueue` service identity when the worker-context flag is enabled. The worker can select only enabled subscriptions for active AdminAccess rows and insert only matching PENDING deliveries; it cannot read delivery history or update/delete deliveries. The delivery worker retains its separate claim/update/expired-subscription-cleanup scope.
 
 The complete workflow passed on commit `8cad91c2ab3d7f99e6da731879ce8de4d5e1e8f4` (run `53099954163`, 2027-01-01), including the new request self-scope positive and negative assertions. The follow-up tightening that additionally checks active Admin role in the helper-owner status policy passed in run `53100007788` on commit `273db950a095b8d04b3255ba91a6e588e33bfe2d`. All SQL remains disposable-fixture-only; production policies, grants and keys are unchanged.
+
+
+## Signed Admin permission helper (2027-01-01)
+
+Added disposable-fixture helper `private.current_admin_has_permission(TEXT)`. It resolves the signed request user, requires an active AdminAccess row, grants the full permission check to active Super Admins, and checks only that AdminAccess row's AdminPermission entries for ordinary Admins. Its SECURITY DEFINER owner is the restricted `rls_context_owner`; the owner has a separate RLS read policy limited to permission rows for the signed current user. PUBLIC execute is revoked and the runtime role receives execute only. Integration tests verify Super Admin access, a delegated Admin's granted permission, denial of ungranted/unknown permissions, and denial without a signed Admin request identity.
+
+This helper is a foundation for the next request-side RLS policy tranche. It is not yet applied to every Admin route data table, so the full Admin model/column/relationship policy matrix remains open.
