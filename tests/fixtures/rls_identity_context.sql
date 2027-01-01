@@ -3229,7 +3229,7 @@ BEGIN
         'status', request."status", 'paymentStatus', request."paymentStatus",
         'createdAt', request."createdAt", 'approvedAt', request."approvedAt", 'rejectedAt', request."rejectedAt"
       ) ORDER BY request."createdAt" DESC)
-      FROM LATERAL (SELECT * FROM public."PlanRequest" WHERE "businessId" = business."id" ORDER BY "createdAt" DESC LIMIT 50) AS request
+      FROM LATERAL (SELECT "id","businessId","planCode","planName","price","billingInterval","status","paymentStatus","createdAt","approvedAt","rejectedAt" FROM public."PlanRequest" WHERE "businessId" = business."id" ORDER BY "createdAt" DESC LIMIT 50) AS request
     ), '[]'::JSONB),
     'revenue', jsonb_build_object(
       'orderCount', (SELECT COUNT(*)::INTEGER FROM public."Order" AS orders WHERE orders."businessId" = business."id"),
@@ -3249,7 +3249,7 @@ BEGIN
           SELECT COUNT(*)::INTEGER FROM public."Order" AS orders WHERE orders."customerId" = customer."id" AND orders."businessId" = business."id"
         ))
       ) ORDER BY customer."lastInteractionAt" DESC NULLS LAST, customer."createdAt" DESC)
-      FROM LATERAL (SELECT * FROM public."Customer" WHERE "businessId" = business."id" ORDER BY "lastInteractionAt" DESC NULLS LAST, "createdAt" DESC LIMIT 100) AS customer
+      FROM LATERAL (SELECT "id","businessId","name","phone","email","lastInteractionAt","createdAt" FROM public."Customer" WHERE "businessId" = business."id" ORDER BY "lastInteractionAt" DESC NULLS LAST, "createdAt" DESC LIMIT 100) AS customer
     ), '[]'::JSONB),
     'recentActivity', COALESCE((
       SELECT jsonb_agg(activity ORDER BY activity->>'createdAt' DESC)
@@ -3260,7 +3260,7 @@ BEGIN
           'orderNumber',orders."orderNumber",'total',orders."total",
           'status',orders."status",'paymentStatus',orders."paymentStatus"
         ) AS activity
-        FROM LATERAL (SELECT * FROM public."Order" WHERE "businessId" = business."id" ORDER BY "createdAt" DESC LIMIT 10) AS orders
+        FROM LATERAL (SELECT "id","businessId","orderNumber","customerId","customerName","customerPhone","total","status","paymentStatus","createdAt" FROM public."Order" WHERE "businessId" = business."id" ORDER BY "createdAt" DESC LIMIT 10) AS orders
         UNION ALL
         SELECT jsonb_build_object(
           'type','CUSTOMER_ACTIVITY','createdAt', interaction."createdAt",'customerId',customer."id",
@@ -3268,7 +3268,7 @@ BEGIN
           'channel',interaction."channel",'activity',interaction."type"
         ) AS activity
         FROM LATERAL (
-          SELECT * FROM public."CustomerInteraction"
+          SELECT "id","customerId","type","channel","createdAt" FROM public."CustomerInteraction"
           WHERE "customerId" IN (SELECT "id" FROM public."Customer" WHERE "businessId" = business."id")
           ORDER BY "createdAt" DESC LIMIT 10
         ) AS interaction
