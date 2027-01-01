@@ -184,3 +184,43 @@ When both `RLS_REQUEST_CONTEXT_ENABLED` and `RLS_WORKER_CONTEXT_ENABLED` are ena
 - When worker context is enabled: `private.current_worker_name()` and `private.worker_has_scope(text)`.
 
 The restored testing catalog currently has none of these functions, no `private` schema, and no restricted runtime/helper-owner roles. Therefore the RLS request/worker startup preflight cannot pass in this project yet. Keep both context flags OFF until the roles, signed identity functions, helper set, exact grants and route/worker policies are installed and integration-tested. Do not inspect or copy Render secret values to determine the role; use a controlled, non-secret role-name verification path when the testing service is ready.
+
+
+## Runtime principal and access-path design matrix (2027-01-01)
+
+This is a source-level design matrix, not a grant script. It combines the live testing catalog baseline above with the currently configured application entrypoint and worker wrappers.
+
+| Access path | Current source behavior | Required database identity / scope | Rollout blocker |
+|---|---|---|---|
+| Normal HTTP requests | Shared Prisma singleton from `db.js`; signed request context is opt-in and installed transaction-locally by `createRequestScopedPrisma`. | Restricted app runtime role; signed user assertion; policies resolve active session, user, business membership and Admin permission. | No private schema, assertion helpers, restricted role or complete request middleware/policy coverage in the testing DB. |
+| Session bootstrap / lookup | `lookupSessionIdentity` uses the unwrapped base Prisma client and calls `private.lookup_session_identity(text)`. | Narrow bootstrap capability to validate a token hash and return only user/session IDs; no general Session/User read. | Helper is absent in testing catalog. The bootstrap path needs explicit lifecycle and rate-limit review before granting it. |
+| Admin requests | Shared Prisma path, with application-side Admin route permission checks. | Same restricted request role; signed actor must match active AdminAccess and permission rows; sensitive writes use narrowly scoped SECURITY DEFINER helpers where direct grants are inappropriate. | Route-level permission gates are not themselves RLS. Exact table/column operations and every raw SQL path still need tests. |
+| Background workers | Seven named worker contexts are configured: trial reminder, review sync, announcement publisher, Admin webhook, Admin push delivery, Admin push enqueue, and platform trial alert. | Separate worker identity scope per worker; only the tables/actions in the worker proof inventory above. | Worker context is OFF; worker HMAC keys, registry functions, helper functions and live grants are not installed. Do not share a broad worker role with request traffic. |
+| Public QR / menu / order | Public QR route uses shared `db.js` Prisma; `public-order.js` constructs its own independent `new PrismaClient()`. | Public-facing assertion must be limited to QR/business/menu scope; order creation should be constrained to signed server-generated order/interaction IDs and allowed published menu IDs. | Independent Prisma client in `public-order.js` bypasses the shared request-scoped wrapper. It must be refactored or given an explicitly tested scoped client before request RLS is enabled. |
+| Review sync and integrations | Scheduler and review sync use shared Prisma; Google token material exists in GoogleConnection. | Dedicated review-sync worker; token reads only for the linked business/account and only required encrypted fields; no cross-tenant location/review access. | Must verify every scheduled/manual entrypoint uses the intended worker context and that token helper grants exclude general application reads. |
+| Deployment/bootstrap | `server.js` has a startup preflight that runs only when both request and worker context flags are true. | Refuse startup unless current role is non-superuser, no BYPASSRLS, does not own public tables, and required helpers exist. | Actual testing Render DB login role has not been safely verified. Do not read or expose secret values; verify only the role name/attributes via a controlled diagnostic. |
+
+### Role separation target (not yet provisioned)
+
+| Principal | Intended responsibility | Must not have |
+|---|---|---|
+| Restricted application runtime | Prisma operations for signed HTTP requests and narrowly permitted bootstrap calls. | SUPERUSER, BYPASSRLS, public-table ownership, broad DDL, or unrestricted cross-tenant access. |
+| Helper owner | Own only approved SECURITY DEFINER functions with fixed search paths and explicit input validation. | Login access, general application table ownership, broad grants to callers, or PUBLIC execution. |
+| Worker identities | One short-lived signed worker scope per worker family, enforced by database helpers and policies. | Shared unrestricted worker access, request-user impersonation, or unrelated worker/table permissions. |
+| Migration/deployment principal | Controlled schema migration and ownership changes through a separate operational path. | Runtime use by the web application or workers. |
+| Supabase service role | Platform-managed privileged maintenance only where required. | Use as the application runtime or as evidence that RLS policies work; it bypasses RLS. |
+
+### Additional source-level blocker found
+
+`public-order.js` directly constructs a second PrismaClient rather than importing the shared singleton from `db.js`. This means wrapping only the shared singleton does not cover every application database connection. No request/worker RLS flag may be enabled until this independent client is either removed in favor of the shared, correctly scoped client or isolated behind a separately reviewed public-order database access layer, with route registration and transaction tests.
+
+### Safe next implementation order
+
+1. Inventory every `new PrismaClient` and direct database connection across the actual production entrypoint's import graph, not only the shared singleton.
+2. Add a non-secret testing Render diagnostic that reports only `current_user`, role flags and whether the role owns public tables; do not print connection strings or credentials.
+3. Resolve the independent public-order client and prove request assertion propagation across interactive transactions and transaction pooling.
+4. Finalize per-worker grants from the existing worker proof matrix; keep the seven worker identities separate.
+5. Build a least-privilege role/column grant candidate and run it against a disposable copy of the actual testing schema, including application route smoke tests.
+6. Only then consider applying an additive migration to the testing Supabase project. Production remains excluded.
+
+No role, schema, grant, RLS policy, helper function, Render environment variable or deployment was changed as part of this design review.
