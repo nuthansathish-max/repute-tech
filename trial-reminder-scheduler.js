@@ -6,5 +6,39 @@ async function ensureDeliveryTable(_prisma){
   // Delivery deduplication table is provisioned by the versioned SQL migration.
   return true;
 }
-export async function dispatchTrialReminders(prisma,now=new Date()){await ensureDeliveryTable(prisma);const subscriptions=await prisma.subscription.findMany({where:{status:'TRIAL',trialEndsAt:{not:null}},include:{business:{select:{id:true,name:true,members:{where:{role:'OWNER'},select:{userId:true}}}}}});let sent=0;for(const sub of subscriptions){const reminder=trialReminderFor(trialDaysRemaining(sub.trialEndsAt,now));if(!reminder)continue;const owners=[...new Set((sub.business?.members||[]).map(m=>m.userId).filter(Boolean))];if(!owners.length)continue;try{await prisma.$transaction(async tx=>{const claimed=await tx.$queryRawUnsafe(`INSERT INTO "TrialReminderDelivery" ("businessId","reminderKey") VALUES ($1,$2) ON CONFLICT ("businessId","reminderKey") DO NOTHING RETURNING "businessId"`,sub.businessId,reminder.key);if(!claimed.length)return;await tx.notification.createMany({data:owners.map(userId=>({userId,businessId:sub.businessId,type:'TRIAL_REMINDER',title:reminder.title,message:reminder.message}))});sent+=owners.length;});}catch(e){console.error('Trial reminder dispatch failed for business',sub.businessId,e?.message||e);}}return {businesses:subscriptions.length,notifications:sent};}
+export async function dispatchTrialReminders(prisma,now=new Date()){
+  await ensureDeliveryTable(prisma);
+  const subscriptions=await prisma.subscription.findMany({
+    where:{status:'TRIAL',trialEndsAt:{not:null}},
+    select:{businessId:true,trialEndsAt:true}
+  });
+  const businessIds=[...new Set(subscriptions.map(sub=>sub.businessId).filter(Boolean))];
+  const ownerMembers=businessIds.length?await prisma.businessMember.findMany({
+    where:{businessId:{in:businessIds},role:'OWNER'},
+    select:{businessId:true,userId:true}
+  }):[];
+  const ownersByBusiness=new Map();
+  for(const member of ownerMembers){
+    if(!member.businessId||!member.userId)continue;
+    const owners=ownersByBusiness.get(member.businessId)||[];
+    owners.push(member.userId);
+    ownersByBusiness.set(member.businessId,owners);
+  }
+  let sent=0;
+  for(const sub of subscriptions){
+    const reminder=trialReminderFor(trialDaysRemaining(sub.trialEndsAt,now));
+    if(!reminder)continue;
+    const owners=[...new Set(ownersByBusiness.get(sub.businessId)||[])];
+    if(!owners.length)continue;
+    try{
+      await prisma.$transaction(async tx=>{
+        const claimed=await tx.$queryRawUnsafe(`INSERT INTO "TrialReminderDelivery" ("businessId","reminderKey") VALUES ($1,$2) ON CONFLICT ("businessId","reminderKey") DO NOTHING RETURNING "businessId"`,sub.businessId,reminder.key);
+        if(!claimed.length)return;
+        await tx.notification.createMany({data:owners.map(userId=>({userId,businessId:sub.businessId,type:'TRIAL_REMINDER',title:reminder.title,message:reminder.message}))});
+        sent+=owners.length;
+      });
+    }catch(e){console.error('Trial reminder dispatch failed for business',sub.businessId,e?.message||e);}
+  }
+  return {businesses:subscriptions.length,notifications:sent};
+}
 export function startTrialReminderScheduler({prisma,intervalMinutes=60}){let running=false;const run=async()=>{if(running)return;running=true;try{const result=await dispatchTrialReminders(prisma);if(result.notifications)console.log('Trial reminders dispatched',result);}catch(e){console.error('Trial reminder scheduler failed',e?.message||e);}finally{running=false;}};run();const timer=setInterval(run,Math.max(5,Number(intervalMinutes)||60)*60*1000);timer.unref?.();return {stop:()=>clearInterval(timer),run};}
