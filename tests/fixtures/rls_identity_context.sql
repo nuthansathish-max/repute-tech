@@ -659,6 +659,70 @@ CREATE POLICY admin_push_subscription_expired_delete
   );
 GRANT SELECT ("endpoint"), DELETE ON public."AdminPushSubscription" TO repute_app_runtime;
 
+
+-- Minimal production-shaped review-sync tables for the disposable policy proof.
+ALTER TABLE public."BusinessMember"
+  ADD COLUMN IF NOT EXISTS "userId" TEXT,
+  ADD COLUMN IF NOT EXISTS "businessId" TEXT,
+  ADD COLUMN IF NOT EXISTS "role" TEXT,
+  ADD COLUMN IF NOT EXISTS "permissions" JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public."Notification"
+  ADD COLUMN IF NOT EXISTS "userId" TEXT,
+  ADD COLUMN IF NOT EXISTS "type" TEXT,
+  ADD COLUMN IF NOT EXISTS "title" TEXT,
+  ADD COLUMN IF NOT EXISTS "message" TEXT,
+  ADD COLUMN IF NOT EXISTS "readAt" TIMESTAMP(3);
+
+CREATE TABLE IF NOT EXISTS public."GoogleConnection" (
+  "id" TEXT PRIMARY KEY,
+  "userId" TEXT NOT NULL,
+  "businessId" TEXT,
+  "googleAccountId" TEXT,
+  "accessTokenEnc" TEXT NOT NULL,
+  "refreshTokenEnc" TEXT,
+  "expiresAt" TIMESTAMP(3),
+  "scope" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS public."Location" (
+  "id" TEXT PRIMARY KEY,
+  "businessId" TEXT NOT NULL,
+  "name" TEXT NOT NULL,
+  "googleLocationId" TEXT,
+  "googleAccountId" TEXT,
+  "lastReviewSyncAt" TIMESTAMP(3)
+);
+CREATE TABLE IF NOT EXISTS public."Review" (
+  "id" TEXT PRIMARY KEY,
+  "businessId" TEXT NOT NULL,
+  "locationId" TEXT,
+  "googleReviewId" TEXT,
+  "authorName" TEXT NOT NULL,
+  "rating" INTEGER NOT NULL,
+  "text" TEXT,
+  "sentiment" TEXT,
+  "topics" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+  "source" TEXT NOT NULL DEFAULT 'MANUAL',
+  "replyState" TEXT,
+  "policyViolation" TEXT,
+  "reviewReplyUrl" TEXT,
+  "googleUpdatedAt" TIMESTAMP(3),
+  "syncedAt" TIMESTAMP(3),
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS public."ReviewSyncLog" (
+  "id" TEXT PRIMARY KEY,
+  "businessId" TEXT NOT NULL,
+  "locationId" TEXT,
+  "status" TEXT NOT NULL,
+  "provider" TEXT NOT NULL DEFAULT 'GOOGLE',
+  "imported" INTEGER NOT NULL DEFAULT 0,
+  "updated" INTEGER NOT NULL DEFAULT 0,
+  "error" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Production-shaped Admin webhook worker policies and column grants.
 ALTER TABLE public."AdminWebhookEndpoint" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY admin_webhook_endpoint_select
