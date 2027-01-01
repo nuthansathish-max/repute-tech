@@ -605,6 +605,61 @@ CREATE POLICY rls_test_admin_push_subscription_identity
   );
 GRANT SELECT (endpoint), DELETE ON public.rls_test_admin_push_subscription_resource TO repute_app_runtime;
 
+-- Apply the same worker boundary to the real Admin push tables created by
+-- migrations, so the test proves production-shaped columns and query paths.
+ALTER TABLE public."AdminPushDelivery" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY admin_push_delivery_worker_select
+  ON public."AdminPushDelivery"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'admin_push_delivery'
+    AND private.worker_has_scope('AdminPushDelivery')
+  );
+CREATE POLICY admin_push_delivery_worker_update
+  ON public."AdminPushDelivery"
+  FOR UPDATE TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'admin_push_delivery'
+    AND private.worker_has_scope('AdminPushDelivery')
+  )
+  WITH CHECK (
+    private.current_worker_name() = 'admin_push_delivery'
+    AND private.worker_has_scope('AdminPushDelivery')
+  );
+GRANT SELECT ("id","userId","endpoint","p256dh","auth","payload","status","attempts","nextAttemptAt","createdAt","updatedAt"),
+      UPDATE ("status","attempts","lastError","acceptedAt","nextAttemptAt","updatedAt")
+  ON public."AdminPushDelivery" TO repute_app_runtime;
+
+ALTER TABLE public."AdminPushSubscription" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY admin_push_subscription_expired_select
+  ON public."AdminPushSubscription"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'admin_push_delivery'
+    AND private.worker_has_scope('AdminPushSubscriptionCleanup')
+    AND EXISTS (
+      SELECT 1
+        FROM public."AdminPushDelivery" AS delivery
+       WHERE delivery."endpoint" = public."AdminPushSubscription"."endpoint"
+         AND delivery."status" = 'EXPIRED'
+    )
+  );
+CREATE POLICY admin_push_subscription_expired_delete
+  ON public."AdminPushSubscription"
+  FOR DELETE TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'admin_push_delivery'
+    AND private.worker_has_scope('AdminPushSubscriptionCleanup')
+    AND EXISTS (
+      SELECT 1
+        FROM public."AdminPushDelivery" AS delivery
+       WHERE delivery."endpoint" = public."AdminPushSubscription"."endpoint"
+         AND delivery."status" = 'EXPIRED'
+    )
+  );
+GRANT SELECT ("endpoint"), DELETE ON public."AdminPushSubscription" TO repute_app_runtime;
+
+
 -- A minimal webhook delivery resource for two-session SKIP LOCKED testing.
 CREATE TABLE public.rls_test_webhook_delivery_claim (
   id TEXT PRIMARY KEY,
