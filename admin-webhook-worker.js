@@ -139,7 +139,12 @@ export async function runAdminWebhookWorker({
 
     for (const delivery of pending) {
       const attempts = Number(delivery.attempts || 0) + 1;
-      const result = await request(delivery.url, delivery.secret, delivery.payload);
+      let result;
+      try {
+        result = await request(delivery.url, delivery.secret, delivery.payload);
+      } catch (error) {
+        result = { ok: false, status: null, error: String(error?.message || error).slice(0, 500) };
+      }
       if (result.ok) {
         await prisma.$executeRawUnsafe(
           `UPDATE "AdminWebhookDelivery"
@@ -169,21 +174,27 @@ export async function runAdminWebhookWorker({
         );
         failed += 1;
         if (attempts === 1 && typeof enqueuePush === 'function') {
-          await enqueuePush(prisma, {
-            eventKey: 'WEBHOOK_FAILED:' + delivery.id,
-            title: 'Webhook delivery failed',
-            body: 'A ' + (delivery.eventType || 'platform') + ' webhook delivery failed and will be retried.',
-            category: 'WEBHOOK',
-            url: '/admin-panel'
-          }).catch(error => console.error('Webhook failure push queue failed:', error?.message || error));
+          try {
+            await enqueuePush(prisma, {
+              eventKey: 'WEBHOOK_FAILED:' + delivery.id,
+              title: 'Webhook delivery failed',
+              body: 'A ' + (delivery.eventType || 'platform') + ' webhook delivery failed and will be retried.',
+              category: 'WEBHOOK',
+              url: '/admin-panel'
+            });
+          } catch (error) {
+            console.error('Webhook failure push queue failed:', error?.message || error);
+          }
         }
       }
     }
 
     if (typeof dispatchPush === 'function') {
-      await dispatchPush(prisma, 12).catch(error => {
+      try {
+        await dispatchPush(prisma, 12);
+      } catch (error) {
         console.error('Admin push retry worker error:', error?.message || error);
-      });
+      }
     }
 
     return { skipped: false, eventsQueued, claimed, delivered, failed, recovered };
