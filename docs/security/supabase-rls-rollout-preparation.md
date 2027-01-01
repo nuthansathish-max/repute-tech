@@ -1031,3 +1031,19 @@ The disposable RLS integration suite now applies worker-scoped policies and colu
 The disposable fixture creates `AuditLog` because the live production table and Prisma model exist, but the current checked-in migration chain and migration-base fixture do not create it. That is a schema-ownership alignment gap to resolve before a clean-from-zero migration rollout; the fixture-only table is not a production migration.
 
 The full Admin security workflow passed on commit `b90a1c817777514d8d7851fccc88a4b129b0a94f` (run `53090915983`, 2027-01-01), including the actual webhook table policy proof and the prior actual Admin push table policy proof. Production policies and grants remain unchanged.
+
+
+### Review sync least-privilege worker proof (2027-01-01)
+
+The review sync scheduler now requests only the fields its job uses:
+
+- Locations: id, businessId, name, Google location/account IDs; no full Business relation.
+- Google connections: id, encrypted access/refresh tokens and expiry only. The user-level fallback now resolves matching member user IDs through a narrow BusinessMember query instead of traversing the full User relation.
+- Business members: userId only for notification recipients.
+- Review deduplication: id only, rather than full review/customer-facing content.
+
+The disposable RLS fixture now applies worker-specific policies and column grants to production-shaped `Location`, `GoogleConnection`, `Review`, `ReviewSyncLog`, `BusinessMember`, and `Notification` tables. Tests verify that only linked Google locations are visible, token refresh and sync timestamp updates are allowed, Google connection ownership and location tenant relationships cannot be rewritten, review rows must match their location's business, review reply publication state cannot be changed by the sync worker, sync logs must match the location business, and notifications can be inserted only for members of the matching business. The worker cannot read notification contents after insertion, and the platform trial worker cannot read Google connection credentials.
+
+The full Admin security workflow passed on commit `5206918b5ee44bbe16e87b9b63d180572d2cbd1e` (run `53091561345`, 2027-01-01), including the review sync scheduler query tests and the signed RLS integration proof.
+
+These are disposable policy tests and query-shape improvements only. The review sync scheduler still uses the shared Prisma runtime and has not been given a signed worker assertion in production. The review worker's push-enqueue callback remains a separate trusted handoff that must be isolated before runtime worker identity activation.
