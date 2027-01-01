@@ -189,3 +189,18 @@ Implemented on `feature/rls-rollout-preparation`:
 - Integration coverage checks Super Admin success, per-key update behavior, missing tenant, delegated Admin denial, unsupported feature rejection, and direct update denial.
 
 The existing WhatsApp connection status side effect remains in the route and is not covered by this Business feature-flag helper. It needs a separately scoped connection helper before the runtime mutation flag can be enabled for WhatsApp operations. Audit logging and push notification behavior remain in the route.
+
+### Third tenant mutation helper: owner password reset
+
+Implemented on `feature/rls-rollout-preparation`:
+
+- `private.reset_admin_business_owner_password(TEXT, TEXT, TEXT, TEXT)` is SECURITY DEFINER, owned by `rls_context_owner`, revoked from PUBLIC, and executable by the restricted runtime role.
+- It rechecks `TENANTS_MANAGE`, validates the tenant ID, the existing scrypt hash format, the optional current Admin session token hash, and the audit ID.
+- Owner user IDs are derived only from `BusinessMember` rows with role `OWNER` for the requested business. The helper updates only those users' `passwordHash` values.
+- It revokes those owners' other sessions while preserving the current Admin session when that token belongs to an affected owner account.
+- Password update, session revocation, and the `ADMIN_OWNER_PASSWORD_CHANGED` audit record happen inside the same database function/transaction.
+- The helper owner has column-level `UPDATE(passwordHash)`, narrowly scoped Session SELECT/DELETE policies and grants, and an audit INSERT policy limited to the expected action/entity and current Admin identity.
+- The route uses this helper only when `RLS_ADMIN_TENANT_MUTATIONS_ENABLED=true`; the legacy Prisma transaction remains the default while the flag is off.
+- Disposable PostgreSQL tests cover successful reset, exact owner scope, session preservation/revocation, audit creation, missing business, delegated Admin denial, malformed hash rejection, and direct User/Session write denial.
+
+No production migration, database grants, runtime configuration, or feature-flag activation has been performed. The helper remains subject to the new CI run before further rollout work.
