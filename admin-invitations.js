@@ -380,31 +380,50 @@ function install(app) {
       if (!/^[a-f0-9]{64}$/i.test(token) || password.length > 200) return res.status(400).json({ error: 'This invitation is invalid or has expired.' });
       await ensureAdminAccessTables(prisma);
       const digest = tokenHash(token);
-      const found = await prisma.$queryRawUnsafe('SELECT "id","email","name","invitedByUserId" FROM "AdminInvitation" WHERE "tokenHash"=$1 AND "status"=\'PENDING\' AND "expiresAt">CURRENT_TIMESTAMP LIMIT 1', digest);
+      const found = await prisma.$queryRawUnsafe('SELECT "id","email","name","invitedByUserId" FROM private.lookup_admin_invitation($1)', digest);
       const invite = found?.[0];
       if (!invite) return res.status(400).json({ error: 'This invitation is invalid or has expired.' });
       const existing = await prisma.user.findUnique({ where: { email: invite.email } });
       const signedIn = await getSessionUser(req, 'rp_session');
       if (existing && (!signedIn || signedIn.id !== existing.id)) return res.status(401).json({ error: 'Sign in to your existing account using the invited email, then accept again.' });
       if ((!existing || !existing.passwordHash) && password.length < 12) return res.status(400).json({ error: 'Use a password with at least 12 characters.' });
+      const invitationSessionToken = existing ? null : randomToken();
+      const invitationSessionExpiresAt = invitationSessionToken ? new Date(Date.now() + 14 * 864e5) : null;
       const user = await prisma.$transaction(async tx => {
-        const used = await tx.$queryRawUnsafe('UPDATE "AdminInvitation" SET "status"=\'ACCEPTED\',"acceptedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=$1 AND "tokenHash"=$2 AND "status"=\'PENDING\' AND "expiresAt">CURRENT_TIMESTAMP RETURNING "id"', invite.id, digest);
-        if (!used?.length) return null;
         let account = existing;
         if (!account) account = await tx.user.create({ data: { email: invite.email, name: invite.name, passwordHash: hashPassword(password), role: 'OWNER' } });
         else if (!account.passwordHash) account = await tx.user.update({ where: { id: account.id }, data: { passwordHash: hashPassword(password) } });
-        await tx.$executeRawUnsafe('UPDATE "AdminInvitation" SET "acceptedUserId"=$1 WHERE "id"=$2', account.id, invite.id);
-        await tx.$executeRawUnsafe('INSERT INTO "AdminAccess" ("id","userId","role","isActive","grantedByUserId") VALUES ($1,$2,\'ADMIN\',FALSE,$3) ON CONFLICT ("userId") DO UPDATE SET "role"=\'ADMIN\',"isActive"=FALSE,"grantedByUserId"=EXCLUDED."grantedByUserId","updatedAt"=CURRENT_TIMESTAMP WHERE "AdminAccess"."role"=\'ADMIN\'', newId(), account.id, invite.invitedByUserId);
-        await tx.$executeRawUnsafe('DELETE FROM "AdminPermission" WHERE "adminAccessId" IN (SELECT "id" FROM "AdminAccess" WHERE "userId"=$1 AND "role"=\'ADMIN\')', account.id);
-        const access = await tx.$queryRawUnsafe('SELECT "id" FROM "AdminAccess" WHERE "userId"=$1 AND "role"=\'ADMIN\' AND "isActive"=FALSE LIMIT 1', account.id);
-        if (!access?.length) throw new Error('Pending Admin access could not be created.');
+
+        const accepted = await tx.$queryRawUnsafe(
+          'SELECT "id","invitedByUserId" FROM private.accept_admin_invitation($1,$2,$3)',
+          digest, account.id, newId()
+        );
+        if (!accepted?.length) {
+          const error = new Error('This invitation is invalid or has expired.');
+          error.code = 'ADMIN_INVITATION_INVALID';
+          throw error;
+        }
+        if (invitationSessionToken) {
+          const sessionRows = await tx.$queryRawUnsafe(
+            'SELECT private.create_invitation_session($1,$2,$3,$4,$5) AS created',
+            digest, account.id, newId(), tokenHash(invitationSessionToken), invitationSessionExpiresAt
+          );
+          if (sessionRows?.[0]?.created !== true) {
+            const error = new Error('The invitation session could not be created safely.');
+            error.code = 'ADMIN_INVITATION_SESSION_FAILED';
+            throw error;
+          }
+        }
         await tx.auditLog.create({ data: { actorUserId: account.id, action: 'ADMIN_INVITATION_ACCEPTED_PENDING_APPROVAL', entity: 'AdminInvitation', entityId: invite.id, metadata: { invitedByUserId: invite.invitedByUserId } } });
         return account;
       });
-      if (!user) return res.status(400).json({ error: 'This invitation is invalid or has expired.' });
-      if (!existing) { const sessionToken = randomToken(); await prisma.session.create({ data: { tokenHash: tokenHash(sessionToken), userId: user.id, expiresAt: new Date(Date.now() + 14 * 864e5) } }); setSessionCookie(res, sessionToken); }
+      if (invitationSessionToken) setSessionCookie(res, invitationSessionToken);
       res.json({ ok: true, pendingApproval: true });
-    } catch (e) { next(e); }
+    } catch (e) {
+      if (e?.code === 'ADMIN_INVITATION_INVALID') return res.status(400).json({ error: 'This invitation is invalid or has expired.' });
+      if (e?.code === 'ADMIN_INVITATION_SESSION_FAILED') return res.status(500).json({ error: 'Could not safely create the invitation session.' });
+      next(e);
+    }
   });
   originalGet.call(app, '/api/admin/access/:userId/permissions', async (req, res, next) => {
     try {
