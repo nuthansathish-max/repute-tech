@@ -237,3 +237,16 @@ The earlier note about `public-order.js` is now refined after tracing the config
 - The active route module's use of the shared client removes the previously suspected second-client blocker from the current production entrypoint, but does not by itself complete public RLS: the public QR/menu/checkout queries still need the signed public assertion middleware, transaction propagation, column-level grants and disposable positive/negative tenant-isolation tests.
 
 No application route behaviour was changed in this follow-up. No database schema, role, grant, policy, Render setting, runtime flag, deployment or production resource was changed.
+
+
+### Public identity propagation audit (2027-01-01)
+
+The active middleware wiring was checked in `server (1).js`:
+
+- When `RLS_REQUEST_CONTEXT_ENABLED=true`, `createRequestIdentityMiddleware({ enabled: true, lookupSessionIdentity })` is installed before the remaining application middleware and route handlers. It reads the user/admin session cookies, resolves their hashes through the narrow bootstrap helper, rejects conflicting user identities, and installs a short-lived signed user assertion in AsyncLocalStorage.
+- With the flag OFF (current intended state), it calls `next()` without establishing a request database identity. This is expected for the current non-RLS runtime.
+- The middleware is user-session-only. It does not establish a signed public QR/menu/order identity for anonymous visitors. Although `db-request-context.js` contains a `signPublicAssertion()` utility, the active public ordering route does not use it or establish a public request context.
+- Consequently, active public QR/menu/checkout reads and writes are not yet proven to run under a constrained public RLS identity. Do not enable request RLS until a public assertion issuer/verification path is designed and tested for QR ownership, active QR status, published menu IDs, order creation IDs, and replay/expiry boundaries.
+- The testing Supabase project currently lacks `private.lookup_session_identity(text)`, all other required private helpers, and the restricted runtime role. Therefore enabling the request flag now would fail the startup/query path and is not an available rollout step.
+
+Next safe implementation tranche: design and test a dedicated public request context for active public routes in disposable PostgreSQL, with no production flag changes. Public assertions must not be interchangeable with user or worker assertions and must not permit arbitrary customer/order IDs or cross-business menu access.
