@@ -420,8 +420,8 @@ test('signed request identity is verified and transaction-local under a restrict
       'Review Owner', 'review-owner@example.test', 'review-owner-a'
     );
     await adminPrisma.$executeRawUnsafe(
-      'UPDATE public."Subscription" SET "plan" = $1, "status" = $2, "monthlyPrice" = $3, "billingInterval" = $4, "currentPeriodEnd" = $5 WHERE "businessId" = $6',
-      'Growth Pro', 'ACTIVE', 999, 'MONTH', new Date(Date.now() + 30 * 86400_000), 'review-business-a'
+      'UPDATE public."Subscription" SET "plan" = $1, "status" = $2, "monthlyPrice" = $3, "billingInterval" = $4, "currentPeriodEnd" = $5, "trialEndsAt" = $6 WHERE "businessId" = $7',
+      'Growth Pro', 'TRIAL', 999, 'MONTH', new Date(Date.now() + 30 * 86400_000), new Date(Date.now() + 90 * 86400_000), 'review-business-a'
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."PlanRequest" ("id","businessId","isCustom","status") VALUES ($1,$2,TRUE,$3)',
