@@ -2318,6 +2318,9 @@ BEGIN
     RAISE EXCEPTION 'Pending Admin access could not be read back.';
   END IF;
   PERFORM set_config('app.admin_invitation_access_id', access_id, TRUE);
+  IF current_setting('app.admin_invitation_access_id', TRUE) IS DISTINCT FROM access_id THEN
+    RAISE EXCEPTION 'Invitation permission cleanup context could not be established.';
+  END IF;
 
   DELETE FROM public."AdminPermission" AS permission
    WHERE permission."adminAccessId" = access_id;
