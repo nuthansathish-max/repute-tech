@@ -162,6 +162,11 @@ test('signed request identity is verified and transaction-local under a restrict
       'ADMIN'
     );
     await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."AdminPermission" ("id","adminAccessId","permission","grantedByUserId") VALUES ($1,$2,$3,$4),($5,$6,$7,$8)',
+      'rls-permission-a', 'rls-admin-a', 'MASTER_OVERVIEW_VIEW', userA,
+      'rls-permission-b', 'rls-admin-b', 'TENANTS_VIEW', userA
+    );
+    await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."Session" ("id", "userId", "tokenHash", "expiresAt") VALUES ($1, $2, $3, $4), ($5, $6, $7, $8), ($9, $10, $11, $12)',
       sessionA,
       userA,
@@ -462,6 +467,56 @@ test('signed request identity is verified and transaction-local under a restrict
     });
     assert.deepEqual(ownerBootstrapSessionRows.map(row => row.id), [sessionB],
       'session bootstrap policy limits the helper owner to the supplied token hash');
+    const adminPermissionRowsForAdmin = await requestDbContext.run({ assertion: validB }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "adminAccessId","permission" FROM public."AdminPermission" ORDER BY "adminAccessId"'
+      )
+    );
+    assert.deepEqual(adminPermissionRowsForAdmin, [{
+      adminAccessId: 'rls-admin-b',
+      permission: 'TENANTS_VIEW'
+    }], 'an Admin can read only permission grants attached to their own active AdminAccess row');
+
+    const adminCannotReadOtherAdminPermission = await requestDbContext.run({ assertion: validB }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "permission" FROM public."AdminPermission" WHERE "adminAccessId" = $1',
+        'rls-admin-a'
+      )
+    );
+    assert.deepEqual(adminCannotReadOtherAdminPermission, [],
+      'an Admin cannot inspect another Admin account permission grants');
+
+    const superAdminPermissionRows = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "adminAccessId","permission" FROM public."AdminPermission" ORDER BY "adminAccessId"'
+      )
+    );
+    assert.deepEqual(superAdminPermissionRows, [
+      { adminAccessId: 'rls-admin-a', permission: 'MASTER_OVERVIEW_VIEW' },
+      { adminAccessId: 'rls-admin-b', permission: 'TENANTS_VIEW' }
+    ], 'Super Admin can inspect permission grants for all Admin accounts');
+
+    await assert.rejects(
+      requestDbContext.run({ assertion: validB }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."AdminPermission" ("id","adminAccessId","permission") VALUES ($1,$2,$3)',
+          'rls-permission-forged', 'rls-admin-b', 'PLATFORM_SETTINGS_MANAGE'
+        )
+      ),
+      /row-level security|not authorized|P2010/i,
+      'an Admin cannot grant themselves additional permissions'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: validB }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'DELETE FROM public."AdminPermission" WHERE "adminAccessId" = $1',
+          'rls-admin-b'
+        )
+      ),
+      /row-level security|not authorized|P2010/i,
+      'an Admin cannot remove their own permission grants'
+    );
+
     const ownerAdminRows = await contextOwnerRows({
       assertion: validA,
       query: 'SELECT "userId" FROM public."AdminAccess" ORDER BY "userId"'
