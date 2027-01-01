@@ -1019,6 +1019,16 @@ test('signed request identity is verified and transaction-local under a restrict
       /row-level security|not authorized|P2010/i,
       'trial reminder worker cannot claim reminders for a business without an eligible trial subscription'
     );
+    await assert.rejects(
+      requestDbContext.run({ assertion: workerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."TrialReminderDelivery" ("businessId","reminderKey") VALUES ($1,$2)',
+          'review-business-a', 'UNAPPROVED_REMINDER_KEY'
+        )
+      ),
+      /row-level security|not authorized|P2010/i,
+      'trial reminder worker cannot claim an unapproved reminder milestone'
+    );
     await requestDbContext.run({ assertion: workerToken }, () =>
       scopedPrisma.$executeRawUnsafe(
         'INSERT INTO public."Notification" ("id","userId","businessId","type","title","message") VALUES ($1,$2,$3,$4,$5,$6)',
