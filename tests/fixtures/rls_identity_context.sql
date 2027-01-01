@@ -2027,7 +2027,7 @@ CREATE OR REPLACE FUNCTION private.create_invitation_session(
   p_user_id TEXT,
   p_session_id TEXT,
   p_session_token_hash TEXT,
-  p_expires_at TIMESTAMP(3)
+  p_expires_at TIMESTAMPTZ
 )
 RETURNS BOOLEAN
 LANGUAGE plpgsql
@@ -2059,12 +2059,12 @@ $function$;
 
 ALTER FUNCTION private.lookup_admin_invitation(TEXT) OWNER TO rls_context_owner;
 ALTER FUNCTION private.accept_admin_invitation(TEXT, TEXT, TEXT, TEXT) OWNER TO rls_context_owner;
-ALTER FUNCTION private.create_invitation_session(TEXT, TEXT, TEXT, TEXT, TIMESTAMP(3)) OWNER TO rls_context_owner;
+ALTER FUNCTION private.create_invitation_session(TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ) OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.lookup_admin_invitation(TEXT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION private.accept_admin_invitation(TEXT, TEXT, TEXT, TEXT) FROM PUBLIC;
-REVOKE ALL ON FUNCTION private.create_invitation_session(TEXT, TEXT, TEXT, TEXT, TIMESTAMP(3)) FROM PUBLIC;
+REVOKE ALL ON FUNCTION private.create_invitation_session(TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.lookup_admin_invitation(TEXT) TO repute_app_runtime;
 GRANT EXECUTE ON FUNCTION private.accept_admin_invitation(TEXT, TEXT, TEXT, TEXT) TO repute_app_runtime;
-GRANT EXECUTE ON FUNCTION private.create_invitation_session(TEXT, TEXT, TEXT, TEXT, TIMESTAMP(3)) TO repute_app_runtime;
+GRANT EXECUTE ON FUNCTION private.create_invitation_session(TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ) TO repute_app_runtime;
 
 
