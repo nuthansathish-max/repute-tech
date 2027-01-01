@@ -271,9 +271,21 @@ test('signed request identity is verified and transaction-local under a restrict
       JSON.stringify({ title: 'Actual push fixture' }), 'PENDING', 0
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO public."AdminPushSubscription" ("id","userId","endpoint","p256dh","auth","enabled") VALUES ($1,$2,$3,$4,$5,TRUE), ($6,$7,$8,$9,$10,TRUE)',
+      'INSERT INTO public."User" ("id") VALUES ($1),($2),($3) ON CONFLICT ("id") DO NOTHING',
+      'admin-user-a', 'admin-user-b', 'admin-user-inactive'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."AdminAccess" ("id","userId","role","isActive") VALUES ($1,$2,$3,TRUE),($4,$5,$6,TRUE),($7,$8,$9,FALSE) ON CONFLICT ("userId") DO UPDATE SET "role"=EXCLUDED."role","isActive"=EXCLUDED."isActive"',
+      'push-enqueue-admin-a', 'admin-user-a', 'ADMIN',
+      'push-enqueue-admin-b', 'admin-user-b', 'SUPER_ADMIN',
+      'push-enqueue-inactive', 'admin-user-inactive', 'ADMIN'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."AdminPushSubscription" ("id","userId","endpoint","p256dh","auth","enabled") VALUES ($1,$2,$3,$4,$5,TRUE), ($6,$7,$8,$9,$10,TRUE), ($11,$12,$13,$14,$15,FALSE), ($16,$17,$18,$19,$20,TRUE)',
       'actual-admin-push-subscription', 'admin-user-a', 'https://push.example.test/actual-expired', 'actual-p256dh', 'actual-auth',
-      'actual-unrelated-subscription', 'admin-user-b', 'https://push.example.test/unrelated', 'other-p256dh', 'other-auth'
+      'actual-unrelated-subscription', 'admin-user-b', 'https://push.example.test/unrelated', 'other-p256dh', 'other-auth',
+      'disabled-admin-push-subscription', 'admin-user-a', 'https://push.example.test/disabled', 'disabled-p256dh', 'disabled-auth',
+      'inactive-admin-push-subscription', 'admin-user-inactive', 'https://push.example.test/inactive', 'inactive-p256dh', 'inactive-auth'
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."User" ("id") VALUES ($1)',
