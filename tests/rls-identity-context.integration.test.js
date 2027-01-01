@@ -222,6 +222,10 @@ test('signed request identity is verified and transaction-local under a restrict
       'announcement-row', 'announcement_publisher', 'announcement queue data'
     );
     await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public.rls_test_announcement_resource ("id", "worker_name", "body") VALUES ($1, $2, $3)',
+      'announcement-publisher-row', 'announcement_publisher', 'announcement queue data'
+    );
+    await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public.rls_test_public_qr ("id", "business_id", "active", "scan_count") VALUES ($1, $2, TRUE, 0), ($3, $4, TRUE, 0), ($5, $6, FALSE, 0)',
       'qr-public-a', 'business-a',
       'qr-public-b', 'business-b',
@@ -457,6 +461,20 @@ test('signed request identity is verified and transaction-local under a restrict
     });
     assert.deepEqual(otherWorkerRows, [], 'a different worker scope cannot read the trial reminder queue');
 
+    const announcementRows = await requestDbContext.run({ assertion: announcementWorkerToken }, async () => {
+      const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_announcement_resource ORDER BY id');
+      return rows.map(row => row.id);
+    });
+    assert.deepEqual(announcementRows, ['announcement-publisher-row'],
+      'announcement publisher can read only its independently scoped resource');
+
+    const trialCannotReadAnnouncementRows = await requestDbContext.run({ assertion: workerToken }, async () => {
+      const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_announcement_resource ORDER BY id');
+      return rows.map(row => row.id);
+    });
+    assert.deepEqual(trialCannotReadAnnouncementRows, [],
+      'trial reminder worker cannot read the announcement publisher resource');
+
     const trialWorkerClaims = await requestDbContext.run({ assertion: workerToken }, () =>
       scopedPrisma.$queryRawUnsafe(
         'SELECT private.current_worker_name() AS worker_name, private.worker_has_scope($1) AS allowed_scope, private.worker_has_scope($2) AS denied_scope',
@@ -555,6 +573,19 @@ test('signed request identity is verified and transaction-local under a restrict
       ),
       /row-level security|violates row-level security|P2010/i,
       'announcement worker cannot write into the trial-reminder queue'
+    );
+
+    await assert.rejects(
+      requestDbContext.run({ assertion: workerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_announcement_resource ("id", "worker_name", "body") VALUES ($1, $2, $3)',
+          'trial-into-announcement-resource',
+          'trial_reminder',
+          'must not be inserted'
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'trial-reminder worker cannot write into the announcement publisher resource'
     );
 
     await assert.rejects(
