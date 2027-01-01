@@ -133,17 +133,25 @@ export async function queueAdminPushEvent(prisma, event, options = {}) {
         AND ($1::text IS NULL OR subscription."userId"=$1)`,
     userId
   );
+  let queued = 0;
   for (const sub of subscriptions) {
-    await prisma.$executeRawUnsafe(
-      `INSERT INTO "AdminPushDelivery"
-        ("id","eventKey","userId","endpoint","p256dh","auth","payload")
-       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)
-       ON CONFLICT ("eventKey","endpoint") DO NOTHING`,
-      crypto.randomUUID(), eventKey, sub.userId, sub.endpoint, sub.p256dh, sub.auth, JSON.stringify(payload)
-    );
+    try {
+      const inserted = await prisma.$executeRawUnsafe(
+        `INSERT INTO "AdminPushDelivery"
+          ("id","eventKey","userId","endpoint","p256dh","auth","payload")
+         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)`,
+        crypto.randomUUID(), eventKey, sub.userId, sub.endpoint, sub.p256dh, sub.auth, JSON.stringify(payload)
+      );
+      queued += Number(inserted || 0);
+    } catch (error) {
+      const message = String(error?.message || '');
+      const isUniqueConflict = error?.code === 'P2002' ||
+        (error?.code === 'P2010' && /23505|duplicate key value/i.test(message));
+      if (!isUniqueConflict) throw error;
+    }
   }
-  // Enqueue only. A separately started delivery worker claims and sends the outbox.
-  const queued = subscriptions.length;
+  // The unique (eventKey, endpoint) constraint keeps concurrent enqueue attempts idempotent.
+  // A separately started delivery worker claims and sends the outbox.
   return { queued, eventKey };
 }
 
