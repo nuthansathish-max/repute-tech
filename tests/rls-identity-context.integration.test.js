@@ -1878,8 +1878,7 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     assert.equal(deleteOwnSubscription, 1, 'an Admin can unsubscribe its own device');
 
-    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushSubscription" WHERE "id" = $1', 'request-self-push-sub-a').catch(() => {});
-    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushSubscription" WHERE "id" = $1', 'request-self-push-sub-b-new').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushSubscription" WHERE "id" IN ($1,$2,$3)', 'request-self-push-sub-a', 'request-self-push-sub-b', 'request-self-push-sub-b-new').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushDelivery" WHERE "eventKey" IN ($1,$2)', 'REQUEST_SELF_STATUS_A', 'REQUEST_SELF_STATUS_B').catch(() => {});
 
     const actualPushRows = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
