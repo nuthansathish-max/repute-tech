@@ -11,13 +11,9 @@ const LOCATION_SYNC_SELECT = Object.freeze({
 
 const GOOGLE_CONNECTION_SYNC_SELECT = Object.freeze({
   id: true,
-  userId: true,
-  businessId: true,
-  googleAccountId: true,
   accessTokenEnc: true,
   refreshTokenEnc: true,
-  expiresAt: true,
-  scope: true
+  expiresAt: true
 });
 
 export async function runReviewSyncPass({
