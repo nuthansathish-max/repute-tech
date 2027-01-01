@@ -1,3 +1,4 @@
+import { runWithWorkerDbContext } from './worker-db-context.js';
 const INDIA_DATE_FORMAT=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'});
 function dateParts(value){const parts=INDIA_DATE_FORMAT.formatToParts(value);const out={};for(const p of parts)if(p.type!=='literal')out[p.type]=Number(p.value);return out;}
 export function trialDaysRemaining(trialEndsAt,now=new Date()){const end=new Date(trialEndsAt);if(Number.isNaN(end.getTime()))return null;if(end<=now)return -1;const a=dateParts(now),b=dateParts(end);return Math.round((Date.UTC(b.year,b.month-1,b.day)-Date.UTC(a.year,a.month-1,a.day))/86400000);}
@@ -6,7 +7,7 @@ async function ensureDeliveryTable(_prisma){
   // Delivery deduplication table is provisioned by the versioned SQL migration.
   return true;
 }
-export async function dispatchTrialReminders(prisma,now=new Date()){
+async function dispatchTrialRemindersInternal(prisma,now=new Date()){
   await ensureDeliveryTable(prisma);
   const subscriptions=await prisma.subscription.findMany({
     where:{status:'TRIAL',trialEndsAt:{not:null}},
@@ -42,3 +43,10 @@ export async function dispatchTrialReminders(prisma,now=new Date()){
   return {businesses:subscriptions.length,notifications:sent};
 }
 export function startTrialReminderScheduler({prisma,intervalMinutes=60}){let running=false;const run=async()=>{if(running)return;running=true;try{const result=await dispatchTrialReminders(prisma);if(result.notifications)console.log('Trial reminders dispatched',result);}catch(e){console.error('Trial reminder scheduler failed',e?.message||e);}finally{running=false;}};run();const timer=setInterval(run,Math.max(5,Number(intervalMinutes)||60)*60*1000);timer.unref?.();return {stop:()=>clearInterval(timer),run};}
+
+export function dispatchTrialReminders(prisma, now = new Date()) {
+  return runWithWorkerDbContext({
+    workerName: 'trial_reminder',
+    callback: () => dispatchTrialRemindersInternal(prisma, now)
+  });
+}
