@@ -495,6 +495,20 @@ test('signed request identity is verified and transaction-local under a restrict
     const now = Math.floor(Date.now() / 1000);
     const validA = signAssertion(makeClaims({ userId: lookupA.user_id, sessionIds: [lookupA.session_id, lookupAdminA.session_id], now }), secret);
     const validB = signAssertion(makeClaims({ userId: lookupB.user_id, sessionIds: [lookupB.session_id], now }), secret);
+    const validInactiveAdmin = signAssertion(makeClaims({
+      userId: lookupExistingAdmin.user_id,
+      sessionIds: [lookupExistingAdmin.session_id],
+      now
+    }), secret);
+
+    const inactiveAdminPermissionCheck = await requestDbContext.run({ assertion: validInactiveAdmin }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        "SELECT private.current_admin_role() AS role, private.current_admin_has_permission($1) AS allowed",
+        'TENANTS_VIEW'
+      )
+    );
+    assert.deepEqual(inactiveAdminPermissionCheck, [{ role: null, allowed: false }],
+      'a signed but deactivated Admin has no current role or permission');
 
     const superAdminPermissionCheck = await requestDbContext.run({ assertion: validA }, () =>
       scopedPrisma.$queryRawUnsafe(
