@@ -778,11 +778,25 @@ CREATE POLICY review_sync_google_connection_select
   USING (
     private.current_worker_name() = 'review_sync'
     AND private.worker_has_scope('ReviewSync')
-    AND EXISTS (
-      SELECT 1 FROM public."Location" AS location
-       WHERE location."businessId" = public."GoogleConnection"."businessId"
-         AND location."googleLocationId" IS NOT NULL
-         AND location."googleAccountId" IS NOT NULL
+    AND (
+      EXISTS (
+        SELECT 1 FROM public."Location" AS location
+         WHERE location."businessId" = public."GoogleConnection"."businessId"
+           AND location."googleLocationId" IS NOT NULL
+           AND location."googleAccountId" IS NOT NULL
+      )
+      OR (
+        public."GoogleConnection"."businessId" IS NULL
+        AND EXISTS (
+          SELECT 1
+            FROM public."BusinessMember" AS member
+            JOIN public."Location" AS location
+              ON location."businessId" = member."businessId"
+           WHERE member."userId" = public."GoogleConnection"."userId"
+             AND location."googleLocationId" IS NOT NULL
+             AND location."googleAccountId" IS NOT NULL
+        )
+      )
     )
   );
 CREATE POLICY review_sync_google_connection_update
@@ -791,11 +805,25 @@ CREATE POLICY review_sync_google_connection_update
   USING (
     private.current_worker_name() = 'review_sync'
     AND private.worker_has_scope('ReviewSync')
-    AND EXISTS (
-      SELECT 1 FROM public."Location" AS location
-       WHERE location."businessId" = public."GoogleConnection"."businessId"
-         AND location."googleLocationId" IS NOT NULL
-         AND location."googleAccountId" IS NOT NULL
+    AND (
+      EXISTS (
+        SELECT 1 FROM public."Location" AS location
+         WHERE location."businessId" = public."GoogleConnection"."businessId"
+           AND location."googleLocationId" IS NOT NULL
+           AND location."googleAccountId" IS NOT NULL
+      )
+      OR (
+        public."GoogleConnection"."businessId" IS NULL
+        AND EXISTS (
+          SELECT 1
+            FROM public."BusinessMember" AS member
+            JOIN public."Location" AS location
+              ON location."businessId" = member."businessId"
+           WHERE member."userId" = public."GoogleConnection"."userId"
+             AND location."googleLocationId" IS NOT NULL
+             AND location."googleAccountId" IS NOT NULL
+        )
+      )
     )
   )
   WITH CHECK (
