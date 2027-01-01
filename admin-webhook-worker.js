@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { queueAdminPushEvent, dispatchAdminPushQueue } from './admin-push.js';
+import { queueAdminPushEvent } from './admin-push.js';
 
 const activeWorkers = new WeakSet();
 
@@ -42,8 +42,7 @@ export async function webhookRequest(url, secret, payload) {
 export async function runAdminWebhookWorker({
   prisma,
   request = webhookRequest,
-  enqueuePush = queueAdminPushEvent,
-  dispatchPush = dispatchAdminPushQueue
+  enqueuePush = queueAdminPushEvent
 } = {}) {
   if (!prisma || (typeof prisma !== 'object' && typeof prisma !== 'function')) {
     throw new Error('Admin webhook worker requires a Prisma client.');
@@ -186,14 +185,6 @@ export async function runAdminWebhookWorker({
             console.error('Webhook failure push queue failed:', error?.message || error);
           }
         }
-      }
-    }
-
-    if (typeof dispatchPush === 'function') {
-      try {
-        await dispatchPush(prisma, 12);
-      } catch (error) {
-        console.error('Admin push retry worker error:', error?.message || error);
       }
     }
 
