@@ -36,6 +36,7 @@ test('signed request identity is verified and transaction-local under a restrict
   const announcementWorkerSecret = randomBytes(32).toString('hex');
   const platformTrialWorkerSecret = randomBytes(32).toString('hex');
   const adminPushWorkerSecret = randomBytes(32).toString('hex');
+  const webhookWorkerSecret = randomBytes(32).toString('hex');
   const publicSecret = randomBytes(32).toString('hex');
   const invitationTokenHash = randomBytes(32).toString('hex');
   const expiredInvitationTokenHash = randomBytes(32).toString('hex');
@@ -174,7 +175,7 @@ test('signed request identity is verified and transaction-local under a restrict
       expiresAt
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO private.request_signing_keys ("key_id", "secret", "enabled") VALUES ($1, $2, TRUE), ($3, $4, TRUE), ($5, $6, TRUE), ($7, $8, TRUE), ($9, $10, TRUE), ($11, $12, TRUE) ON CONFLICT ("key_id") DO UPDATE SET "secret" = EXCLUDED."secret", "enabled" = TRUE',
+      'INSERT INTO private.request_signing_keys ("key_id", "secret", "enabled") VALUES ($1, $2, TRUE), ($3, $4, TRUE), ($5, $6, TRUE), ($7, $8, TRUE), ($9, $10, TRUE), ($11, $12, TRUE), ($13, $14, TRUE) ON CONFLICT ("key_id") DO UPDATE SET "secret" = EXCLUDED."secret", "enabled" = TRUE',
       'rls-test-key',
       secret,
       'rls-trial-worker-key',
@@ -186,10 +187,12 @@ test('signed request identity is verified and transaction-local under a restrict
       'rls-platform-trial-worker-key',
       platformTrialWorkerSecret,
       'rls-admin-push-worker-key',
-      adminPushWorkerSecret
+      adminPushWorkerSecret,
+      'rls-webhook-worker-key',
+      webhookWorkerSecret
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO private.worker_identity_keys ("key_id", "worker_name", "allowed_scopes", "enabled") VALUES ($1, $2, $3::TEXT[], TRUE), ($4, $5, $6::TEXT[], TRUE), ($7, $8, $9::TEXT[], TRUE), ($10, $11, $12::TEXT[], TRUE) ON CONFLICT ("key_id") DO UPDATE SET "worker_name" = EXCLUDED."worker_name", "allowed_scopes" = EXCLUDED."allowed_scopes", "enabled" = TRUE',
+      'INSERT INTO private.worker_identity_keys ("key_id", "worker_name", "allowed_scopes", "enabled") VALUES ($1, $2, $3::TEXT[], TRUE), ($4, $5, $6::TEXT[], TRUE), ($7, $8, $9::TEXT[], TRUE), ($10, $11, $12::TEXT[], TRUE), ($13, $14, $15::TEXT[], TRUE) ON CONFLICT ("key_id") DO UPDATE SET "worker_name" = EXCLUDED."worker_name", "allowed_scopes" = EXCLUDED."allowed_scopes", "enabled" = TRUE',
       'rls-trial-worker-key',
       'trial_reminder',
       ['TrialReminderDelivery'],
@@ -201,7 +204,10 @@ test('signed request identity is verified and transaction-local under a restrict
       ['PlatformTrialAlertScan'],
       'rls-admin-push-worker-key',
       'admin_push_delivery',
-      ['AdminPushDelivery']
+      ['AdminPushDelivery'],
+      'rls-webhook-worker-key',
+      'admin_webhook',
+      ['AdminWebhookDelivery']
     );
     const invalidWorkerKey = 'rls-invalid-worker-key-' + randomUUID();
     await adminPrisma.$executeRawUnsafe(
@@ -245,6 +251,10 @@ test('signed request identity is verified and transaction-local under a restrict
       'INSERT INTO public.rls_test_admin_push_delivery_resource ("id", "worker_name", "userId", "endpoint", "p256dh", "auth", "payload", "status", "attempts") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9), ($10, $11, $12, $13, $14, $15, $16, $17, $18)',
       'admin-push-delivery-row', 'admin_push_delivery', 'admin-user-a', 'https://push.example.test/endpoint', 'p256dh-a', 'auth-a', 'push delivery payload', 'PENDING', 0,
       'platform-push-delivery-row', 'platform_trial_alert', 'platform-user-a', 'https://push.example.test/platform', 'p256dh-p', 'auth-p', 'foreign push payload', 'PENDING', 0
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public.rls_test_webhook_delivery_claim ("id", "worker_name", "status", "attempts") VALUES ($1, $2, $3, $4)',
+      'webhook-delivery-claim', 'admin_webhook', 'PENDING', 0
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public.rls_test_admin_push_subscription_resource ("id", "worker_name", "endpoint") VALUES ($1, $2, $3), ($4, $5, $6)',
@@ -397,6 +407,14 @@ test('signed request identity is verified and transaction-local under a restrict
       scopes: ['AdminPushDelivery'],
       secret: adminPushWorkerSecret,
       keyId: 'rls-admin-push-worker-key',
+      issuedAt: now,
+      ttlSeconds: 45
+    });
+    const webhookWorkerToken = signWorkerAssertion({
+      workerName: 'admin_webhook',
+      scopes: ['AdminWebhookDelivery'],
+      secret: webhookWorkerSecret,
+      keyId: 'rls-webhook-worker-key',
       issuedAt: now,
       ttlSeconds: 45
     });
@@ -666,6 +684,49 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     assert.deepEqual(platformWorkerCannotReadPushRows, [],
       'platform trial alert worker cannot read Admin push delivery rows');
+
+    let releaseFirstWebhookClaim;
+    let signalFirstWebhookClaim;
+    const firstClaimLocked = new Promise(resolve => { signalFirstWebhookClaim = resolve; });
+    const keepFirstClaimOpen = new Promise(resolve => { releaseFirstWebhookClaim = resolve; });
+    const claimWebhookDelivery = tx => tx.$queryRawUnsafe(
+      `WITH due AS (
+         SELECT id
+           FROM public.rls_test_webhook_delivery_claim
+          WHERE status = 'PENDING'
+          ORDER BY id
+          LIMIT 1
+          FOR UPDATE SKIP LOCKED
+       )
+       UPDATE public.rls_test_webhook_delivery_claim AS delivery
+          SET status = 'SENDING', attempts = delivery.attempts + 1
+         FROM due
+        WHERE delivery.id = due.id
+       RETURNING delivery.id, delivery.status, delivery.attempts`
+    );
+    const firstWebhookClaim = requestDbContext.run({ assertion: webhookWorkerToken }, () =>
+      scopedPrisma.$transaction(async tx => {
+        const rows = await claimWebhookDelivery(tx);
+        signalFirstWebhookClaim(rows);
+        await keepFirstClaimOpen;
+        return rows;
+      })
+    );
+    const firstClaimRows = await firstClaimLocked;
+    assert.deepEqual(firstClaimRows, [{
+      id: 'webhook-delivery-claim',
+      status: 'SENDING',
+      attempts: 1
+    }], 'first webhook worker session claims the pending delivery');
+    const secondClaimRows = await requestDbContext.run({ assertion: webhookWorkerToken }, () =>
+      scopedPrisma.$transaction(tx => claimWebhookDelivery(tx))
+    );
+    assert.deepEqual(secondClaimRows, [],
+      'a second independent database transaction skips the row locked by the first webhook worker');
+    releaseFirstWebhookClaim();
+    const completedFirstClaim = await firstWebhookClaim;
+    assert.deepEqual(completedFirstClaim, firstClaimRows,
+      'only one webhook worker session receives the delivery claim');
 
     const trialWorkerClaims = await requestDbContext.run({ assertion: workerToken }, () =>
       scopedPrisma.$queryRawUnsafe(
@@ -1571,6 +1632,7 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_admin_push_delivery_resource WHERE "id" LIKE $1', 'admin-push-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_admin_push_subscription_resource WHERE "id" LIKE $1', 'admin-push-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_admin_push_subscription_resource WHERE "id" = $1', 'platform-subscription-row').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_webhook_delivery_claim WHERE "id" = $1', 'webhook-delivery-claim').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_interaction WHERE "id" LIKE $1', 'interaction-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_order_item WHERE "id" LIKE $1', 'order-item-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_order WHERE "id" LIKE $1', 'order-%').catch(() => {});
@@ -1581,8 +1643,8 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_qr WHERE "id" LIKE $1', 'qr-public-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminInvitation" WHERE "id" LIKE $1', 'invite-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminAccess" WHERE "userId" IN ($1, $2)', userA, userB).catch(() => {});
-    await adminPrisma.$executeRawUnsafe('DELETE FROM private.worker_identity_keys WHERE "key_id" IN ($1, $2, $3, $4)', 'rls-trial-worker-key', 'rls-announcement-worker-key', 'rls-platform-trial-worker-key', 'rls-admin-push-worker-key').catch(() => {});
-    await adminPrisma.$executeRawUnsafe('DELETE FROM private.request_signing_keys WHERE "key_id" IN ($1, $2, $3, $4, $5, $6)', 'rls-test-key', 'rls-trial-worker-key', 'rls-announcement-worker-key', 'rls-public-test-key', 'rls-platform-trial-worker-key', 'rls-admin-push-worker-key').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM private.worker_identity_keys WHERE "key_id" IN ($1, $2, $3, $4, $5)', 'rls-trial-worker-key', 'rls-announcement-worker-key', 'rls-platform-trial-worker-key', 'rls-admin-push-worker-key', 'rls-webhook-worker-key').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM private.request_signing_keys WHERE "key_id" IN ($1, $2, $3, $4, $5, $6, $7)', 'rls-test-key', 'rls-trial-worker-key', 'rls-announcement-worker-key', 'rls-public-test-key', 'rls-platform-trial-worker-key', 'rls-admin-push-worker-key', 'rls-webhook-worker-key').catch(() => {});
     await prisma.$disconnect();
     await adminPrisma.$disconnect();
   }
