@@ -747,13 +747,13 @@ test('signed request identity is verified and transaction-local under a restrict
       'session bootstrap policy limits the helper owner to the supplied token hash');
     const adminPermissionRowsForAdmin = await requestDbContext.run({ assertion: validB }, () =>
       scopedPrisma.$queryRawUnsafe(
-        'SELECT "adminAccessId","permission" FROM public."AdminPermission" ORDER BY "adminAccessId"'
+        'SELECT "adminAccessId","permission" FROM public."AdminPermission" ORDER BY "adminAccessId","permission"'
       )
     );
     assert.deepEqual(adminPermissionRowsForAdmin, [
-      { adminAccessId: 'rls-admin-b', permission: 'TENANTS_VIEW' },
+      { adminAccessId: 'rls-admin-b', permission: 'NOTIFICATIONS_MANAGE' },
       { adminAccessId: 'rls-admin-b', permission: 'NOTIFICATIONS_VIEW' },
-      { adminAccessId: 'rls-admin-b', permission: 'NOTIFICATIONS_MANAGE' }
+      { adminAccessId: 'rls-admin-b', permission: 'TENANTS_VIEW' }
     ], 'an Admin can read all and only permission grants attached to their own active AdminAccess row');
 
     const adminCannotReadOtherAdminPermission = await requestDbContext.run({ assertion: validB }, () =>
@@ -767,14 +767,14 @@ test('signed request identity is verified and transaction-local under a restrict
 
     const superAdminPermissionRows = await requestDbContext.run({ assertion: validA }, () =>
       scopedPrisma.$queryRawUnsafe(
-        'SELECT "adminAccessId","permission" FROM public."AdminPermission" ORDER BY "adminAccessId"'
+        'SELECT "adminAccessId","permission" FROM public."AdminPermission" ORDER BY "adminAccessId","permission"'
       )
     );
     assert.deepEqual(superAdminPermissionRows, [
       { adminAccessId: 'rls-admin-a', permission: 'MASTER_OVERVIEW_VIEW' },
-      { adminAccessId: 'rls-admin-b', permission: 'TENANTS_VIEW' },
       { adminAccessId: 'rls-admin-b', permission: 'NOTIFICATIONS_MANAGE' },
       { adminAccessId: 'rls-admin-b', permission: 'NOTIFICATIONS_VIEW' },
+      { adminAccessId: 'rls-admin-b', permission: 'TENANTS_VIEW' },
       { adminAccessId: 'rls-invite-existing-access', permission: 'TENANTS_VIEW' }
     ], 'Super Admin can inspect permission grants for all Admin accounts');
 
