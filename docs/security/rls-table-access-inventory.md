@@ -342,3 +342,7 @@ This SQL is strictly a disposable CI fixture, not a production migration and not
 6. Keep the original phone field and current business/admin access behavior intact until the new hash path has been validated end-to-end.
 
 No Customer schema change, customer backfill, uniqueness constraint, active route integration, or production database change was made in this step.
+
+**CI verification update (2027-01-01):** The resolver fixture was first found to collide with Prisma-created `SmartQr`, `Menu`, and `MenuItem` tables in the disposable database. The fixture was corrected to use isolated `rls_bootstrap_*` table names; no application schema was changed. The complete workflow then passed on commit `1225dc491de98edb7de67272efef1c7611bf042a` (run [53134811353](https://github.com/nuthansathish-max/repute-tech/actions/runs/53134811353)). This run includes the restricted resolver integration test, the database adapter test, and end-to-end assertion verification using the database's signed-assertion verifier. A preceding full workflow on commit `fce26353571cdc5dd466a839d81c4ff3ec76d45c` also passed (run [53134790897](https://github.com/nuthansathish-max/repute-tech/actions/runs/53134790897)).
+
+These are disposable PostgreSQL CI results only. They do not establish that the corresponding helper exists in Supabase or that the testing Render service is using the restricted runtime role. Active route integration and customer phone hash reconciliation remain blocked as described above.
