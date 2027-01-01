@@ -515,6 +515,24 @@ CREATE POLICY rls_test_announcement_resource_insert
   );
 GRANT SELECT, INSERT ON public.rls_test_announcement_resource TO repute_app_runtime;
 
+-- Platform trial alert scan is a read-only worker capability. Push recipient
+-- selection and outbox insertion remain outside this worker's database scope.
+CREATE TABLE public.rls_test_platform_trial_resource (
+  id TEXT PRIMARY KEY,
+  worker_name TEXT NOT NULL,
+  body TEXT NOT NULL
+);
+ALTER TABLE public.rls_test_platform_trial_resource ENABLE ROW LEVEL SECURITY;
+CREATE POLICY rls_test_platform_trial_resource_select
+  ON public.rls_test_platform_trial_resource
+  FOR SELECT TO repute_app_runtime
+  USING (
+    worker_name = private.current_worker_name()
+    AND private.worker_has_scope('PlatformTrialAlertScan')
+  );
+GRANT SELECT ON public.rls_test_platform_trial_resource TO repute_app_runtime;
+
+
 
 -- Public QR scan context is constrained to one active QR and its business.
 CREATE TABLE public.rls_test_public_qr (
