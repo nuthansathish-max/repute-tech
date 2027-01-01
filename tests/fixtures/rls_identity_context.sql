@@ -2196,12 +2196,21 @@ CREATE POLICY rls_admin_access_invitation_bootstrap_update
          AND invitation."invitedByUserId" = public."AdminAccess"."grantedByUserId"
     )
   );
+CREATE OR REPLACE FUNCTION private.current_invitation_cleanup_access_id()
+RETURNS TEXT
+LANGUAGE SQL
+VOLATILE
+SET search_path = pg_catalog
+AS $function$
+  SELECT NULLIF(current_setting('app.admin_invitation_access_id', TRUE), '')
+$function$;
+REVOKE ALL ON FUNCTION private.current_invitation_cleanup_access_id() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.current_invitation_cleanup_access_id() TO rls_context_owner;
+
 CREATE POLICY rls_admin_permission_invitation_bootstrap_delete
   ON public."AdminPermission"
   FOR DELETE TO rls_context_owner
-  USING (
-    "adminAccessId" = NULLIF(current_setting('app.admin_invitation_access_id', TRUE), '')
-  );
+  USING ("adminAccessId" = private.current_invitation_cleanup_access_id());
 CREATE POLICY rls_audit_invitation_bootstrap_insert
   ON public."AuditLog"
   FOR INSERT TO rls_context_owner
