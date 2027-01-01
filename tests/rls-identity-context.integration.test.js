@@ -637,7 +637,7 @@ test('signed request identity is verified and transaction-local under a restrict
       bootstrapInvitationTokenHash, inviteUser, 'rls-invite-access-new', 'rls-invite-audit-new'
     );
     assert.deepEqual(acceptedInvitationRows, [{
-      id: 'invite-valid',
+      id: 'invite-bootstrap',
       invitedByUserId: userA
     }], 'valid invitation acceptance creates pending Admin access through the scoped bootstrap function');
 
