@@ -2243,6 +2243,22 @@ CREATE POLICY admin_business_overview_owner_select
     private.current_admin_has_permission('TENANTS_VIEW')
     OR private.current_admin_has_permission('TENANTS_MANAGE')
   );
+CREATE POLICY admin_business_announcement_owner_select
+  ON public."Business"
+  FOR SELECT TO rls_context_owner
+  USING (
+    private.current_admin_has_permission('ANNOUNCEMENTS_VIEW')
+    OR private.current_admin_has_permission('ANNOUNCEMENTS_MANAGE')
+  );
+CREATE POLICY admin_announcement_owner_select
+  ON public."AdminAnnouncement"
+  FOR SELECT TO rls_context_owner
+  USING (
+    private.current_admin_has_permission('ANNOUNCEMENTS_VIEW')
+    OR private.current_admin_has_permission('ANNOUNCEMENTS_MANAGE')
+  );
+GRANT SELECT ("id","title","message","audience","businessIds","status","publishAt","expiresAt","publishedAt","createdByUserId","createdAt","updatedAt")
+  ON public."AdminAnnouncement" TO rls_context_owner;
 CREATE POLICY admin_business_member_overview_owner_select
   ON public."BusinessMember"
   FOR SELECT TO rls_context_owner
@@ -2411,6 +2427,43 @@ $function$;
 ALTER FUNCTION private.get_admin_plan_catalog() OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.get_admin_plan_catalog() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.get_admin_plan_catalog() TO repute_app_runtime;
+
+CREATE OR REPLACE FUNCTION private.get_admin_announcements_overview()
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+DECLARE
+  summary JSONB;
+BEGIN
+  IF NOT (
+    private.current_admin_has_permission('ANNOUNCEMENTS_VIEW')
+    OR private.current_admin_has_permission('ANNOUNCEMENTS_MANAGE')
+  ) THEN
+    RAISE EXCEPTION 'announcement view permission required' USING ERRCODE = '42501';
+  END IF;
+  SELECT jsonb_build_object(
+    'announcements', COALESCE((
+      SELECT jsonb_agg(to_jsonb(announcement) ORDER BY announcement."createdAt" DESC)
+        FROM public."AdminAnnouncement" AS announcement
+       LIMIT 100
+    ), '[]'::JSONB),
+    'businesses', COALESCE((
+      SELECT jsonb_agg(
+        jsonb_build_object('id', business."id", 'name', business."name", 'type', business."type")
+        ORDER BY business."name" ASC
+      )
+        FROM public."Business" AS business
+    ), '[]'::JSONB)
+  ) INTO summary;
+  RETURN summary;
+END;
+$function$;
+ALTER FUNCTION private.get_admin_announcements_overview() OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.get_admin_announcements_overview() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.get_admin_announcements_overview() TO repute_app_runtime;
 
 -- Platform settings are readable only by an active Super Admin. Writes
 -- are performed through a narrow SECURITY DEFINER helper, not table grants.
