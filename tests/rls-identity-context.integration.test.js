@@ -696,13 +696,15 @@ test('signed request identity is verified and transaction-local under a restrict
       'an accepted invitation cannot be replayed');
 
     const existingInviteAccepted = await scopedPrisma.$queryRawUnsafe(
-      'SELECT "id","invitedByUserId" FROM private.accept_admin_invitation($1,$2,$3,$4)',
+      'SELECT "id","invitedByUserId","adminAccessId","permissionCleanupCount" FROM private.accept_admin_invitation($1,$2,$3,$4)',
       existingInvitationTokenHash, existingInviteUser, 'rls-invite-access-replacement', 'rls-invite-audit-existing'
     );
     assert.deepEqual(existingInviteAccepted, [{
       id: 'invite-existing',
-      invitedByUserId: userA
-    }], 'acceptance can safely refresh an existing pending Admin account');
+      invitedByUserId: userA,
+      adminAccessId: 'rls-invite-existing-access',
+      permissionCleanupCount: 1
+    }], 'acceptance can safely refresh an existing pending Admin account and clear its stale grants');
 
     const existingInviteAccess = await adminPrisma.$queryRawUnsafe(
       'SELECT "id","userId","role","isActive","grantedByUserId" FROM public."AdminAccess" WHERE "userId" = $1',
