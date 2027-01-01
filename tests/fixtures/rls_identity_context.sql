@@ -2916,7 +2916,7 @@ CREATE POLICY admin_tenant_owner_password_audit_insert
     AND "action" = 'ADMIN_OWNER_PASSWORD_CHANGED'
     AND "entity" = 'Business'
   );
-GRANT INSERT ("id","actorUserId","action","entity","entityId","metadata")
+GRANT INSERT ("id","actorUserId","action","entity","entityId","metadata","createdAt")
   ON public."AuditLog" TO rls_context_owner;
 
 
