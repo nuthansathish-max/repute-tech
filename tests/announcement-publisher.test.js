@@ -70,6 +70,13 @@ test('announcement publication deduplicates notifications and writes only to own
     ownerRecipients: 3,
     notificationsCreated: 2
   });
+  const lockedAnnouncementRead = events.find(event =>
+    event.scope === 'transaction' &&
+    event.kind === 'query' &&
+    event.query.includes('FOR UPDATE')
+  );
+  assert.match(lockedAnnouncementRead.query, /SELECT "id","status","expiresAt","audience","businessIds","title","message","publishedAt"/);
+  assert.doesNotMatch(lockedAnnouncementRead.query, /SELECT \*/);
   const businessQuery = events.find(event => event.kind === 'business.findMany');
   assert.equal(businessQuery.query.select.members.where.role, 'OWNER');
   const create = events.find(event => event.kind === 'notification.createMany');
