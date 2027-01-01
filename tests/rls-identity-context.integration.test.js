@@ -1868,6 +1868,78 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     assert.deepEqual(directWebhookTableRows, [],
       'Admin request identity cannot bypass the narrow webhook summary helper with direct table reads');
+    const webhookCredentials = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT * FROM private.get_admin_webhook_test_credentials()')
+    );
+    assert.deepEqual(webhookCredentials, [{
+      id: 'actual-webhook-endpoint',
+      url: 'https://hooks.example.test/repute',
+      secret: 'webhook-test-secret'
+    }], 'only an authorised server-side helper can retrieve enabled endpoint credentials');
+    await assert.rejects(
+      requestDbContext.run({ assertion: validB }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT * FROM private.get_admin_webhook_test_credentials()')
+      ),
+      /webhook manage permission required|permission denied|42501/i,
+      'ordinary Admin without webhook manage permission cannot retrieve endpoint credentials'
+    );
+    const configuredWebhook = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT private.configure_admin_webhook_endpoint($1,$2,$3,$4) AS "configured"',
+        'webhook-config-test-new-id', 'https://hooks.example.test/updated', 'rotated-webhook-secret', 'generated-webhook-secret'
+      )
+    );
+    assert.deepEqual(configuredWebhook, [{ configured: true }],
+      'authorised webhook configuration updates the existing endpoint without exposing its secret');
+    const rotatedWebhookCredentials = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT * FROM private.get_admin_webhook_test_credentials()')
+    );
+    assert.equal(rotatedWebhookCredentials[0]?.url, 'https://hooks.example.test/updated');
+    assert.equal(rotatedWebhookCredentials[0]?.secret, 'rotated-webhook-secret');
+    const disabledWebhook = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT private.disable_admin_webhook_endpoint() AS "count"')
+    );
+    assert.equal(disabledWebhook[0]?.count, 1, 'authorised Admin can disable the configured endpoint');
+    const credentialsAfterDisable = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT * FROM private.get_admin_webhook_test_credentials()')
+    );
+    assert.deepEqual(credentialsAfterDisable, [], 'disabled endpoint credentials are not returned for test delivery');
+    const restoredWebhook = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT private.configure_admin_webhook_endpoint($1,$2,$3,$4) AS "configured"',
+        'webhook-config-restore-id', 'https://hooks.example.test/repute', 'webhook-test-secret', 'generated-webhook-secret'
+      )
+    );
+    assert.deepEqual(restoredWebhook, [{ configured: true }], 'test restores the original endpoint configuration');
+    const webhookTestPayload = {
+      event: 'WEBHOOK_TEST',
+      version: 1,
+      id: 'webhook-test-audit-rls',
+      occurredAt: new Date().toISOString(),
+      entity: 'Platform',
+      entityId: null,
+      actorUserId: userA,
+      metadata: { source: 'RLS integration test' }
+    };
+    const recordedWebhookTest = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT private.record_admin_webhook_test_delivery($1,$2,$3,$4::jsonb,$5,$6,$7,$8) AS "recorded"',
+        'webhook-test-delivery-rls', 'actual-webhook-endpoint', webhookTestPayload.id,
+        JSON.stringify(webhookTestPayload), 'DELIVERED', 204, null, new Date()
+      )
+    );
+    assert.deepEqual(recordedWebhookTest, [{ recorded: true }],
+      'authorised Admin can record a validated webhook test delivery');
+    await assert.rejects(
+      requestDbContext.run({ assertion: validB }, () =>
+        scopedPrisma.$queryRawUnsafe(
+          'SELECT private.configure_admin_webhook_endpoint($1,$2,$3,$4)',
+          'unauthorised-webhook-id', 'https://hooks.example.test/blocked', '', 'generated-webhook-secret'
+        )
+      ),
+      /webhook manage permission required|permission denied|42501/i,
+      'ordinary Admin without webhook manage permission cannot change endpoint configuration'
+    );
 
     const actualWebhookEndpointRows = await requestDbContext.run({ assertion: webhookWorkerToken }, () =>
       scopedPrisma.$queryRawUnsafe(
