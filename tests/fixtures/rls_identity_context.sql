@@ -2517,6 +2517,28 @@ ALTER FUNCTION private.set_admin_platform_setting(TEXT,TEXT) OWNER TO rls_contex
 REVOKE ALL ON FUNCTION private.set_admin_platform_setting(TEXT,TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.set_admin_platform_setting(TEXT,TEXT) TO repute_app_runtime;
 
+CREATE OR REPLACE FUNCTION private.get_admin_platform_settings()
+RETURNS TABLE ("key" TEXT, "value" TEXT, "updatedAt" TIMESTAMP(3))
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+BEGIN
+  IF NOT private.current_admin_has_permission('PLATFORM_SETTINGS_MANAGE') THEN
+    RAISE EXCEPTION 'platform settings permission required' USING ERRCODE = '42501';
+  END IF;
+  RETURN QUERY
+    SELECT setting."key", setting."value", setting."updatedAt"
+      FROM public."AdminPlatformSetting" AS setting
+     WHERE setting."key" IN ('platformName','platformTagline')
+     ORDER BY setting."key";
+END;
+$function$;
+ALTER FUNCTION private.get_admin_platform_settings() OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.get_admin_platform_settings() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.get_admin_platform_settings() TO repute_app_runtime;
+
 CREATE POLICY admin_platform_setting_audit_insert
   ON public."AuditLog"
   FOR INSERT TO repute_app_runtime
