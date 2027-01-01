@@ -1891,6 +1891,29 @@ ALTER FUNCTION private.current_admin_has_permission(TEXT) OWNER TO rls_context_o
 REVOKE ALL ON FUNCTION private.current_admin_has_permission(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.current_admin_has_permission(TEXT) TO repute_app_runtime;
 
+-- Platform settings are visible and writable only to an active Super Admin.
+ALTER TABLE public."AdminPlatformSetting" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY admin_platform_setting_super_admin_select
+  ON public."AdminPlatformSetting"
+  FOR SELECT TO repute_app_runtime
+  USING (private.current_admin_has_permission('PLATFORM_SETTINGS_MANAGE'));
+CREATE POLICY admin_platform_setting_super_admin_insert
+  ON public."AdminPlatformSetting"
+  FOR INSERT TO repute_app_runtime
+  WITH CHECK (private.current_admin_has_permission('PLATFORM_SETTINGS_MANAGE'));
+CREATE POLICY admin_platform_setting_super_admin_update
+  ON public."AdminPlatformSetting"
+  FOR UPDATE TO repute_app_runtime
+  USING (private.current_admin_has_permission('PLATFORM_SETTINGS_MANAGE'))
+  WITH CHECK (private.current_admin_has_permission('PLATFORM_SETTINGS_MANAGE'));
+GRANT SELECT ("key","value","updatedAt")
+  ON public."AdminPlatformSetting" TO repute_app_runtime;
+GRANT INSERT ("key","value","updatedByUserId","updatedAt")
+  ON public."AdminPlatformSetting" TO repute_app_runtime;
+GRANT UPDATE ("value","updatedByUserId","updatedAt")
+  ON public."AdminPlatformSetting" TO repute_app_runtime;
+
+
 
 -- Admin invitation acceptance uses a token-hash-only bootstrap surface.
 CREATE TABLE IF NOT EXISTS public."AdminInvitation" (
