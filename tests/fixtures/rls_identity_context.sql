@@ -537,9 +537,17 @@ GRANT SELECT ON public.rls_test_platform_trial_resource TO repute_app_runtime;
 CREATE TABLE public.rls_test_admin_push_delivery_resource (
   id TEXT PRIMARY KEY,
   worker_name TEXT NOT NULL,
+  "userId" TEXT NOT NULL,
+  endpoint TEXT NOT NULL,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
   payload TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'PENDING',
-  attempts INTEGER NOT NULL DEFAULT 0
+  attempts INTEGER NOT NULL DEFAULT 0,
+  "lastError" TEXT,
+  "acceptedAt" TIMESTAMP(3),
+  "nextAttemptAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 ALTER TABLE public.rls_test_admin_push_delivery_resource ENABLE ROW LEVEL SECURITY;
 CREATE POLICY rls_test_admin_push_delivery_select
@@ -560,7 +568,7 @@ CREATE POLICY rls_test_admin_push_delivery_update
     worker_name = private.current_worker_name()
     AND private.worker_has_scope('AdminPushDelivery')
   );
-GRANT SELECT ("id","payload","status","attempts"), UPDATE ("status","attempts") ON public.rls_test_admin_push_delivery_resource TO repute_app_runtime;
+GRANT SELECT ("id","userId","endpoint","p256dh","auth","payload","attempts"), UPDATE ("status","attempts","lastError","acceptedAt","nextAttemptAt","updatedAt") ON public.rls_test_admin_push_delivery_resource TO repute_app_runtime;
 
 CREATE TABLE public.rls_test_admin_push_subscription_resource (
   id TEXT PRIMARY KEY,
@@ -568,13 +576,6 @@ CREATE TABLE public.rls_test_admin_push_subscription_resource (
   endpoint TEXT NOT NULL
 );
 ALTER TABLE public.rls_test_admin_push_subscription_resource ENABLE ROW LEVEL SECURITY;
-CREATE POLICY rls_test_admin_push_subscription_select
-  ON public.rls_test_admin_push_subscription_resource
-  FOR SELECT TO repute_app_runtime
-  USING (
-    worker_name = private.current_worker_name()
-    AND private.worker_has_scope('AdminPushDelivery')
-  );
 CREATE POLICY rls_test_admin_push_subscription_delete
   ON public.rls_test_admin_push_subscription_resource
   FOR DELETE TO repute_app_runtime
@@ -582,7 +583,7 @@ CREATE POLICY rls_test_admin_push_subscription_delete
     worker_name = private.current_worker_name()
     AND private.worker_has_scope('AdminPushDelivery')
   );
-GRANT SELECT ("id","endpoint"), DELETE ON public.rls_test_admin_push_subscription_resource TO repute_app_runtime;
+GRANT DELETE ON public.rls_test_admin_push_subscription_resource TO repute_app_runtime;
 
 
 
