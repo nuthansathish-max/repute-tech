@@ -1210,3 +1210,10 @@ The full Admin security workflow passed on commit `e27a9f9c0c2a2457804d322f10c67
 The Admin audit route now has a guarded path through `private.get_admin_audit_logs()`, which rechecks `AUDIT_LOGS_VIEW` and returns the latest 100 audit rows with actor display names. Direct request-role AuditLog reads remain blocked; the helper owner has column-limited access. The runtime path is separately gated by `RLS_ADMIN_AUDIT_ENABLED` and remains disabled until its matching migration bundle and restricted runtime role are ready.
 
 The full Admin security workflow passed on commit `464eb3fe49245412ca360eae87907cb5e1c22ee0` (run `53106739441`, 2027-01-01), including the Admin audit helper integration tests and all prior webhook, worker, tenant-isolation, Admin access and route checks. No production migration, grant, policy, key, Render environment change, merge or deployment occurred.
+
+
+### Admin tenant overview request-RLS checkpoint (2027-01-01)
+
+The Admin Businesses list now has a guarded request-RLS path through `private.get_admin_businesses_overview()`. It checks `TENANTS_VIEW`/`TENANTS_MANAGE`, returns the dashboard's tenant list fields, and uses column-limited helper-owner reads across Business, BusinessMember, Subscription and PlanRequest. Existing business-member tenant policies remain separate; direct Admin request-role reads of Business are still denied. Runtime activation is gated by `RLS_ADMIN_TENANTS_LIST_ENABLED` and remains off until the matching production migration and restricted runtime identity are ready.
+
+The full Admin security workflow passed on commit `e3cc0afaba7600981ce5165037ca417725beec54` (run `53107671742`, 2027-01-01), including tenant overview and existing trial/announcement worker isolation tests. No production migration, grant, policy, key, Render environment change, merge or deployment occurred.
