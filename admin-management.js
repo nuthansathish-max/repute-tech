@@ -2536,6 +2536,10 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
 }catch(e){next(e)}});
  originalGet.call(app,'/api/admin/audit',async(req,res,next)=>{try{
   const user=await requireAdmin(req,res);if(!user)return;
+  if(process.env.RLS_ADMIN_AUDIT_ENABLED==='true'){
+   const logs=await prisma.$queryRawUnsafe('SELECT * FROM private.get_admin_audit_logs()');
+   return res.json({logs});
+  }
   const logs=await prisma.auditLog.findMany({orderBy:{createdAt:'desc'},take:100});
   const ids=[...new Set(logs.map(x=>x.actorUserId).filter(Boolean))];
   const actors=ids.length?await prisma.user.findMany({where:{id:{in:ids}},select:{id:true,name:true,email:true}}):[];
