@@ -996,3 +996,17 @@ Therefore the worker separation and fixture changes in this branch are not deplo
 | Legal compliance | Not started; intentionally scheduled for Phase 2 | Draft and review Privacy Policy and Terms & Conditions, then integrate and verify their public routes and acceptance flow |
 
 The Phase 1 security foundation is not complete. In particular, production RLS, restricted runtime-role migration, backup/restore evidence, and real recovery-email delivery remain blockers. Phase 2 legal pages remain planned and have not been forgotten. No production deployment or database/security configuration change is authorized by this status snapshot.
+
+
+### Expired Admin push subscription policy proof (2027-01-01)
+
+The disposable fixture now models expired-subscription cleanup without granting the push worker general endpoint enumeration:
+
+- The worker has a separate signed `AdminPushSubscriptionCleanup` scope in addition to `AdminPushDelivery`.
+- The subscription SELECT and DELETE policies expose an endpoint only when the same worker can see a matching delivery row marked `EXPIRED`.
+- The worker has no UPDATE privilege on subscription configuration. Before any delivery is marked EXPIRED, its SELECT of subscription endpoints returns no rows. After its own delivery is marked EXPIRED, only that matching endpoint becomes visible and deletable. A different worker's subscription remains invisible and undeletable.
+- The policy's subquery reads only delivery identity/status fields granted to the push worker.
+
+The full Admin security workflow passed this stricter fixture and the complete test suite on commit `a96055509460fef2eb9770a690d413e952cce8b9` (run `53090448099`, 2027-01-01).
+
+This is now a tested policy pattern for the eventual production migration, not a live production policy. The production implementation must use the real `AdminPushDelivery` and `AdminPushSubscription` tables, verify exact SQL and RLS behavior with the actual runtime role, and be deployed only after the complete RLS rollout is reviewed and explicitly approved.
