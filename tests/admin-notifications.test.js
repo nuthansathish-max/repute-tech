@@ -2,11 +2,35 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import webpush from 'web-push';
-import { normalizeAdminPushPayload } from '../admin-push.js';
+import { adminPushConfigured, adminPushPublicKey, normalizeAdminPushPayload } from '../admin-push.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const admin = read('../admin-management.js');
 const pushWorker = read('../admin-push-sw.js');
+
+test('Admin push configuration requires both VAPID keys and exposes only the public key', () => {
+  const previousPublic = process.env.VAPID_PUBLIC_KEY;
+  const previousPrivate = process.env.VAPID_PRIVATE_KEY;
+  try {
+    delete process.env.VAPID_PUBLIC_KEY;
+    delete process.env.VAPID_PRIVATE_KEY;
+    assert.equal(adminPushConfigured(), false);
+    assert.equal(adminPushPublicKey(), null);
+
+    process.env.VAPID_PUBLIC_KEY = 'public-test-key';
+    assert.equal(adminPushConfigured(), false);
+    assert.equal(adminPushPublicKey(), null);
+
+    process.env.VAPID_PRIVATE_KEY = 'private-test-key';
+    assert.equal(adminPushConfigured(), true);
+    assert.equal(adminPushPublicKey(), 'public-test-key');
+  } finally {
+    if (previousPublic === undefined) delete process.env.VAPID_PUBLIC_KEY;
+    else process.env.VAPID_PUBLIC_KEY = previousPublic;
+    if (previousPrivate === undefined) delete process.env.VAPID_PRIVATE_KEY;
+    else process.env.VAPID_PRIVATE_KEY = previousPrivate;
+  }
+});
 
 test('push payloads cannot navigate outside the Repute Tech origin', () => {
   const external = normalizeAdminPushPayload({
