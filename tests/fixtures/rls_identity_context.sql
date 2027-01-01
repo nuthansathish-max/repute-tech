@@ -763,6 +763,7 @@ CREATE TABLE IF NOT EXISTS public."Location" (
   "id" TEXT PRIMARY KEY,
   "businessId" TEXT NOT NULL,
   "name" TEXT NOT NULL,
+  "address" TEXT,
   "googleLocationId" TEXT,
   "googleAccountId" TEXT,
   "lastReviewSyncAt" TIMESTAMP(3)
