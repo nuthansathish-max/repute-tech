@@ -1,3 +1,4 @@
+import { runWithWorkerDbContext } from './worker-db-context.js';
 import crypto from 'node:crypto';
 
 /** Schema is provisioned only by versioned migrations. */
@@ -65,7 +66,7 @@ export function startAnnouncementScheduler({ prisma, intervalMinutes = 1 } = {})
   if (running) return { skipped: true, reason: 'announcement-scheduler-already-running' };
   running = true;
   try {
-   const result = await publishDueAnnouncements(prisma);
+   const result = await runWithWorkerDbContext({ workerName: 'announcement_publisher', callback: () => publishDueAnnouncements(prisma) });
    if (result.announcementsProcessed || result.notificationsCreated) {
     console.info('[announcements] Scheduled publishing check completed', result);
    }
