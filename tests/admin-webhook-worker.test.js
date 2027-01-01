@@ -1,0 +1,119 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { runAdminWebhookWorker } from '../admin-webhook-worker.js';
+
+function deliveryFixture({ attempts = 0 } = {}) {
+  return {
+    id: 'delivery-1',
+    endpointId: 'endpoint-1',
+    eventType: 'BUSINESS_UPDATED',
+    payload: { event: 'BUSINESS_UPDATED', id: 'audit-1' },
+    attempts,
+    url: 'https://hooks.example.test/repute',
+    secret: 'test-webhook-secret'
+  };
+}
+
+function prismaFixture(delivery = deliveryFixture()) {
+  const queries = [];
+  const executions = [];
+  const prisma = {
+    $queryRawUnsafe: async (query, ...args) => {
+      queries.push({ query, args });
+      if (query.includes('SELECT "id","url","secret","enabled","lastEventAt"')) return [];
+      if (query.includes('WITH due AS')) return delivery ? [delivery] : [];
+      return [];
+    },
+    $executeRawUnsafe: async (query, ...args) => {
+      executions.push({ query, args });
+      return 0;
+    }
+  };
+  return { prisma, queries, executions };
+}
+
+test('webhook worker atomically claims due deliveries before sending them', async () => {
+  const { prisma, queries, executions } = prismaFixture();
+  let sends = 0;
+  let pushDispatches = 0;
+  const result = await runAdminWebhookWorker({
+    prisma,
+    request: async (url, secret, payload) => {
+      sends += 1;
+      assert.equal(url, 'https://hooks.example.test/repute');
+      assert.equal(secret, 'test-webhook-secret');
+      assert.equal(payload.event, 'BUSINESS_UPDATED');
+      return { ok: true, status: 200 };
+    },
+    enqueuePush: async () => ({ queued: 0 }),
+    dispatchPush: async () => { pushDispatches += 1; }
+  });
+
+  const claim = queries.find(item => item.query.includes('WITH due AS'));
+  assert.match(claim.query, /FOR UPDATE OF d SKIP LOCKED/);
+  assert.match(claim.query, /SET "status"='SENDING'/);
+  assert.equal(sends, 1);
+  assert.equal(pushDispatches, 1);
+  assert.deepEqual(result, {
+    skipped: false,
+    eventsQueued: 0,
+    claimed: 1,
+    delivered: 1,
+    failed: 0,
+    recovered: 0
+  });
+  assert.ok(executions.some(item => item.query.includes("SET \"status\"='DELIVERED'")));
+  assert.ok(executions.some(item =>
+    item.query.includes("WHERE \"status\"='SENDING'") &&
+    item.query.includes("INTERVAL '5 minutes'")
+  ), 'stale SENDING rows are recovered before new claims');
+});
+
+test('webhook worker records retry state and emits one first-failure push event', async () => {
+  const { prisma, executions } = prismaFixture(deliveryFixture({ attempts: 0 }));
+  const pushEvents = [];
+  const result = await runAdminWebhookWorker({
+    prisma,
+    request: async () => ({ ok: false, status: 503, error: 'upstream unavailable' }),
+    enqueuePush: async (_client, event) => { pushEvents.push(event); return { queued: 1 }; },
+    dispatchPush: async () => ({ processed: 0 })
+  });
+
+  assert.equal(result.failed, 1);
+  assert.equal(result.delivered, 0);
+  assert.equal(pushEvents.length, 1);
+  assert.equal(pushEvents[0].eventKey, 'WEBHOOK_FAILED:delivery-1');
+  const failureUpdate = executions.find(item => item.query.includes('nextAttemptAt'));
+  assert.ok(failureUpdate);
+  assert.equal(failureUpdate.args[0], 'FAILED');
+  assert.equal(failureUpdate.args[1], 1);
+  assert.equal(failureUpdate.args[2], 503);
+  assert.equal(failureUpdate.args[4], 20);
+});
+
+test('webhook worker skips overlapping runs for the same Prisma client', async () => {
+  const { prisma } = prismaFixture();
+  let startRequest;
+  let finishRequest;
+  const started = new Promise(resolve => { startRequest = resolve; });
+  const gate = new Promise(resolve => { finishRequest = resolve; });
+
+  const first = runAdminWebhookWorker({
+    prisma,
+    request: async () => {
+      startRequest();
+      await gate;
+      return { ok: true, status: 200 };
+    },
+    enqueuePush: async () => ({ queued: 0 }),
+    dispatchPush: async () => ({ processed: 0 })
+  });
+
+  await started;
+  const second = await runAdminWebhookWorker({ prisma });
+  assert.deepEqual(second, { skipped: true, reason: 'webhook-worker-already-running' });
+
+  finishRequest();
+  const firstResult = await first;
+  assert.equal(firstResult.delivered, 1);
+});
