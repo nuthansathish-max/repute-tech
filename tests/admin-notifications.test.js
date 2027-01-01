@@ -125,6 +125,7 @@ test('push event hooks cover business, order, subscription, payment, review, web
   const server = read('../server (1).js');
   const scheduler = read('../scheduler.js');
   const webhookWorker = read('../admin-webhook-worker.js');
+  const platformTrialAlerts = read('../platform-trial-alert-scheduler.js');
   for (const [source, marker] of [
     [business, 'NEW_BUSINESS:'],
     [orders, 'NEW_ORDER:'],
@@ -134,7 +135,7 @@ test('push event hooks cover business, order, subscription, payment, review, web
     [server, 'GOOGLE_REVIEWS_SYNCED:'],
     [scheduler, 'NEW_REVIEWS_SYNCED:'],
     [scheduler, 'REVIEW_SYNC_FAILED:'],
-    [scheduler, 'TRIAL_ENDING_24H:'],
+    [platformTrialAlerts, 'TRIAL_ENDING_24H:'],
     [webhookWorker, 'WEBHOOK_FAILED:'],
     [admin, 'PLAN_PAYMENT_STATUS:'],
     [admin, 'BUSINESS_CLOSED:'],
