@@ -1893,6 +1893,128 @@ ALTER FUNCTION private.current_admin_has_permission(TEXT) OWNER TO rls_context_o
 REVOKE ALL ON FUNCTION private.current_admin_has_permission(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.current_admin_has_permission(TEXT) TO repute_app_runtime;
 
+-- Request-side webhook dashboard reads are exposed through a narrow summary.
+-- Secrets, delivery payloads and audit metadata are not selected or returned.
+CREATE POLICY admin_webhook_endpoint_owner_summary_select
+  ON public."AdminWebhookEndpoint"
+  FOR SELECT TO rls_context_owner
+  USING (
+    private.current_admin_has_permission('WEBHOOKS_VIEW')
+    OR private.current_admin_has_permission('WEBHOOKS_MANAGE')
+  );
+CREATE POLICY admin_webhook_delivery_owner_summary_select
+  ON public."AdminWebhookDelivery"
+  FOR SELECT TO rls_context_owner
+  USING (
+    private.current_admin_has_permission('WEBHOOKS_VIEW')
+    OR private.current_admin_has_permission('WEBHOOKS_MANAGE')
+  );
+CREATE POLICY admin_webhook_audit_owner_summary_select
+  ON public."AuditLog"
+  FOR SELECT TO rls_context_owner
+  USING (
+    private.current_admin_has_permission('WEBHOOKS_VIEW')
+    OR private.current_admin_has_permission('WEBHOOKS_MANAGE')
+  );
+GRANT SELECT ("id","url","enabled","createdAt")
+  ON public."AdminWebhookEndpoint" TO rls_context_owner;
+GRANT SELECT ("endpointId","eventType","status","attempts","responseCode","error","createdAt","nextAttemptAt")
+  ON public."AdminWebhookDelivery" TO rls_context_owner;
+GRANT SELECT ("action","entity","entityId","actorUserId","createdAt")
+  ON public."AuditLog" TO rls_context_owner;
+
+CREATE OR REPLACE FUNCTION private.get_admin_webhook_event_bus_summary()
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+DECLARE
+  summary JSONB;
+BEGIN
+  IF NOT (
+    private.current_admin_has_permission('WEBHOOKS_VIEW')
+    OR private.current_admin_has_permission('WEBHOOKS_MANAGE')
+  ) THEN
+    RAISE EXCEPTION 'webhook view permission required' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT jsonb_build_object(
+    'eventCount24h', (
+      SELECT COUNT(*)::INTEGER
+        FROM public."AuditLog"
+       WHERE "createdAt" >= CURRENT_TIMESTAMP - INTERVAL '24 hours'
+    ),
+    'webhookConfigured', COALESCE((
+      SELECT endpoint."enabled"
+        FROM public."AdminWebhookEndpoint" AS endpoint
+       ORDER BY endpoint."createdAt" DESC
+       LIMIT 1
+    ), FALSE),
+    'endpoint', (
+      SELECT jsonb_build_object('url', endpoint."url", 'enabled', endpoint."enabled")
+        FROM public."AdminWebhookEndpoint" AS endpoint
+       ORDER BY endpoint."createdAt" DESC
+       LIMIT 1
+    ),
+    'retryQueue', (
+      SELECT COUNT(*)::INTEGER
+        FROM public."AdminWebhookDelivery" AS delivery
+        JOIN public."AdminWebhookEndpoint" AS endpoint
+          ON endpoint."id" = delivery."endpointId"
+       WHERE endpoint."enabled" = TRUE
+         AND delivery."status" = 'FAILED'
+         AND delivery."nextAttemptAt" <= CURRENT_TIMESTAMP
+    ),
+    'gateway', TRUE,
+    'recentDeliveries', COALESCE((
+      SELECT jsonb_agg(
+        jsonb_build_object(
+          'eventType', recent."eventType",
+          'status', recent."status",
+          'attempts', recent."attempts",
+          'responseCode', recent."responseCode",
+          'error', recent."error",
+          'createdAt', recent."createdAt"
+        ) ORDER BY recent."createdAt" DESC
+      )
+        FROM (
+          SELECT "eventType","status","attempts","responseCode","error","createdAt"
+            FROM public."AdminWebhookDelivery"
+           ORDER BY "createdAt" DESC
+           LIMIT 25
+        ) AS recent
+    ), '[]'::JSONB),
+    'recentEvents', COALESCE((
+      SELECT jsonb_agg(
+        jsonb_build_object(
+          'action', recent."action",
+          'entity', recent."entity",
+          'entityId', recent."entityId",
+          'actor', CASE
+            WHEN recent."actorUserId" IS NULL THEN 'System'
+            ELSE COALESCE(NULLIF(actor."name", ''), actor."email", 'Unknown')
+          END,
+          'createdAt', recent."createdAt"
+        ) ORDER BY recent."createdAt" DESC
+      )
+        FROM (
+          SELECT "action","entity","entityId","actorUserId","createdAt"
+            FROM public."AuditLog"
+           ORDER BY "createdAt" DESC
+           LIMIT 25
+        ) AS recent
+        LEFT JOIN public."User" AS actor ON actor."id" = recent."actorUserId"
+    ), '[]'::JSONB)
+  ) INTO summary;
+  RETURN summary;
+END;
+$function$;
+ALTER FUNCTION private.get_admin_webhook_event_bus_summary() OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.get_admin_webhook_event_bus_summary() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.get_admin_webhook_event_bus_summary() TO repute_app_runtime;
+
 -- Platform settings are readable only by an active Super Admin. Writes
 -- are performed through a narrow SECURITY DEFINER helper, not table grants.
 ALTER TABLE public."AdminPlatformSetting" ENABLE ROW LEVEL SECURITY;
