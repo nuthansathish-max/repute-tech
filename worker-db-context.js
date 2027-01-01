@@ -127,6 +127,8 @@ export async function assertRestrictedRlsRuntimeRole(prisma, { workerEnabled = f
            to_regprocedure('private.create_invitation_session(text,text,text,text,timestamp with time zone)') IS NOT NULL AS has_invitation_session,
            to_regprocedure('private.get_own_admin_push_delivery_status()') IS NOT NULL AS has_admin_push_status,
            to_regprocedure('private.set_admin_platform_setting(text,text)') IS NOT NULL AS has_platform_setting_writer,
+           to_regprocedure('private.get_admin_alert_user_names()') IS NOT NULL AS has_admin_alert_roster,
+           to_regprocedure('private.upsert_admin_alert_action(text,text,text,text)') IS NOT NULL AS has_admin_alert_writer,
            to_regprocedure('private.current_worker_name()') IS NOT NULL AS has_worker_identity,
            to_regprocedure('private.worker_has_scope(text)') IS NOT NULL AS has_worker_scope
       FROM pg_roles AS runtime_role
@@ -147,7 +149,9 @@ export async function assertRestrictedRlsRuntimeRole(prisma, { workerEnabled = f
     ['has_invitation_acceptance', 'private.accept_admin_invitation(text,text,text,text)'],
     ['has_invitation_session', 'private.create_invitation_session(text,text,text,text,timestamp with time zone)'],
     ['has_admin_push_status', 'private.get_own_admin_push_delivery_status()'],
-    ['has_platform_setting_writer', 'private.set_admin_platform_setting(text,text)']
+    ['has_platform_setting_writer', 'private.set_admin_platform_setting(text,text)'],
+    ['has_admin_alert_roster', 'private.get_admin_alert_user_names()'],
+    ['has_admin_alert_writer', 'private.upsert_admin_alert_action(text,text,text,text)']
   ];
   if (workerEnabled) {
     required.push(
