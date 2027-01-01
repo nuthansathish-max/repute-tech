@@ -3041,8 +3041,9 @@ ALTER TABLE public."Location" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY admin_business_details_detail_owner_select
   ON public."BusinessDetails" FOR SELECT TO rls_context_owner
   USING (
-    private.current_admin_has_permission('TENANTS_VIEW')
-    OR private.current_admin_has_permission('TENANTS_MANAGE')
+    (private.current_admin_has_permission('TENANTS_VIEW')
+     OR private.current_admin_has_permission('TENANTS_MANAGE'))
+    AND "business_id" = NULLIF(current_setting('app.admin_business_id', TRUE), '')
   );
 CREATE POLICY admin_customer_detail_owner_select
   ON public."Customer" FOR SELECT TO rls_context_owner
@@ -3222,8 +3223,6 @@ BEGIN
         ) AS interaction
         JOIN public."Customer" AS customer ON customer."id" = interaction."customerId"
       ) AS activity_rows
-      ORDER BY activity_rows.activity->>'createdAt' DESC
-      LIMIT 20
     ), '[]'::JSONB),
     'googleConnections', 0,
     'whatsappConnected', FALSE,
