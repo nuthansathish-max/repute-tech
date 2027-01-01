@@ -253,6 +253,9 @@ jobs:
       - name: Verify database public QR resolver adapter
         run: node --test tests/public-qr-bootstrap-resolver.test.js
       - name: Verify safe runtime database role diagnostic
+        env:
+          MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/migration_test
+          RUN_RUNTIME_ROLE_DB_TEST: 'true'
         run: node --test tests/runtime-db-role-diagnostic.test.js
       - name: Verify signed RLS identity context on disposable PostgreSQL
         env:
