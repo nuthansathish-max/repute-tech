@@ -18,6 +18,7 @@
     "test:admin-password-recovery": "node --test tests/admin-password-recovery.test.js",
     "admin:bootstrap-super-admins": "node scripts/bootstrap-admin-access.js",
     "test:trial-reminders": "node --test tests/trial-reminders.test.js",
+    "test:announcements": "node --test tests/announcement-publisher.test.js",
     "test:trial-checkout": "node --test tests/trial-checkout.test.js",
     "test:business-setup": "node --test tests/business-setup.test.js",
     "test:admin-invitation-body": "node --test tests/admin-invitation-body-parser.test.js",
