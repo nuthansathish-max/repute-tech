@@ -2095,6 +2095,7 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."Review" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."Location" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."GoogleConnection" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."GoogleConnection" WHERE "id" = $1', 'review-connection-user-level').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."BusinessMember" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."Business" WHERE "id" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."User" WHERE "id" = $1', 'review-owner-a').catch(() => {});
