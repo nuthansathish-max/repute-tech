@@ -2066,7 +2066,7 @@ AS $function$
           WHERE action."updatedByUserId" = user_row."id"
        )
      )
-   ORDER BY COALESCE(to_jsonb(user_row)->>'name', to_jsonb(user_row)->>'fullName', user_row."email") ASC
+   ORDER BY "name" ASC, user_row."email" ASC
 $function$;
 ALTER FUNCTION private.get_admin_alert_user_names() OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.get_admin_alert_user_names() FROM PUBLIC;
