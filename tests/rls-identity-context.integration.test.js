@@ -242,9 +242,9 @@ test('signed request identity is verified and transaction-local under a restrict
       'platform-trial-row', 'platform_trial_alert', 'platform trial scan data'
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO public.rls_test_admin_push_delivery_resource ("id", "worker_name", "payload", "status", "attempts") VALUES ($1, $2, $3, $4, $5), ($6, $7, $8, $9, $10)',
-      'admin-push-delivery-row', 'admin_push_delivery', 'push delivery payload', 'PENDING', 0,
-      'platform-push-delivery-row', 'platform_trial_alert', 'foreign push payload', 'PENDING', 0
+      'INSERT INTO public.rls_test_admin_push_delivery_resource ("id", "worker_name", "userId", "endpoint", "p256dh", "auth", "payload", "status", "attempts") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9), ($10, $11, $12, $13, $14, $15, $16, $17, $18)',
+      'admin-push-delivery-row', 'admin_push_delivery', 'admin-user-a', 'https://push.example.test/endpoint', 'p256dh-a', 'auth-a', 'push delivery payload', 'PENDING', 0,
+      'platform-push-delivery-row', 'platform_trial_alert', 'platform-user-a', 'https://push.example.test/platform', 'p256dh-p', 'auth-p', 'foreign push payload', 'PENDING', 0
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public.rls_test_admin_push_subscription_resource ("id", "worker_name", "endpoint") VALUES ($1, $2, $3), ($4, $5, $6)',
@@ -573,28 +573,32 @@ test('signed request identity is verified and transaction-local under a restrict
     );
 
     const adminPushRows = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
-      scopedPrisma.$queryRawUnsafe('SELECT id, payload, status, attempts FROM public.rls_test_admin_push_delivery_resource ORDER BY id')
+      scopedPrisma.$queryRawUnsafe('SELECT id, "userId", endpoint, p256dh, auth, payload, attempts FROM public.rls_test_admin_push_delivery_resource ORDER BY id')
     );
     assert.deepEqual(adminPushRows, [{
       id: 'admin-push-delivery-row',
+      userId: 'admin-user-a',
+      endpoint: 'https://push.example.test/endpoint',
+      p256dh: 'p256dh-a',
+      auth: 'auth-a',
       payload: 'push delivery payload',
-      status: 'PENDING',
       attempts: 0
     }], 'Admin push delivery worker can read only its delivery outbox');
 
     await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
       scopedPrisma.$executeRawUnsafe(
-        'UPDATE public.rls_test_admin_push_delivery_resource SET status = $1, attempts = $2 WHERE id = $3',
+        'UPDATE public.rls_test_admin_push_delivery_resource SET status = $1, attempts = $2, "lastError" = $3, "acceptedAt" = CURRENT_TIMESTAMP, "nextAttemptAt" = CURRENT_TIMESTAMP, "updatedAt" = CURRENT_TIMESTAMP WHERE id = $4',
         'ACCEPTED',
         1,
+        null,
         'admin-push-delivery-row'
       )
     );
     await assert.rejects(
       requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
         scopedPrisma.$executeRawUnsafe(
-          'UPDATE public.rls_test_admin_push_delivery_resource SET payload = $1 WHERE id = $2',
-          'worker cannot rewrite delivery payload',
+          'UPDATE public.rls_test_admin_push_delivery_resource SET "userId" = $1 WHERE id = $2',
+          'worker cannot change delivery recipient columns',
           'admin-push-delivery-row'
         )
       ),
@@ -632,13 +636,13 @@ test('signed request identity is verified and transaction-local under a restrict
       /permission denied|not authorized|P2010/i,
       'Admin push delivery worker cannot edit push subscriptions'
     );
-    const visiblePushSubscriptions = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
-      scopedPrisma.$queryRawUnsafe('SELECT id, endpoint FROM public.rls_test_admin_push_subscription_resource ORDER BY id')
+    await assert.rejects(
+      requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT id, endpoint FROM public.rls_test_admin_push_subscription_resource')
+      ),
+      /permission denied|not authorized|P2010/i,
+      'Admin push delivery worker cannot enumerate subscription configuration'
     );
-    assert.deepEqual(visiblePushSubscriptions, [{
-      id: 'admin-push-subscription-row',
-      endpoint: 'https://push.example.test/endpoint'
-    }], 'Admin push delivery worker can see only the endpoint it is authorized to clean up');
     const deletedExpiredSubscription = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
       scopedPrisma.$executeRawUnsafe(
         'DELETE FROM public.rls_test_admin_push_subscription_resource WHERE endpoint = $1',
