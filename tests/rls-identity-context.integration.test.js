@@ -1577,7 +1577,7 @@ test('signed request identity is verified and transaction-local under a restrict
         'review-business-a'
       )
     );
-    assert.deepEqual(announcementPlanRows, [{ businessId: 'review-business-a', isCustom: true, status: 'PUBLISHED' }]);
+    assert.deepEqual(announcementPlanRows, [{ businessId: 'review-business-a', isCustom: true, status: 'APPROVED' }]);
     const announcementOwnerRows = await requestDbContext.run({ assertion: announcementWorkerToken }, () =>
       scopedPrisma.$queryRawUnsafe(
         'SELECT "businessId","userId" FROM public."BusinessMember" WHERE "businessId" = $1 AND "role" = $2',
