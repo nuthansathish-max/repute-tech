@@ -141,9 +141,7 @@ export async function queueAdminPushEvent(prisma, event, options = {}) {
       crypto.randomUUID(), eventKey, sub.userId, sub.endpoint, sub.p256dh, sub.auth, JSON.stringify(payload)
     );
   }
+  // Enqueue only. A separately started delivery worker claims and sends the outbox.
   const queued = subscriptions.length;
-  if (queued) dispatchAdminPushQueue(prisma, Math.min(queued, 12)).catch(error => {
-    console.error('Admin push immediate dispatch failed:', error?.message || error);
-  });
   return { queued, eventKey };
 }
