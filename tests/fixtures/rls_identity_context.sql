@@ -3082,7 +3082,7 @@ GRANT SELECT ("business_id","address") ON public."BusinessDetails" TO rls_contex
 GRANT SELECT ("id","businessId","name","phone","email","lastInteractionAt","createdAt") ON public."Customer" TO rls_context_owner;
 GRANT SELECT ("id","customerId","type","channel","createdAt") ON public."CustomerInteraction" TO rls_context_owner;
 GRANT SELECT ("id","businessId","orderNumber","customerId","customerName","customerPhone","total","status","paymentStatus","createdAt") ON public."Order" TO rls_context_owner;
-GRANT SELECT ("businessId","address") ON public."Location" TO rls_context_owner;
+GRANT SELECT ("id","businessId","address") ON public."Location" TO rls_context_owner;
 GRANT SELECT ("id","name","type","slug","logoUrl","phone","website","isOpen","createdAt","adminFeatureFlags") ON public."Business" TO rls_context_owner;
 GRANT SELECT ("id","role","businessId","userId") ON public."BusinessMember" TO rls_context_owner;
 GRANT SELECT ("id","name","email","role","createdAt") ON public."User" TO rls_context_owner;
