@@ -517,6 +517,58 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(permissionCheckWithoutIdentity, [{ allowed: false }],
       'no signed Admin request identity grants no permission');
 
+    const superAdminPlatformSettings = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "key","value" FROM public."AdminPlatformSetting" ORDER BY "key"'
+      )
+    );
+    assert.deepEqual(superAdminPlatformSettings, [
+      { key: 'platformName', value: 'reputetechs.in' },
+      { key: 'platformTagline', value: 'Platform test tagline' }
+    ], 'Super Admin can read platform settings');
+
+    const delegatedAdminPlatformSettings = await requestDbContext.run({ assertion: validB }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "key","value" FROM public."AdminPlatformSetting" ORDER BY "key"'
+      )
+    );
+    assert.deepEqual(delegatedAdminPlatformSettings, [],
+      'ordinary Admin without the Super Admin-only settings permission cannot read platform settings');
+
+    await assert.rejects(
+      requestDbContext.run({ assertion: validB }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."AdminPlatformSetting" ("key","value","updatedByUserId") VALUES ($1,$2,$3)',
+          'unauthorizedSetting', 'not allowed', userB
+        )
+      ),
+      /row-level security|not authorized|P2010/i,
+      'ordinary Admin cannot insert platform settings'
+    );
+    const delegatedAdminCannotUpdatePlatformSettings = await requestDbContext.run({ assertion: validB }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'UPDATE public."AdminPlatformSetting" SET "value"=$1 WHERE "key"=$2',
+        'unauthorized change', 'platformName'
+      )
+    );
+    assert.equal(delegatedAdminCannotUpdatePlatformSettings, 0,
+      'ordinary Admin cannot update platform settings');
+
+    await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'INSERT INTO public."AdminPlatformSetting" ("key","value","updatedByUserId","updatedAt") VALUES ($1,$2,$3,CURRENT_TIMESTAMP) ON CONFLICT ("key") DO UPDATE SET "value"=EXCLUDED."value","updatedByUserId"=EXCLUDED."updatedByUserId","updatedAt"=CURRENT_TIMESTAMP',
+        'platformTagline', 'Updated by Super Admin', userA
+      )
+    );
+    const updatedPlatformSetting = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "value" FROM public."AdminPlatformSetting" WHERE "key"=$1',
+        'platformTagline'
+      )
+    );
+    assert.deepEqual(updatedPlatformSetting, [{ value: 'Updated by Super Admin' }],
+      'Super Admin can update platform settings through the guarded upsert');
+
     const ownerSessionRowsA = await contextOwnerRows({
       assertion: validA,
       query: 'SELECT id FROM public."Session" ORDER BY id'
