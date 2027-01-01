@@ -41,6 +41,7 @@ test('signed request identity is verified and transaction-local under a restrict
   const reviewWorkerSecret = randomBytes(32).toString('hex');
   const publicSecret = randomBytes(32).toString('hex');
   const invitationTokenHash = randomBytes(32).toString('hex');
+  const bootstrapInvitationTokenHash = randomBytes(32).toString('hex');
   const expiredInvitationTokenHash = randomBytes(32).toString('hex');
   const acceptedInvitationTokenHash = randomBytes(32).toString('hex');
   const existingInvitationTokenHash = randomBytes(32).toString('hex');
@@ -160,7 +161,7 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."User" ("id","email") VALUES ($1,$2),($3,$4),($5,$6)',
-      inviteUser, 'valid@example.test',
+      inviteUser, 'bootstrap@example.test',
       wrongInviteUser, 'wrong@example.test',
       existingInviteUser, 'existing@example.test'
     );
@@ -453,7 +454,8 @@ test('signed request identity is verified and transaction-local under a restrict
       'invite-valid', 'valid@example.test', 'Valid Invite', invitationTokenHash, 'PENDING', userA, new Date(Date.now() + 3600000),
       'invite-expired', 'expired@example.test', 'Expired Invite', expiredInvitationTokenHash, 'PENDING', userA, new Date(Date.now() - 60000),
       'invite-accepted', 'accepted@example.test', 'Accepted Invite', acceptedInvitationTokenHash, 'ACCEPTED', userA, new Date(Date.now() + 3600000),
-      'invite-existing', 'existing@example.test', 'Existing Invite', existingInvitationTokenHash, 'PENDING', userA, new Date(Date.now() + 3600000)
+      'invite-existing', 'existing@example.test', 'Existing Invite', existingInvitationTokenHash, 'PENDING', userA, new Date(Date.now() + 3600000),
+      'invite-bootstrap', 'bootstrap@example.test', 'Bootstrap Invite', bootstrapInvitationTokenHash, 'PENDING', userA, new Date(Date.now() + 3600000)
     );
 
     const lookupA = await lookupSessionIdentity(tokenHashA);
@@ -605,19 +607,19 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     const invitationLookupRows = await scopedPrisma.$queryRawUnsafe(
       'SELECT "id","email","name","invitedByUserId" FROM private.lookup_admin_invitation($1)',
-      invitationTokenHash
+      bootstrapInvitationTokenHash
     );
     assert.deepEqual(invitationLookupRows, [{
-      id: 'invite-valid',
-      email: 'valid@example.test',
-      name: 'Valid Invite',
+      id: 'invite-bootstrap',
+      email: 'bootstrap@example.test',
+      name: 'Bootstrap Invite',
       invitedByUserId: userA
     }], 'public invitation lookup returns only the token-matched safe invitation fields');
 
     await assert.rejects(
       scopedPrisma.$queryRawUnsafe(
         'SELECT "id" FROM public."AdminInvitation" WHERE "tokenHash" = $1',
-        invitationTokenHash
+        bootstrapInvitationTokenHash
       ),
       /permission denied|not authorized|P2010/i,
       'runtime requests cannot read the private invitation token hash directly'
@@ -625,14 +627,14 @@ test('signed request identity is verified and transaction-local under a restrict
 
     const wrongUserAcceptance = await scopedPrisma.$queryRawUnsafe(
       'SELECT "id" FROM private.accept_admin_invitation($1,$2,$3,$4)',
-      invitationTokenHash, wrongInviteUser, 'rls-wrong-invite-access', 'rls-wrong-invite-audit'
+      bootstrapInvitationTokenHash, wrongInviteUser, 'rls-wrong-invite-access', 'rls-wrong-invite-audit'
     );
     assert.deepEqual(wrongUserAcceptance, [],
       'an invitation token cannot be accepted for a user whose email does not match the invitation');
 
     const acceptedInvitationRows = await scopedPrisma.$queryRawUnsafe(
       'SELECT "id","invitedByUserId" FROM private.accept_admin_invitation($1,$2,$3,$4)',
-      invitationTokenHash, inviteUser, 'rls-invite-access-new', 'rls-invite-audit-new'
+      bootstrapInvitationTokenHash, inviteUser, 'rls-invite-access-new', 'rls-invite-audit-new'
     );
     assert.deepEqual(acceptedInvitationRows, [{
       id: 'invite-valid',
@@ -659,12 +661,12 @@ test('signed request identity is verified and transaction-local under a restrict
       actorUserId: inviteUser,
       action: 'ADMIN_INVITATION_ACCEPTED_PENDING_APPROVAL',
       entity: 'AdminInvitation',
-      entityId: 'invite-valid'
+      entityId: 'invite-bootstrap'
     }], 'invitation acceptance writes its audit record through the scoped bootstrap function');
 
     const invitationSessionCreated = await scopedPrisma.$queryRawUnsafe(
       'SELECT private.create_invitation_session($1,$2,$3,$4,$5) AS created',
-      invitationTokenHash, inviteUser, invitationSessionId,
+      bootstrapInvitationTokenHash, inviteUser, invitationSessionId,
       invitationSessionTokenHash, new Date(Date.now() + 14 * 86400_000)
     );
     assert.deepEqual(invitationSessionCreated, [{ created: true }],
@@ -672,7 +674,7 @@ test('signed request identity is verified and transaction-local under a restrict
 
     const wrongUserSessionCreated = await scopedPrisma.$queryRawUnsafe(
       'SELECT private.create_invitation_session($1,$2,$3,$4,$5) AS created',
-      invitationTokenHash, wrongInviteUser, 'rls-invite-session-wrong',
+      bootstrapInvitationTokenHash, wrongInviteUser, 'rls-invite-session-wrong',
       randomBytes(32).toString('hex'), new Date(Date.now() + 14 * 86400_000)
     );
     assert.deepEqual(wrongUserSessionCreated, [{ created: false }],
@@ -690,7 +692,7 @@ test('signed request identity is verified and transaction-local under a restrict
 
     const replayedInvitation = await scopedPrisma.$queryRawUnsafe(
       'SELECT "id" FROM private.accept_admin_invitation($1,$2,$3,$4)',
-      invitationTokenHash, inviteUser, 'rls-invite-access-replay', 'rls-invite-audit-replay'
+      bootstrapInvitationTokenHash, inviteUser, 'rls-invite-access-replay', 'rls-invite-audit-replay'
     );
     assert.deepEqual(replayedInvitation, [],
       'an accepted invitation cannot be replayed');
