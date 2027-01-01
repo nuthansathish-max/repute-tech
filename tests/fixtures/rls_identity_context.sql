@@ -659,6 +659,73 @@ CREATE POLICY admin_push_subscription_expired_delete
   );
 GRANT SELECT ("endpoint"), DELETE ON public."AdminPushSubscription" TO repute_app_runtime;
 
+-- Production-shaped Admin webhook worker policies and column grants.
+ALTER TABLE public."AdminWebhookEndpoint" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY admin_webhook_endpoint_select
+  ON public."AdminWebhookEndpoint"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'admin_webhook'
+    AND private.worker_has_scope('AdminWebhookDelivery')
+  );
+CREATE POLICY admin_webhook_endpoint_update
+  ON public."AdminWebhookEndpoint"
+  FOR UPDATE TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'admin_webhook'
+    AND private.worker_has_scope('AdminWebhookDelivery')
+  )
+  WITH CHECK (
+    private.current_worker_name() = 'admin_webhook'
+    AND private.worker_has_scope('AdminWebhookDelivery')
+  );
+GRANT SELECT ("id","url","secret","enabled","lastEventAt"),
+      UPDATE ("lastEventAt","updatedAt")
+  ON public."AdminWebhookEndpoint" TO repute_app_runtime;
+
+ALTER TABLE public."AdminWebhookDelivery" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY admin_webhook_delivery_select
+  ON public."AdminWebhookDelivery"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'admin_webhook'
+    AND private.worker_has_scope('AdminWebhookDelivery')
+  );
+CREATE POLICY admin_webhook_delivery_insert
+  ON public."AdminWebhookDelivery"
+  FOR INSERT TO repute_app_runtime
+  WITH CHECK (
+    private.current_worker_name() = 'admin_webhook'
+    AND private.worker_has_scope('AdminWebhookDelivery')
+  );
+CREATE POLICY admin_webhook_delivery_update
+  ON public."AdminWebhookDelivery"
+  FOR UPDATE TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'admin_webhook'
+    AND private.worker_has_scope('AdminWebhookDelivery')
+  )
+  WITH CHECK (
+    private.current_worker_name() = 'admin_webhook'
+    AND private.worker_has_scope('AdminWebhookDelivery')
+  );
+GRANT SELECT ("id","endpointId","auditId","eventType","payload","status","attempts","responseCode","error","nextAttemptAt","deliveredAt","createdAt","updatedAt"),
+      INSERT ("id","endpointId","auditId","eventType","payload"),
+      UPDATE ("status","attempts","responseCode","error","nextAttemptAt","deliveredAt","updatedAt")
+  ON public."AdminWebhookDelivery" TO repute_app_runtime;
+
+ALTER TABLE public."AuditLog" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY admin_webhook_audit_select
+  ON public."AuditLog"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'admin_webhook'
+    AND private.worker_has_scope('AdminWebhookDelivery')
+  );
+GRANT SELECT ("id","action","createdAt","entity","entityId","actorUserId","metadata")
+  ON public."AuditLog" TO repute_app_runtime;
+
+
 
 -- A minimal webhook delivery resource for two-session SKIP LOCKED testing.
 CREATE TABLE public.rls_test_webhook_delivery_claim (
