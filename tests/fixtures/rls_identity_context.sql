@@ -696,19 +696,21 @@ LANGUAGE SQL
 STABLE
 SET search_path = pg_catalog
 AS $function$
-  SELECT EXISTS (
-    SELECT 1
-      FROM public."AdminPushSubscription" AS subscription
-      JOIN public."AdminAccess" AS access
-        ON access."userId" = subscription."userId"
-     WHERE subscription."userId" = p_user_id
-       AND subscription."endpoint" = p_endpoint
-       AND subscription."p256dh" = p_p256dh
-       AND subscription."auth" = p_auth
-       AND subscription."enabled" = TRUE
-       AND access."isActive" = TRUE
-       AND access."role" IN ('ADMIN','SUPER_ADMIN')
-  )
+  SELECT private.current_worker_name() = 'admin_push_enqueue'
+     AND private.worker_has_scope('AdminPushEnqueue')
+     AND EXISTS (
+       SELECT 1
+         FROM public."AdminPushSubscription" AS subscription
+         JOIN public."AdminAccess" AS access
+           ON access."userId" = subscription."userId"
+        WHERE subscription."userId" = p_user_id
+          AND subscription."endpoint" = p_endpoint
+          AND subscription."p256dh" = p_p256dh
+          AND subscription."auth" = p_auth
+          AND subscription."enabled" = TRUE
+          AND access."isActive" = TRUE
+          AND access."role" IN ('ADMIN','SUPER_ADMIN')
+     )
 $function$;
 REVOKE ALL ON FUNCTION private.admin_push_enqueue_recipient_allowed(TEXT,TEXT,TEXT,TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.admin_push_enqueue_recipient_allowed(TEXT,TEXT,TEXT,TEXT) TO repute_app_runtime;
@@ -717,9 +719,7 @@ CREATE POLICY admin_push_enqueue_delivery_insert
   ON public."AdminPushDelivery"
   FOR INSERT TO repute_app_runtime
   WITH CHECK (
-    private.current_worker_name() = 'admin_push_enqueue'
-    AND private.worker_has_scope('AdminPushEnqueue')
-    AND private.admin_push_enqueue_recipient_allowed("userId","endpoint","p256dh","auth")
+    private.admin_push_enqueue_recipient_allowed("userId","endpoint","p256dh","auth")
   );
 GRANT INSERT ("id","eventKey","userId","endpoint","p256dh","auth","payload")
   ON public."AdminPushDelivery" TO repute_app_runtime;
