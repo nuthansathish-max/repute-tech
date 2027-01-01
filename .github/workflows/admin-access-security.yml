@@ -252,11 +252,6 @@ jobs:
         run: node --test tests/public-request-identity.test.js
       - name: Verify database public QR resolver adapter
         run: node --test tests/public-qr-bootstrap-resolver.test.js
-      - name: Verify safe runtime database role diagnostic
-        env:
-          MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/migration_test
-          RUN_RUNTIME_ROLE_DB_TEST: 'true'
-        run: node --test tests/runtime-db-role-diagnostic.test.js
       - name: Verify signed RLS identity context on disposable PostgreSQL
         env:
           DATABASE_URL: postgresql://repute_app_runtime:test-only-password@localhost:5432/migration_test
@@ -272,6 +267,11 @@ jobs:
         run: |
           psql "postgresql://postgres:postgres@localhost:5432/migration_test" -v ON_ERROR_STOP=1 -f tests/fixtures/public_identity_bootstrap.sql
           node --test tests/public-identity-bootstrap.integration.test.js
+      - name: Verify safe runtime database role diagnostic
+        env:
+          MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/migration_test
+          RUN_RUNTIME_ROLE_DB_TEST: 'true'
+        run: node --test tests/runtime-db-role-diagnostic.test.js
       - name: Run two-business database tenant isolation test
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tenant_test
