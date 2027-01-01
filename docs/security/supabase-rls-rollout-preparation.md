@@ -1147,3 +1147,14 @@ The disposable integration suite was aligned with the current four-argument toke
 The complete Admin security workflow passed on commit `bbb26e7970361f6cd560df3a21c758813a51e960` (run `53098929593`, 2027-01-01). The run passed both dependency audits, JavaScript syntax checks, Prisma schema validation, disposable SQL migrations, signed worker assertion and opt-in worker-context tests, signed RLS integration, tenant isolation, all seven worker suites, Admin access/RBAC/invitation/recovery tests, route registration, authentication feedback, and security/error-page checks.
 
 This pass verifies the preparation branch only. Worker-context wrappers remain disabled unless the explicit RLS flags and all matching runtime credentials are configured. No production migration, grants, policies, signing keys, Render environment changes, merge, or deployment occurred.
+
+
+### Admin route authorization and push request boundary (2027-01-01)
+
+Added `docs/security/admin-route-permission-inventory.md` to distinguish generic route-map permissions from the explicit handler-level finance/subscription checks, and `docs/security/admin-route-data-surface-inventory.md` to map Admin route families to their data models and critical tenant relationships. Tests now assert that active Admin API routes have a server-side gate and that explicit finance/subscription endpoints retain their action-level permission checks.
+
+Admin push request access is now split by actor: a signed Admin request can manage only its own push subscription; the push settings page obtains its latest delivery status through a restricted-owner helper returning only status, createdAt and lastError; all push outbox enqueue operations use the separate `admin_push_enqueue` service identity when RLS worker context is enabled. The disposable RLS tests cover own-row success, cross-Admin endpoint takeover denial, cross-Admin update/delete denial, delivery status isolation, and worker fan-out restrictions.
+
+The complete security workflow passed on commit `8cad91c2ab3d7f99e6da731879ce8de4d5e1e8f4` (run `53099954163`), and the additional active-Admin check in the push-status helper-owner policy passed on commit `273db950a095b8d04b3255ba91a6e588e33bfe2d` (run `53100007788`). Documentation-only follow-up commits are also undergoing CI.
+
+Phase 1 is still open. The Admin route model inventory is not yet an exact-column SQL grant/policy matrix, production request-side RLS has not been enabled, runtime signing keys and restricted DB role have not been provisioned, and no verified backup/restore drill exists. The Terms & Conditions and Privacy Policy pages remain Phase 2 after the security foundation. No production migration, grant, policy, credential, Render environment change, merge or deployment was performed.
