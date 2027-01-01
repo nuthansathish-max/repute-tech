@@ -2200,17 +2200,15 @@ CREATE POLICY rls_admin_permission_invitation_bootstrap_delete
   ON public."AdminPermission"
   FOR DELETE TO rls_context_owner
   USING (
-    EXISTS (
+    current_user = 'rls_context_owner'
+    AND public."AdminPermission"."adminAccessId" =
+      current_setting('app.admin_invitation_access_id', TRUE)
+    AND EXISTS (
       SELECT 1
         FROM public."AdminInvitation" AS invitation
-        JOIN public."AdminAccess" AS access
-          ON access."userId" = invitation."acceptedUserId"
        WHERE invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
          AND invitation."status" = 'ACCEPTED'
-         AND access."id" = public."AdminPermission"."adminAccessId"
-         AND access."role" = 'ADMIN'
-         AND access."isActive" = FALSE
-         AND access."grantedByUserId" = invitation."invitedByUserId"
+         AND invitation."acceptedUserId" IS NOT NULL
     )
   );
 CREATE POLICY rls_audit_invitation_bootstrap_insert
@@ -2328,6 +2326,7 @@ BEGIN
   IF access_id IS NULL THEN
     RAISE EXCEPTION 'Pending Admin access could not be read back.';
   END IF;
+  PERFORM set_config('app.admin_invitation_access_id', access_id, TRUE);
 
   DELETE FROM public."AdminPermission" AS permission
    WHERE permission."adminAccessId" = access_id;
