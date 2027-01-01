@@ -880,7 +880,7 @@ CREATE POLICY trial_reminder_notification_insert
       SELECT 1 FROM public."Subscription" AS subscription
        WHERE subscription."businessId" = public."Notification"."businessId"
          AND subscription."status" = 'TRIAL'
-         AND subscription."trialEndsAt" IS NOT NULL
+         AND private.trial_reminder_is_due(subscription."trialEndsAt")
     )
   );
 GRANT INSERT ("id","userId","businessId","type","title","message","createdAt")
