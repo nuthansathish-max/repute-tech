@@ -20,3 +20,94 @@ test('creates only the agreed reminder milestones', () => {
   assert.equal(trialReminderFor(-1).key, 'TRIAL_EXPIRED');
   assert.equal(trialReminderFor(3), null);
 });
+
+
+test('trial reminder dispatch claims once and creates notifications only for unique business owners in the same transaction', async () => {
+  const calls = [];
+  const prisma = {
+    subscription: {
+      findMany: async query => {
+        calls.push({ type: 'subscriptions', query });
+        return [{
+          businessId: 'business-a',
+          trialEndsAt: '2026-11-30T18:29:59.000Z',
+          business: {
+            id: 'business-a',
+            name: 'Nuthan 2',
+            members: [{ userId: 'owner-a' }, { userId: 'owner-a' }, { userId: '' }, { userId: 'owner-b' }]
+          }
+        }];
+      }
+    },
+    $transaction: async callback => callback({
+      $queryRawUnsafe: async (query, businessId, reminderKey) => {
+        calls.push({ type: 'claim', query, businessId, reminderKey });
+        return [{ businessId }];
+      },
+      notification: {
+        createMany: async ({ data }) => {
+          calls.push({ type: 'notifications', data });
+          return { count: data.length };
+        }
+      }
+    })
+  };
+
+  const result = await dispatchTrialReminders(prisma, now);
+  assert.deepEqual(result, { businesses: 1, notifications: 2 });
+  assert.equal(calls.filter(call => call.type === 'claim').length, 1);
+  assert.equal(calls.filter(call => call.type === 'notifications').length, 1);
+  const notificationCall = calls.find(call => call.type === 'notifications');
+  assert.deepEqual(notificationCall.data.map(item => item.userId), ['owner-a', 'owner-b']);
+  assert.ok(notificationCall.data.every(item =>
+    item.businessId === 'business-a' && item.type === 'TRIAL_REMINDER'
+  ));
+  assert.equal(calls.findIndex(call => call.type === 'claim') < calls.findIndex(call => call.type === 'notifications'), true);
+});
+
+test('trial reminder dispatch does not notify when the idempotency claim already exists', async () => {
+  let notificationWrites = 0;
+  const prisma = {
+    subscription: {
+      findMany: async () => [{
+        businessId: 'business-a',
+        trialEndsAt: '2026-11-30T18:29:59.000Z',
+        business: { id: 'business-a', members: [{ userId: 'owner-a' }] }
+      }]
+    },
+    $transaction: async callback => callback({
+      $queryRawUnsafe: async () => [],
+      notification: {
+        createMany: async () => {
+          notificationWrites += 1;
+          return { count: 1 };
+        }
+      }
+    })
+  };
+
+  const result = await dispatchTrialReminders(prisma, now);
+  assert.deepEqual(result, { businesses: 1, notifications: 0 });
+  assert.equal(notificationWrites, 0);
+});
+
+test('trial reminder dispatch skips businesses without owner recipients', async () => {
+  let transactions = 0;
+  const prisma = {
+    subscription: {
+      findMany: async () => [{
+        businessId: 'business-no-owner',
+        trialEndsAt: '2026-11-30T18:29:59.000Z',
+        business: { id: 'business-no-owner', members: [] }
+      }]
+    },
+    $transaction: async callback => {
+      transactions += 1;
+      return callback({});
+    }
+  };
+
+  const result = await dispatchTrialReminders(prisma, now);
+  assert.deepEqual(result, { businesses: 1, notifications: 0 });
+  assert.equal(transactions, 0);
+});
