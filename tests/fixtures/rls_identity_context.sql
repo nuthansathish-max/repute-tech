@@ -532,6 +532,50 @@ CREATE POLICY rls_test_platform_trial_resource_select
   );
 GRANT SELECT ON public.rls_test_platform_trial_resource TO repute_app_runtime;
 
+-- Admin push delivery may read/update its delivery outbox, but it cannot
+-- create arbitrary outbox entries or edit/delete push subscriptions.
+CREATE TABLE public.rls_test_admin_push_delivery_resource (
+  id TEXT PRIMARY KEY,
+  worker_name TEXT NOT NULL,
+  body TEXT NOT NULL
+);
+ALTER TABLE public.rls_test_admin_push_delivery_resource ENABLE ROW LEVEL SECURITY;
+CREATE POLICY rls_test_admin_push_delivery_select
+  ON public.rls_test_admin_push_delivery_resource
+  FOR SELECT TO repute_app_runtime
+  USING (
+    worker_name = private.current_worker_name()
+    AND private.worker_has_scope('AdminPushDelivery')
+  );
+CREATE POLICY rls_test_admin_push_delivery_update
+  ON public.rls_test_admin_push_delivery_resource
+  FOR UPDATE TO repute_app_runtime
+  USING (
+    worker_name = private.current_worker_name()
+    AND private.worker_has_scope('AdminPushDelivery')
+  )
+  WITH CHECK (
+    worker_name = private.current_worker_name()
+    AND private.worker_has_scope('AdminPushDelivery')
+  );
+GRANT SELECT, UPDATE ON public.rls_test_admin_push_delivery_resource TO repute_app_runtime;
+
+CREATE TABLE public.rls_test_admin_push_subscription_resource (
+  id TEXT PRIMARY KEY,
+  worker_name TEXT NOT NULL,
+  endpoint TEXT NOT NULL
+);
+ALTER TABLE public.rls_test_admin_push_subscription_resource ENABLE ROW LEVEL SECURITY;
+CREATE POLICY rls_test_admin_push_subscription_delete
+  ON public.rls_test_admin_push_subscription_resource
+  FOR DELETE TO repute_app_runtime
+  USING (
+    worker_name = private.current_worker_name()
+    AND private.worker_has_scope('AdminPushDelivery')
+  );
+GRANT DELETE ON public.rls_test_admin_push_subscription_resource TO repute_app_runtime;
+
+
 
 
 -- Public QR scan context is constrained to one active QR and its business.
