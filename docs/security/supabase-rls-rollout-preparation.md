@@ -1131,3 +1131,8 @@ The browser-asset audit and full Admin security workflow passed on commit `42bb6
 A separate operator runbook now exists at `docs/security/supabase-backup-and-restore-runbook.md`. It covers logical exports of application-owned schemas, separate Storage object exports, encryption/offsite handling, a testing-project restore drill, validation, and recovery ownership. It is documentation only; no production dump or restore was run.
 
 The Terms & Conditions and Privacy Policy pages remain Phase 2 work. They are intentionally scheduled after the Phase 1 security foundation and its recovery/tenant-isolation gates are verified. Neither legal page is being treated as completed in this phase.
+
+
+### Full model inventory checkpoint
+
+The Prisma schema contains 46 application models. The initial ownership and worker-coverage matrix is recorded in `docs/security/rls-table-access-inventory.md`. It explicitly separates the seven worker identities from request-side Admin/owner/staff and public QR/order workflows. The 46-model matrix is not yet a completed per-route policy specification; the exact request query/column map and negative tests remain a rollout gate.
