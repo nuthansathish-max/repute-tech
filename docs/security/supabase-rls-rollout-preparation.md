@@ -1196,3 +1196,10 @@ The Admin webhook event-bus GET route now has a dedicated guarded path through `
 The route is guarded by `RLS_WEBHOOK_SUMMARY_ENABLED`, not the general request-context flag. This is intentional: the helper and policies are currently in the disposable fixture only, and the production migration bundle has not been prepared or applied. Keep the flag off until the matching migration, runtime DB role and signing configuration are reviewed and explicitly approved.
 
 The full Admin security workflow passed on commit `514466ee2a25c48f569f72d9922eb3cff6f95d48` (run `53105951051`, 2027-01-01), including the webhook summary RLS tests and all existing worker, tenant, Admin access, route and security checks. Production remains untouched; no migration, grant, policy, key, Render environment change, merge or deployment occurred.
+
+
+### Webhook management helpers and guarded route integration (2027-01-01)
+
+The webhook event-bus config, disable and test endpoints now have disposable RLS helper functions in addition to the read-only summary helper. Configuration requires `WEBHOOKS_MANAGE`, validates HTTPS, preserves an existing secret when the field is blank, and never returns a secret. The test route retrieves credentials only server-side and records only a validated `WEBHOOK_TEST` delivery with one attempt and a matching payload/audit ID. The helper owner has column-limited table access; the delivery insert policy rejects non-test events. Runtime branches are separately guarded by `RLS_WEBHOOK_SUMMARY_ENABLED` and `RLS_WEBHOOK_MANAGE_ENABLED`, both off until the matching migration bundle and restricted runtime identity are prepared.
+
+The full Admin security workflow passed on commit `e27a9f9c0c2a2457804d322f10c67e6247adc9f5` (run `53106416217`, 2027-01-01), including the webhook read/config/disable/test helper tests, function ownership/search-path/PUBLIC-execute checks, worker suites, tenant isolation, Admin access and route checks. The subsequent documentation-only commit also passed CI (run `53106543251`). No production migration, grants, policies, keys, Render environment changes, merge or deployment occurred.
