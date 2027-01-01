@@ -1950,7 +1950,7 @@ const businessId=String(req.params.businessId||'');
    {name:'Review Sync Logs',rows:tableRows(['ID','Location ID','Status','Provider','Imported','Updated','Error','Created'],reviewSyncLogs,['id','locationId','status','provider','imported','updated','error','createdAt'])}
   ];
   const xlsx=makeXlsx(sheets);
-  await prisma.auditLog.create({data:{actorUserId:user.id,action:'ADMIN_BUSINESS_DATA_EXPORTED',entity:'Business',entityId:b.id,metadata:{businessName:b.name,format:'xlsx',sheetCount:sheets.length}}});
+  await prisma.auditLog.create({data:{actorUserId:user.id,action:'ADMIN_BUSINESS_DATA_EXPORTED',entity:'Business',entityId:b.id,metadata:{format:'xlsx',sheetCount:sheets.length}}});
   const safeName=String(b.name||'business').replace(/[^a-z0-9_-]+/gi,'-').replace(/^-+|-+$/g,'').slice(0,60)||'business';
   res.status(200).set({'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename="'+safeName+'-data.xlsx"','Content-Length':String(xlsx.length),'Cache-Control':'no-store'}).send(xlsx);
  }catch(e){next(e)}});
