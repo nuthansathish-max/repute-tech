@@ -91,7 +91,7 @@ test('production startup preflights RLS before workers and keeps scheduled Admin
     'restricted runtime role must be checked before importing modules that start Admin workers');
   assert.ok(workerConfig > -1 && workerConfig < adminWorkerImport,
     'all per-worker keys must be validated before Admin workers start');
-  assert.match(server, /workerRlsEnabled\s*&&\s*!requestRlsEnabled/);
+  assert.match(server, /workerRlsEnabled\s*!==\s*requestRlsEnabled/);
 
   const identityMiddleware = liveServer.indexOf('app.use(createRequestIdentityMiddleware');
   const corsMiddleware = liveServer.indexOf('app.use(cors(');
