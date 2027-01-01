@@ -124,6 +124,7 @@ test('push event hooks cover business, order, subscription, payment, review, web
   const orders = read('../customer-order-and-owner-management.js');
   const server = read('../server (1).js');
   const scheduler = read('../scheduler.js');
+  const webhookWorker = read('../admin-webhook-worker.js');
   for (const [source, marker] of [
     [business, 'NEW_BUSINESS:'],
     [orders, 'NEW_ORDER:'],
@@ -134,7 +135,7 @@ test('push event hooks cover business, order, subscription, payment, review, web
     [scheduler, 'NEW_REVIEWS_SYNCED:'],
     [scheduler, 'REVIEW_SYNC_FAILED:'],
     [scheduler, 'TRIAL_ENDING_24H:'],
-    [admin, 'WEBHOOK_FAILED:'],
+    [webhookWorker, 'WEBHOOK_FAILED:'],
     [admin, 'PLAN_PAYMENT_STATUS:'],
     [admin, 'BUSINESS_CLOSED:'],
     [admin, 'BUSINESS_FEATURE_DISABLED:']
