@@ -179,6 +179,34 @@ test('finance and subscription endpoints retain their explicit action-level perm
   }
 });
 
+test('every active Admin API route has a server-side role or permission gate', async () => {
+  const files = [
+    { path: '../admin-management.js', gate: /requireAdmin\s*\(|requireAdminPermission\s*\(/, exception: route => route === '/api/admin/businesses/:businessId/delete' },
+    { path: '../admin-invitations.js', gate: /requireSuperAdmin\s*\(/, exception: route => route === '/api/admin/invitations/accept' },
+    { path: '../admin-two-factor.js', gate: /requireAdmin\s*\(/, exception: () => false },
+    { path: '../admin-dangerous-actions.js', gate: /currentAdmin\s*\(/, exception: () => false }
+  ];
+  for (const file of files) {
+    const source = await readFile(new URL(file.path, import.meta.url), 'utf8');
+    const routeStart = /original(?:Get|Post|Patch|Delete)\.call\(app,\s*['"]([^'"]+)['"]/g;
+    const starts = [...source.matchAll(routeStart)];
+    for (let i = 0; i < starts.length; i++) {
+      const route = starts[i][1];
+      if (!route.startsWith('/api/admin/')) continue;
+      const end = starts[i + 1]?.index ?? source.length;
+      const handler = source.slice(starts[i].index, end);
+      if (file.exception(route)) {
+        assert.ok(handler.includes('status(410)'), route + ' must remain a disabled deletion tombstone');
+      } else if (file.path === '../admin-invitations.js' && route === '/api/admin/invitations/accept') {
+        assert.ok(handler.includes('accept_admin_invitation'), 'invitation acceptance must use the token-bound bootstrap helper');
+        assert.ok(handler.includes('tokenHash'), 'invitation acceptance must use a token digest');
+      } else {
+        assert.match(handler, file.gate, route + ' must have a server-side authorization gate');
+      }
+    }
+  }
+});
+
 test('manage and export grants also allow the matching dashboard to be viewed', () => {
   const access = resolveAdminAccess(
     { id: 'a', userId: 'u', role: 'ADMIN', isActive: true },
