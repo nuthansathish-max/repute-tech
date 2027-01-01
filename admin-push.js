@@ -4,6 +4,17 @@ import { ensureAdminAccessTables } from './admin-access.js';
 
 const activeDispatchers = new WeakSet();
 
+export function adminPushConfigured() {
+  return Boolean(
+    String(process.env.VAPID_PUBLIC_KEY || '').trim() &&
+    String(process.env.VAPID_PRIVATE_KEY || '').trim()
+  );
+}
+
+export function adminPushPublicKey() {
+  return adminPushConfigured() ? String(process.env.VAPID_PUBLIC_KEY).trim() : null;
+}
+
 /** Schema is provisioned only by versioned migrations. */
 export async function ensureAdminPushTables(_prisma) {
   return true;
