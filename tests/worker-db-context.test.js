@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { runWithWorkerDbContext, getWorkerDbContextConfig, assertWorkerDbContextConfiguration, assertRestrictedRlsRuntimeRole } from '../worker-db-context.js';
 import { requestDbContext } from '../db-request-context.js';
 
@@ -223,4 +224,12 @@ test('restricted runtime role check fails closed when request or worker RLS help
     }, { workerEnabled: true }),
     /private\.current_worker_name\(\).*private\.worker_has_scope\(text\)/
   );
+});
+
+
+test('application startup requires request and worker RLS identities to activate together', async () => {
+  const source = await readFile(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(source, /if \(workerRlsEnabled !== requestRlsEnabled\)/);
+  assert.match(source, /assertRestrictedRlsRuntimeRole\(prisma, \{ workerEnabled: workerRlsEnabled \}\)/);
+  assert.match(source, /if \(workerRlsEnabled\) assertWorkerDbContextConfiguration\(\)/);
 });
