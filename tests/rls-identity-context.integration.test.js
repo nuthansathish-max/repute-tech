@@ -834,6 +834,15 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.equal(reviewConnectionRows[0].id, 'review-connection-a');
     assert.equal(reviewConnectionRows[0].accessTokenEnc, 'encrypted-access-a');
 
+    const userLevelGoogleConnectionRows = await requestDbContext.run({ assertion: reviewWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "id" FROM public."GoogleConnection" WHERE "businessId" IS NULL AND "userId" IN (SELECT "userId" FROM public."BusinessMember" WHERE "businessId" = $1)',
+        'review-business-a'
+      )
+    );
+    assert.deepEqual(userLevelGoogleConnectionRows, [{ id: 'review-connection-user-level' }],
+      'review worker can resolve a user-level Google connection through the matching business membership');
+
     const reviewMemberRows = await requestDbContext.run({ assertion: reviewWorkerToken }, () =>
       scopedPrisma.$queryRawUnsafe(
         'SELECT "userId" FROM public."BusinessMember" WHERE "businessId" = $1',
