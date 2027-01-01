@@ -165,9 +165,9 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(invitationCleanupContextFunction, [{ provolatile: 'v', public_execute_revoked: true }],
       'invitation cleanup context is read dynamically and is not executable by PUBLIC');
     const definerFunctions = await adminPrisma.$queryRawUnsafe(
-      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting', 'get_admin_alert_user_names', 'upsert_admin_alert_action', 'get_admin_webhook_event_bus_summary', 'configure_admin_webhook_endpoint', 'disable_admin_webhook_endpoint', 'get_admin_webhook_test_credentials', 'record_admin_webhook_test_delivery') ORDER BY p.proname"
+      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting', 'get_admin_alert_user_names', 'upsert_admin_alert_action', 'get_admin_webhook_event_bus_summary', 'configure_admin_webhook_endpoint', 'disable_admin_webhook_endpoint', 'get_admin_webhook_test_credentials', 'record_admin_webhook_test_delivery', 'get_admin_audit_logs') ORDER BY p.proname"
     );
-    assert.equal(definerFunctions.length, 15, 'all expected SECURITY DEFINER helpers exist');
+    assert.equal(definerFunctions.length, 16, 'all expected SECURITY DEFINER helpers exist');
     const permissionDeleteHelpers = await adminPrisma.$queryRawUnsafe(
       `SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.prosecdef = TRUE AND pg_get_functiondef(p.oid) ILIKE '%DELETE FROM public."AdminPermission"%' ORDER BY p.proname`
     );
@@ -1868,6 +1868,24 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     assert.deepEqual(directWebhookTableRows, [],
       'Admin request identity cannot bypass the narrow webhook summary helper with direct table reads');
+    const adminAuditRows = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT * FROM private.get_admin_audit_logs()')
+    );
+    assert.ok(adminAuditRows.some(row => row.id === 'actual-webhook-audit' && row.metadata?.changed === 'role'),
+      'Super Admin with audit permission can read audit metadata through the scoped helper');
+    assert.ok(adminAuditRows.every(row => typeof row.actor === 'string'),
+      'audit helper resolves actor display names without a separate broad User query');
+    await assert.rejects(
+      requestDbContext.run({ assertion: validB }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT * FROM private.get_admin_audit_logs()')
+      ),
+      /audit log view permission required|permission denied|42501/i,
+      'ordinary Admin without audit permission cannot read audit records');
+    const directAuditRows = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT "id" FROM public."AuditLog"')
+    );
+    assert.deepEqual(directAuditRows, [],
+      'Admin request identity cannot bypass the audit helper with direct AuditLog reads');
     const webhookCredentials = await requestDbContext.run({ assertion: validA }, () =>
       scopedPrisma.$queryRawUnsafe('SELECT * FROM private.get_admin_webhook_test_credentials()')
     );
