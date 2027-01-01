@@ -1,6 +1,7 @@
 import webpush from 'web-push';
 import crypto from 'node:crypto';
 import { ensureAdminAccessTables } from './admin-access.js';
+import { runWithWorkerDbContext } from './worker-db-context.js';
 
 const activeDispatchers = new WeakSet();
 
@@ -144,4 +145,17 @@ export async function queueAdminPushEvent(prisma, event, options = {}) {
   // Enqueue only. A separately started delivery worker claims and sends the outbox.
   const queued = subscriptions.length;
   return { queued, eventKey };
+}
+
+
+/**
+ * Cross-worker handoff for background jobs that need to enqueue Admin push
+ * events. When worker RLS is enabled this runs under AdminPushEnqueue rather
+ * than inheriting the caller's webhook/review/trial worker identity.
+ */
+export function queueAdminPushEventFromWorker(prisma, event, options = {}) {
+  return runWithWorkerDbContext({
+    workerName: 'admin_push_enqueue',
+    callback: () => queueAdminPushEvent(prisma, event, options)
+  });
 }
