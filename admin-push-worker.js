@@ -1,8 +1,9 @@
+import { runWithWorkerDbContext } from './worker-db-context.js';
 import { dispatchAdminPushQueue } from './admin-push.js';
 
 const activeWorkers = new WeakSet();
 
-export async function runAdminPushDeliveryPass({
+async function runAdminPushDeliveryPassInternal({
   prisma,
   dispatch = dispatchAdminPushQueue,
   limit = 12
@@ -53,4 +54,11 @@ export function startAdminPushDeliveryWorker({
       clearInterval(timer);
     }
   };
+}
+
+export function runAdminPushDeliveryPass(options = {}) {
+  return runWithWorkerDbContext({
+    workerName: 'admin_push_delivery',
+    callback: () => runAdminPushDeliveryPassInternal(options)
+  });
 }
