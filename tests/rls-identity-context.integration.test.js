@@ -1793,6 +1793,91 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminAccess" WHERE "userId" IN ($1,$2,$3)', 'push-enqueue-user-a', 'push-enqueue-user-b', 'push-enqueue-user-inactive').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."User" WHERE "id" IN ($1,$2,$3)', 'push-enqueue-user-a', 'push-enqueue-user-b', 'push-enqueue-user-inactive').catch(() => {});
 
+    const requestOwnSubscriptions = await requestDbContext.run({ assertion: validB }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "userId","endpoint","enabled" FROM public."AdminPushSubscription" ORDER BY "endpoint"'
+      )
+    );
+    assert.deepEqual(requestOwnSubscriptions, [{
+      userId: userB,
+      endpoint: 'https://push.example.test/request-self-b',
+      enabled: true
+    }], 'an Admin request can read only its own push subscription');
+
+    const ownPushCount = await requestDbContext.run({ assertion: validB }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT COUNT(*)::int AS count FROM public."AdminPushSubscription" WHERE "userId"=$1 AND "enabled"=TRUE',
+        userB
+      )
+    );
+    assert.deepEqual(ownPushCount, [{ count: 1 }],
+      'the push settings count query is scoped to the current Admin');
+
+    await requestDbContext.run({ assertion: validB }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'INSERT INTO public."AdminPushSubscription" ("id","userId","endpoint","p256dh","auth","enabled") VALUES ($1,$2,$3,$4,$5,TRUE) ON CONFLICT ("endpoint") DO UPDATE SET "userId"=EXCLUDED."userId","p256dh"=EXCLUDED."p256dh","auth"=EXCLUDED."auth","enabled"=TRUE',
+        'request-self-push-sub-b-new', userB, 'https://push.example.test/request-self-b-new', 'request-p256dh-b-new', 'request-auth-b-new'
+      )
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: validB }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."AdminPushSubscription" ("id","userId","endpoint","p256dh","auth","enabled") VALUES ($1,$2,$3,$4,$5,TRUE) ON CONFLICT ("endpoint") DO UPDATE SET "userId"=EXCLUDED."userId","p256dh"=EXCLUDED."p256dh","auth"=EXCLUDED."auth","enabled"=TRUE',
+          'request-self-push-hijack', userB, 'https://push.example.test/request-self-a', 'attacker-p256dh', 'attacker-auth'
+        )
+      ),
+      /row-level security|not authorized|P2010/i,
+      'an Admin cannot claim or rewrite another Admin subscription through the endpoint upsert'
+    );
+
+    const ownDeliveryStatus = await requestDbContext.run({ assertion: validB }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT * FROM private.get_own_admin_push_delivery_status()')
+    );
+    assert.equal(ownDeliveryStatus.length, 1);
+    assert.equal(ownDeliveryStatus[0].status, 'ACCEPTED');
+    assert.equal(ownDeliveryStatus[0].lastError, null,
+      'the status helper exposes only the current Admin latest delivery status');
+    const cannotReadOwnDeliveryTable = await requestDbContext.run({ assertion: validB }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "userId","status","createdAt","lastError" FROM public."AdminPushDelivery"'
+      )
+    );
+    assert.deepEqual(cannotReadOwnDeliveryTable, [],
+      'request sessions cannot query the delivery table directly or access payload/transport fields');
+
+    const updateOwnSubscription = await requestDbContext.run({ assertion: validB }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'UPDATE public."AdminPushSubscription" SET "p256dh"=$1,"updatedAt"=CURRENT_TIMESTAMP WHERE "endpoint"=$2',
+        'request-p256dh-b-updated', 'https://push.example.test/request-self-b'
+      )
+    );
+    assert.equal(updateOwnSubscription, 1, 'an Admin can update its own push subscription');
+    const updateOtherSubscription = await requestDbContext.run({ assertion: validB }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'UPDATE public."AdminPushSubscription" SET "p256dh"=$1 WHERE "endpoint"=$2',
+        'request-p256dh-hijack', 'https://push.example.test/request-self-a'
+      )
+    );
+    assert.equal(updateOtherSubscription, 0, 'an Admin cannot update another Admin subscription');
+    const deleteOtherSubscription = await requestDbContext.run({ assertion: validB }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'DELETE FROM public."AdminPushSubscription" WHERE "userId"=$1 AND "endpoint"=$2',
+        userB, 'https://push.example.test/request-self-a'
+      )
+    );
+    assert.equal(deleteOtherSubscription, 0, 'an Admin cannot unsubscribe another Admin device');
+    const deleteOwnSubscription = await requestDbContext.run({ assertion: validB }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'DELETE FROM public."AdminPushSubscription" WHERE "userId"=$1 AND "endpoint"=$2',
+        userB, 'https://push.example.test/request-self-b'
+      )
+    );
+    assert.equal(deleteOwnSubscription, 1, 'an Admin can unsubscribe its own device');
+
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushSubscription" WHERE "id" = $1', 'request-self-push-sub-a').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushSubscription" WHERE "id" = $1', 'request-self-push-sub-b-new').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushDelivery" WHERE "eventKey" IN ($1,$2)', 'REQUEST_SELF_STATUS_A', 'REQUEST_SELF_STATUS_B').catch(() => {});
+
     const actualPushRows = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
       scopedPrisma.$queryRawUnsafe(
         'SELECT "id","userId","endpoint","status","attempts" FROM public."AdminPushDelivery" WHERE "id" = $1',
