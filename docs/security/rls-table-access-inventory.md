@@ -77,3 +77,8 @@ The current source audit found raw SQL access to these Admin tables:
 - `admin-push.js` and `admin-webhook-worker.js`: their respective outbox/configuration tables.
 
 Do not infer request-side policy coverage from worker proofs. The Admin route map must specify the permission key for every handler and the exact user/tenant relationship for each SQL statement before a production migration is prepared.
+
+
+## Admin route permission cross-reference
+
+The current Admin endpoint permission gate is enumerated in `docs/security/admin-route-permission-inventory.md`, including explicitly delegated route patterns, Super Admin-only fallback routes, invitation/2FA/dangerous-action gates, and remaining request-side RLS requirements. This is a source-level authorization inventory only; it does not establish exact SQL column grants, tenant relationship policies, or disposable positive/negative test coverage for every route.
