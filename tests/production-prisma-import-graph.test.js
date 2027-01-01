@@ -75,3 +75,46 @@ test('configured production entrypoint has no standalone Prisma clients in its r
   assert.ok(!graph.includes(path.join(root, 'bootstrap (1).js')));
   assert.ok(!graph.includes(path.join(root, 'public-hub.js')));
 });
+
+
+test('production startup preflights RLS before workers and keeps scheduled Admin work out of business notification reads', async () => {
+  const server = await readFile(path.join(root, 'server.js'), 'utf8');
+  const liveServer = await readFile(path.join(root, 'server (1).js'), 'utf8');
+  const adminManagement = await readFile(path.join(root, 'admin-management.js'), 'utf8');
+  const workerContext = await readFile(path.join(root, 'worker-db-context.js'), 'utf8');
+
+  const preflight = server.indexOf('await assertRestrictedRlsRuntimeRole(prisma)');
+  const workerConfig = server.indexOf('assertWorkerDbContextConfiguration()');
+  const adminWorkerImport = server.indexOf("await import('./admin-management.js')");
+  assert.ok(preflight > -1 && preflight < adminWorkerImport,
+    'restricted runtime role must be checked before importing modules that start Admin workers');
+  assert.ok(workerConfig > -1 && workerConfig < adminWorkerImport,
+    'all per-worker keys must be validated before Admin workers start');
+  assert.match(server, /workerRlsEnabled\s*&&\s*!requestRlsEnabled/);
+
+  const identityMiddleware = liveServer.indexOf('app.use(createRequestIdentityMiddleware');
+  const corsMiddleware = liveServer.indexOf('app.use(cors(');
+  const notificationRoute = liveServer.indexOf("app.get('/api/notifications'");
+  assert.ok(identityMiddleware > -1 && identityMiddleware < corsMiddleware,
+    'request identity must be installed before application middleware and routes');
+  assert.ok(identityMiddleware < notificationRoute,
+    'request identity must be installed before business notification routes');
+
+  for (const scheduler of [
+    'startReviewSyncScheduler({prisma})',
+    'startPlatformTrialAlertScheduler({prisma})',
+    'startTrialReminderScheduler({prisma,intervalMinutes:60})',
+    'startAnnouncementScheduler({prisma,intervalMinutes:1})'
+  ]) {
+    assert.ok(liveServer.includes(scheduler), 'production startup must register ' + scheduler);
+  }
+
+  const notificationLine = liveServer.split('\n').find(line => line.includes("app.get('/api/notifications'"));
+  assert.ok(notificationLine);
+  assert.doesNotMatch(notificationLine, /publishDueAnnouncements/,
+    'business notification reads must not trigger platform-wide announcement publication');
+  assert.match(adminManagement, /publishDueAnnouncementsAsWorker/);
+  assert.match(adminManagement, /enqueuePush:\s*queueAdminPushEventFromWorker/);
+  assert.match(workerContext, /RLS_WORKER_CONTEXT_ENABLED/);
+  assert.match(workerContext, /admin_push_enqueue/);
+});
