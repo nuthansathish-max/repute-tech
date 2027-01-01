@@ -1891,30 +1891,54 @@ ALTER FUNCTION private.current_admin_has_permission(TEXT) OWNER TO rls_context_o
 REVOKE ALL ON FUNCTION private.current_admin_has_permission(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.current_admin_has_permission(TEXT) TO repute_app_runtime;
 
--- Platform settings are visible and writable only to an active Super Admin.
+-- Platform settings are readable only by an active Super Admin. Writes
+-- are performed through a narrow SECURITY DEFINER helper, not table grants.
 ALTER TABLE public."AdminPlatformSetting" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY admin_platform_setting_super_admin_select
   ON public."AdminPlatformSetting"
   FOR SELECT TO repute_app_runtime
   USING (private.current_admin_has_permission('PLATFORM_SETTINGS_MANAGE'));
-CREATE POLICY admin_platform_setting_super_admin_insert
+CREATE POLICY admin_platform_setting_owner_manage
   ON public."AdminPlatformSetting"
-  FOR INSERT TO repute_app_runtime
-  WITH CHECK (private.current_admin_has_permission('PLATFORM_SETTINGS_MANAGE'));
-CREATE POLICY admin_platform_setting_super_admin_update
-  ON public."AdminPlatformSetting"
-  FOR UPDATE TO repute_app_runtime
+  FOR ALL TO rls_context_owner
   USING (private.current_admin_has_permission('PLATFORM_SETTINGS_MANAGE'))
   WITH CHECK (private.current_admin_has_permission('PLATFORM_SETTINGS_MANAGE'));
-GRANT SELECT ("key","value","updatedAt","updatedByUserId")
+GRANT SELECT ("key","value","updatedAt")
   ON public."AdminPlatformSetting" TO repute_app_runtime;
-GRANT INSERT ("key","value","updatedByUserId","updatedAt")
-  ON public."AdminPlatformSetting" TO repute_app_runtime;
-GRANT UPDATE ("value","updatedByUserId","updatedAt")
-  ON public."AdminPlatformSetting" TO repute_app_runtime;
--- PostgreSQL requires table-level INSERT/UPDATE privileges for this upsert
--- shape; row access remains restricted by the policies above.
-GRANT INSERT, UPDATE ON public."AdminPlatformSetting" TO repute_app_runtime;
+GRANT SELECT, INSERT, UPDATE ON public."AdminPlatformSetting" TO rls_context_owner;
+
+CREATE OR REPLACE FUNCTION private.set_admin_platform_setting(p_key TEXT, p_value TEXT)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+DECLARE
+  actor_user_id TEXT := private.current_request_user_id();
+BEGIN
+  IF NOT private.current_admin_has_permission('PLATFORM_SETTINGS_MANAGE') THEN
+    RAISE EXCEPTION 'platform settings permission required' USING ERRCODE = '42501';
+  END IF;
+  IF p_key = 'platformName' AND (char_length(p_value) < 1 OR char_length(p_value) > 80) THEN
+    RAISE EXCEPTION 'invalid platform name' USING ERRCODE = '22023';
+  ELSIF p_key = 'platformTagline' AND char_length(p_value) > 160 THEN
+    RAISE EXCEPTION 'invalid platform tagline' USING ERRCODE = '22023';
+  ELSIF p_key NOT IN ('platformName','platformTagline') THEN
+    RAISE EXCEPTION 'unsupported platform setting' USING ERRCODE = '22023';
+  END IF;
+
+  INSERT INTO public."AdminPlatformSetting" ("key","value","updatedByUserId","updatedAt")
+  VALUES (p_key,p_value,actor_user_id,CURRENT_TIMESTAMP)
+  ON CONFLICT ("key") DO UPDATE
+    SET "value"=EXCLUDED."value",
+        "updatedByUserId"=EXCLUDED."updatedByUserId",
+        "updatedAt"=CURRENT_TIMESTAMP;
+  RETURN TRUE;
+END
+$function$;
+ALTER FUNCTION private.set_admin_platform_setting(TEXT,TEXT) OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.set_admin_platform_setting(TEXT,TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.set_admin_platform_setting(TEXT,TEXT) TO repute_app_runtime;
 
 
 
