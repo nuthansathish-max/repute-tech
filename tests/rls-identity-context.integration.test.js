@@ -455,6 +455,10 @@ test('signed request identity is verified and transaction-local under a restrict
       'disabled-webhook-endpoint', 'https://hooks.example.test/disabled', 'disabled-webhook-secret', new Date(Date.now() - 60_000)
     );
     await adminPrisma.$executeRawUnsafe(
+      'UPDATE public."AdminWebhookEndpoint" SET "createdAt" = CURRENT_TIMESTAMP - INTERVAL \'1 day\' WHERE "id" = $1',
+      'disabled-webhook-endpoint'
+    );
+    await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."AdminWebhookDelivery" ("id","endpointId","auditId","eventType","payload","status","attempts","nextAttemptAt") VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,CURRENT_TIMESTAMP)',
       'actual-webhook-delivery', 'actual-webhook-endpoint', 'actual-webhook-audit', 'ADMIN_CHANGED',
       JSON.stringify({ event: 'ADMIN_CHANGED', id: 'actual-webhook-audit' }), 'PENDING', 0
@@ -1832,6 +1836,38 @@ test('signed request identity is verified and transaction-local under a restrict
       /permission denied|row-level security|not authorized|P2010/i,
       'platform trial alert worker cannot change subscription status'
     );
+
+    const webhookSummaryRows = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT private.get_admin_webhook_event_bus_summary() AS "data"')
+    );
+    const webhookSummary = webhookSummaryRows[0]?.data;
+    assert.ok(webhookSummary, 'Super Admin can read the permission-scoped webhook event-bus summary');
+    assert.equal(webhookSummary.webhookConfigured, true);
+    assert.equal(webhookSummary.endpoint?.url, 'https://hooks.example.test/repute');
+    assert.equal(webhookSummary.endpoint?.enabled, true);
+    assert.ok(webhookSummary.eventCount24h >= 1);
+    assert.equal(webhookSummary.retryQueue, 0);
+    assert.ok(webhookSummary.recentDeliveries.some(row => row.eventType === 'ADMIN_CHANGED'));
+    assert.ok(webhookSummary.recentEvents.some(row => row.action === 'ADMIN_CHANGED'));
+    const webhookSummaryJson = JSON.stringify(webhookSummary);
+    assert.equal(webhookSummaryJson.includes('webhook-test-secret'), false,
+      'webhook summary never returns endpoint signing secrets');
+    assert.equal(webhookSummaryJson.includes('payload'), false,
+      'webhook summary never returns delivery payloads');
+    assert.equal(webhookSummaryJson.includes('metadata'), false,
+      'webhook summary never returns audit metadata');
+    await assert.rejects(
+      requestDbContext.run({ assertion: validB }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT private.get_admin_webhook_event_bus_summary() AS "data"')
+      ),
+      /webhook view permission required|permission denied|42501/i,
+      'ordinary Admin without webhook permission cannot read the webhook summary'
+    );
+    const directWebhookTableRows = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT "id","url" FROM public."AdminWebhookEndpoint"')
+    );
+    assert.deepEqual(directWebhookTableRows, [],
+      'Admin request identity cannot bypass the narrow webhook summary helper with direct table reads');
 
     const actualWebhookEndpointRows = await requestDbContext.run({ assertion: webhookWorkerToken }, () =>
       scopedPrisma.$queryRawUnsafe(
