@@ -568,7 +568,7 @@ CREATE POLICY rls_test_admin_push_delivery_update
     worker_name = private.current_worker_name()
     AND private.worker_has_scope('AdminPushDelivery')
   );
-GRANT SELECT ("id","userId","endpoint","p256dh","auth","payload","attempts"), UPDATE ("status","attempts","lastError","acceptedAt","nextAttemptAt","updatedAt") ON public.rls_test_admin_push_delivery_resource TO repute_app_runtime;
+GRANT SELECT ("id","worker_name","userId","endpoint","p256dh","auth","payload","status","attempts"), UPDATE ("status","attempts","lastError","acceptedAt","nextAttemptAt","updatedAt") ON public.rls_test_admin_push_delivery_resource TO repute_app_runtime;
 
 CREATE TABLE public.rls_test_admin_push_subscription_resource (
   id TEXT PRIMARY KEY,
