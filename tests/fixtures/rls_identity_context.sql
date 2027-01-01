@@ -3028,3 +3028,218 @@ GRANT EXECUTE ON FUNCTION private.accept_admin_invitation(TEXT, TEXT, TEXT, TEXT
 GRANT EXECUTE ON FUNCTION private.create_invitation_session(TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ) TO repute_app_runtime;
 
 
+
+
+-- Admin tenant-detail reads use a single business-bound SECURITY DEFINER helper.
+-- The helper owner receives only the columns used by the existing detail response.
+ALTER TABLE public."BusinessDetails" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."Customer" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."CustomerInteraction" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."Order" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."Location" ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY admin_business_details_detail_owner_select
+  ON public."BusinessDetails" FOR SELECT TO rls_context_owner
+  USING (
+    private.current_admin_has_permission('TENANTS_VIEW')
+    OR private.current_admin_has_permission('TENANTS_MANAGE')
+  );
+CREATE POLICY admin_customer_detail_owner_select
+  ON public."Customer" FOR SELECT TO rls_context_owner
+  USING (
+    (private.current_admin_has_permission('TENANTS_VIEW')
+     OR private.current_admin_has_permission('TENANTS_MANAGE'))
+    AND "businessId" = NULLIF(current_setting('app.admin_business_id', TRUE), '')
+  );
+CREATE POLICY admin_customer_interaction_detail_owner_select
+  ON public."CustomerInteraction" FOR SELECT TO rls_context_owner
+  USING (
+    (private.current_admin_has_permission('TENANTS_VIEW')
+     OR private.current_admin_has_permission('TENANTS_MANAGE'))
+    AND EXISTS (
+      SELECT 1 FROM public."Customer" AS customer
+       WHERE customer."id" = public."CustomerInteraction"."customerId"
+         AND customer."businessId" = NULLIF(current_setting('app.admin_business_id', TRUE), '')
+    )
+  );
+CREATE POLICY admin_order_detail_owner_select
+  ON public."Order" FOR SELECT TO rls_context_owner
+  USING (
+    (private.current_admin_has_permission('TENANTS_VIEW')
+     OR private.current_admin_has_permission('TENANTS_MANAGE'))
+    AND "businessId" = NULLIF(current_setting('app.admin_business_id', TRUE), '')
+  );
+CREATE POLICY admin_location_detail_owner_select
+  ON public."Location" FOR SELECT TO rls_context_owner
+  USING (
+    (private.current_admin_has_permission('TENANTS_VIEW')
+     OR private.current_admin_has_permission('TENANTS_MANAGE'))
+    AND "businessId" = NULLIF(current_setting('app.admin_business_id', TRUE), '')
+  );
+
+GRANT SELECT ("business_id","address") ON public."BusinessDetails" TO rls_context_owner;
+GRANT SELECT ("id","businessId","name","phone","email","lastInteractionAt","createdAt") ON public."Customer" TO rls_context_owner;
+GRANT SELECT ("id","customerId","type","channel","createdAt") ON public."CustomerInteraction" TO rls_context_owner;
+GRANT SELECT ("id","businessId","orderNumber","customerId","customerName","customerPhone","total","status","paymentStatus","createdAt") ON public."Order" TO rls_context_owner;
+GRANT SELECT ("businessId","address") ON public."Location" TO rls_context_owner;
+GRANT SELECT ("id","name","type","slug","logoUrl","phone","website","isOpen","createdAt","adminFeatureFlags") ON public."Business" TO rls_context_owner;
+GRANT SELECT ("id","role","businessId","userId") ON public."BusinessMember" TO rls_context_owner;
+GRANT SELECT ("id","name","email","role","createdAt") ON public."User" TO rls_context_owner;
+GRANT SELECT ("businessId","plan","status","billingInterval","currentPeriodEnd","trialStartedAt","trialEndsAt") ON public."Subscription" TO rls_context_owner;
+GRANT SELECT ("id","businessId","planCode","planName","price","billingInterval","status","paymentStatus","createdAt","approvedAt","rejectedAt") ON public."PlanRequest" TO rls_context_owner;
+
+CREATE OR REPLACE FUNCTION private.get_admin_business_detail(p_business_id TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+DECLARE
+  detail JSONB;
+BEGIN
+  IF p_business_id IS NULL OR length(p_business_id) = 0 OR length(p_business_id) > 128 THEN
+    RAISE EXCEPTION 'invalid business id' USING ERRCODE = '22023';
+  END IF;
+  IF NOT (
+    private.current_admin_has_permission('TENANTS_VIEW')
+    OR private.current_admin_has_permission('TENANTS_MANAGE')
+  ) THEN
+    RAISE EXCEPTION 'tenant detail permission required' USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM set_config('app.admin_business_id', p_business_id, TRUE);
+
+  SELECT jsonb_build_object(
+    'id', business."id",
+    'name', business."name",
+    'type', business."type",
+    'slug', business."slug",
+    'logoUrl', business."logoUrl",
+    'phone', business."phone",
+    'website', business."website",
+    'isOpen', business."isOpen",
+    'createdAt', business."createdAt",
+    'address', COALESCE(
+      (SELECT details.address FROM public."BusinessDetails" AS details WHERE details.business_id = business."id" LIMIT 1),
+      (SELECT location."address" FROM public."Location" AS location WHERE location."businessId" = business."id" ORDER BY location."id" LIMIT 1)
+    ),
+    'subscription', (
+      SELECT jsonb_build_object(
+        'plan', subscription."plan",
+        'status', subscription."status",
+        'billingInterval', subscription."billingInterval",
+        'currentPeriodEnd', subscription."currentPeriodEnd",
+        'trialStartedAt', subscription."trialStartedAt",
+        'trialEndsAt', subscription."trialEndsAt"
+      ) FROM public."Subscription" AS subscription WHERE subscription."businessId" = business."id"
+    ),
+    'members', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'id', member."id",
+        'role', member."role",
+        'user', jsonb_build_object(
+          'id', member_user."id",
+          'name', member_user."name",
+          'email', member_user."email",
+          'role', member_user."role",
+          'createdAt', member_user."createdAt"
+        )
+      ) ORDER BY member."id")
+      FROM public."BusinessMember" AS member
+      JOIN public."User" AS member_user ON member_user."id" = member."userId"
+      WHERE member."businessId" = business."id"
+    ), '[]'::JSONB),
+    'featureFlags', COALESCE(business."adminFeatureFlags", '{}'::JSONB),
+    'pendingPlanRequest', (
+      SELECT jsonb_build_object(
+        'id', request."id", 'planCode', request."planCode", 'planName', request."planName",
+        'price', request."price", 'billingInterval', request."billingInterval",
+        'paymentStatus', request."paymentStatus", 'createdAt', request."createdAt"
+      ) FROM public."PlanRequest" AS request
+      WHERE request."businessId" = business."id" AND request."status" = 'PENDING'
+      ORDER BY request."createdAt" ASC LIMIT 1
+    ),
+    'latestPlanRequest', (
+      SELECT jsonb_build_object(
+        'id', request."id", 'planCode', request."planCode", 'planName', request."planName",
+        'price', request."price", 'billingInterval', request."billingInterval",
+        'status', request."status", 'paymentStatus', request."paymentStatus",
+        'createdAt', request."createdAt", 'approvedAt', request."approvedAt", 'rejectedAt', request."rejectedAt"
+      ) FROM public."PlanRequest" AS request
+      WHERE request."businessId" = business."id"
+      ORDER BY request."createdAt" DESC LIMIT 1
+    ),
+    'planRequests', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'id', request."id", 'planCode', request."planCode", 'planName', request."planName",
+        'price', request."price", 'billingInterval', request."billingInterval",
+        'status', request."status", 'paymentStatus', request."paymentStatus",
+        'createdAt', request."createdAt", 'approvedAt', request."approvedAt", 'rejectedAt', request."rejectedAt"
+      ) ORDER BY request."createdAt" DESC)
+      FROM (SELECT * FROM public."PlanRequest" WHERE "businessId" = business."id" ORDER BY "createdAt" DESC LIMIT 50) AS request
+    ), '[]'::JSONB),
+    'revenue', jsonb_build_object(
+      'orderCount', (SELECT COUNT(*)::INTEGER FROM public."Order" AS orders WHERE orders."businessId" = business."id"),
+      'paidOrderCount', (SELECT COUNT(*)::INTEGER FROM public."Order" AS orders WHERE orders."businessId" = business."id" AND orders."paymentStatus" = 'PAID'),
+      'totalOrderValue', COALESCE((SELECT SUM(orders."total") FROM public."Order" AS orders WHERE orders."businessId" = business."id"), 0),
+      'paidRevenue', COALESCE((SELECT SUM(orders."total") FROM public."Order" AS orders WHERE orders."businessId" = business."id" AND orders."paymentStatus" = 'PAID'), 0),
+      'subscriptionRevenue', COALESCE((SELECT SUM(request."price") FROM public."PlanRequest" AS request WHERE request."businessId" = business."id" AND request."status" = 'APPROVED' AND request."paymentStatus" = 'PAID'), 0),
+      'totalRevenue', COALESCE((SELECT SUM(orders."total") FROM public."Order" AS orders WHERE orders."businessId" = business."id" AND orders."paymentStatus" = 'PAID'), 0)
+        + COALESCE((SELECT SUM(request."price") FROM public."PlanRequest" AS request WHERE request."businessId" = business."id" AND request."status" = 'APPROVED' AND request."paymentStatus" = 'PAID'), 0)
+    ),
+    'customerCount', (SELECT COUNT(*)::INTEGER FROM public."Customer" AS customer WHERE customer."businessId" = business."id"),
+    'customers', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'id', customer."id", 'name', customer."name", 'phone', customer."phone", 'email', customer."email",
+        'lastInteractionAt', customer."lastInteractionAt", 'createdAt', customer."createdAt",
+        '_count', jsonb_build_object('orders', (
+          SELECT COUNT(*)::INTEGER FROM public."Order" AS orders WHERE orders."customerId" = customer."id" AND orders."businessId" = business."id"
+        ))
+      ) ORDER BY customer."lastInteractionAt" DESC NULLS LAST, customer."createdAt" DESC)
+      FROM (SELECT * FROM public."Customer" WHERE "businessId" = business."id" ORDER BY "lastInteractionAt" DESC NULLS LAST, "createdAt" DESC LIMIT 100) AS customer
+    ), '[]'::JSONB),
+    'recentActivity', COALESCE((
+      SELECT jsonb_agg(activity ORDER BY activity->>'createdAt' DESC)
+      FROM (
+        SELECT jsonb_build_object(
+          'type','ORDER','createdAt', orders."createdAt",'customerId',orders."customerId",
+          'customerName',orders."customerName",'customerPhone',orders."customerPhone",
+          'orderNumber',orders."orderNumber",'total',orders."total",
+          'status',orders."status",'paymentStatus',orders."paymentStatus"
+        ) AS activity
+        FROM (SELECT * FROM public."Order" WHERE "businessId" = business."id" ORDER BY "createdAt" DESC LIMIT 10) AS orders
+        UNION ALL
+        SELECT jsonb_build_object(
+          'type','CUSTOMER_ACTIVITY','createdAt', interaction."createdAt",'customerId',customer."id",
+          'customerName',customer."name",'customerPhone',customer."phone",
+          'channel',interaction."channel",'activity',interaction."type"
+        ) AS activity
+        FROM (
+          SELECT * FROM public."CustomerInteraction"
+          WHERE "customerId" IN (SELECT "id" FROM public."Customer" WHERE "businessId" = business."id")
+          ORDER BY "createdAt" DESC LIMIT 10
+        ) AS interaction
+        JOIN public."Customer" AS customer ON customer."id" = interaction."customerId"
+      ) AS activity_rows
+      ORDER BY activity_rows.activity->>'createdAt' DESC
+      LIMIT 20
+    ), '[]'::JSONB),
+    'googleConnections', 0,
+    'whatsappConnected', FALSE,
+    'whatsappStatus', 'NOT CONNECTED'
+  )
+  INTO detail
+  FROM public."Business" AS business
+  WHERE business."id" = p_business_id;
+
+  PERFORM set_config('app.admin_business_id', '', TRUE);
+  RETURN detail;
+EXCEPTION WHEN OTHERS THEN
+  PERFORM set_config('app.admin_business_id', '', TRUE);
+  RAISE;
+END;
+$function$;
+ALTER FUNCTION private.get_admin_business_detail(TEXT) OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.get_admin_business_detail(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.get_admin_business_detail(TEXT) TO repute_app_runtime;
