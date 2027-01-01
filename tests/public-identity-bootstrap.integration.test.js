@@ -50,7 +50,7 @@ test('restricted runtime resolves only active QR identity and published availabl
     ]);
 
     await assert.rejects(
-      runtime.$queryRawUnsafe('SELECT "slug" FROM public."SmartQr" LIMIT 1')
+      runtime.$queryRawUnsafe('SELECT "slug" FROM public.rls_bootstrap_smart_qr LIMIT 1')
     );
 
     const ownership = await admin.$queryRawUnsafe(
