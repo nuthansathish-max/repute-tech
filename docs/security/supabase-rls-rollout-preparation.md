@@ -944,3 +944,11 @@ The following is a source-derived candidate matrix from the current Prisma schem
 - No worker should receive broad table-level UPDATE where a column-level update list is possible. No worker should receive access to orders, customers, payment submissions, UPI settings, Admin invitations, or Admin role/permission mutation.
 
 The next implementation tranche is to prove webhook delivery claiming across two independent database sessions, decide and test the safe push subscription cleanup mechanism, and complete the review/announcement relation query audit. Runtime worker assertions remain disabled until the production table/action policies and per-worker integration suite pass.
+
+### Webhook cross-session claim verification (2027-01-01)
+
+A disposable PostgreSQL integration case now runs two separate interactive transactions under the same signed webhook worker identity. The first transaction claims and holds a pending delivery row; the second transaction attempts the same `FOR UPDATE SKIP LOCKED` claim while the first lock remains open. The second transaction receives no row, while the first retains the single claim. The fixture applies worker-name and scope RLS checks and column-limited SELECT/UPDATE grants.
+
+The full Admin security workflow passed this case on commit `e93fc8b79f3626957e18baf25e851f53246e1143` (run `53090077578`, 2027-01-01). The follow-up commit adds guaranteed lock release in the test's `finally` block and is being rechecked.
+
+This proves the PostgreSQL row-lock behavior in the disposable fixture; it does not yet prove the complete production `AdminWebhookDelivery` and `AdminWebhookEndpoint` policy set or the production worker's exact SQL privileges.
