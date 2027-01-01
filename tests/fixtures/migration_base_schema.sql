@@ -17,6 +17,9 @@ CREATE TABLE public."Notification" (
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+INSERT INTO public."Customer" ("id", "businessId", "phone")
+VALUES ('legacy-customer', 'business-legacy', '+919999999999');
+
 CREATE TABLE public."Session" (
   "id" TEXT PRIMARY KEY,
   "userId" TEXT NOT NULL,
