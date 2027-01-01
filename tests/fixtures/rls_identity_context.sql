@@ -1732,7 +1732,7 @@ CREATE POLICY rls_admin_access_update
 GRANT SELECT, INSERT, UPDATE ON public."AdminAccess" TO repute_app_runtime;
 GRANT SELECT ON public."AdminAccess" TO rls_context_owner;
 GRANT INSERT, UPDATE ON public."AdminAccess" TO rls_context_owner;
-GRANT SELECT ("id","email") ON public."User" TO rls_context_owner;
+GRANT SELECT ("id","email","name") ON public."User" TO rls_context_owner;
 GRANT SELECT, DELETE ON public."AdminPermission" TO rls_context_owner;
 
 ALTER FUNCTION private.current_admin_role() OWNER TO rls_context_owner;
@@ -1985,7 +1985,7 @@ CREATE POLICY admin_alert_action_owner_manage
 GRANT SELECT ("alertKey","status","assignedToUserId","notes","updatedByUserId","updatedAt")
   ON public."AdminAlertAction" TO repute_app_runtime;
 GRANT SELECT, INSERT, UPDATE ON public."AdminAlertAction" TO rls_context_owner;
-GRANT SELECT ON public."User" TO rls_context_owner;
+
 
 CREATE OR REPLACE FUNCTION private.upsert_admin_alert_action(
   p_alert_key TEXT,
@@ -2048,7 +2048,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog, private, public
 AS $function$
   SELECT DISTINCT user_row."id",
-         COALESCE(to_jsonb(user_row)->>'name', to_jsonb(user_row)->>'fullName') AS "name",
+         user_row."name",
          user_row."email",
          EXISTS (
            SELECT 1 FROM public."AdminAccess" AS access
