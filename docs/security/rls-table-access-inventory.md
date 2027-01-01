@@ -277,3 +277,24 @@ Added a database-independent Node test suite at `tests/public-assertion-signing.
 - Unsupported scopes, missing bindings, malformed order claims, weak secrets, invalid TTLs and invalid issue times are rejected.
 
 These are issuer-contract tests only; they do not prove route-level assertion issuance, database signature verification, or tenant RLS. The active public routes still need a trusted server-side QR/menu resolver and end-to-end request-context tests before any runtime flag can be enabled. The test is wired into the Admin access security workflow. No database or runtime configuration was changed.
+
+### Public assertion CI result and route-integration blockers (2027-01-01)
+
+The public assertion signer test was added and wired into the Admin access security workflow. GitHub Actions completed successfully:
+- Run #976, commit `f70f83e5493aede53b2fdaa35fda782606734fd8`: success.
+- Run #977, commit `1d2ef30d2eaa6afd85bd289bb7c98fdcb117f637`: success.
+- Run #978, commit `76a3dc4349695d8c2fe34eb1b86822be3ad6b2df`: success.
+- Earlier public request identity inventory run #973, commit `dae5f2998e78ed2756f15cc95d1c37db2aa5d396`: success.
+
+Source review of the active `authoritative-public-order.js` route confirms it still performs the QR/menu lookup and checkout writes using the shared Prisma singleton without issuing a public assertion. The existing integration test's public RLS checks use disposable fixture tables and manually place signed tokens in `requestDbContext`; they are not HTTP route integration coverage.
+
+The next implementation must not simply sign the request body or use the current unscoped `load(slug)` lookup after RLS is enabled. Required prerequisites:
+1. A narrow database-owned public bootstrap resolver must accept only the QR slug and return a minimal verified binding: active QR ID, business ID, and currently published menu IDs. It must not return customer data or general tenant records, and its execute permission must be restricted to the dedicated runtime principal.
+2. Public menu reads need a server-issued assertion based on that resolver's returned IDs, not client-supplied business/menu identifiers.
+3. Checkout must re-resolve/validate selected menu items against the QR's published menu allowlist. It must generate order and interaction IDs server-side before signing the short-lived assertion.
+4. The current production data model stores customer phone numbers as plain `Customer.phone`, whereas the RLS fixture models use a `phone_hash`. A safe customer lookup/write strategy is required before public-order RLS policies can be mapped to the real Prisma model. Do not store or log raw phone numbers in assertion claims or security audit metadata.
+5. Plan entitlement checks and the optional customer-interaction write must be included in the transaction and error-handling design; the current interaction write intentionally swallows errors and must not silently hide an RLS failure once the scoped path is introduced.
+6. Add HTTP-level tests for active/inactive QR, missing/unpublished menu, cross-business item injection, customer phone matching, order/item/interaction atomicity, and assertion expiry/replay. Keep the existing legacy duplicate route registration behavior under test.
+7. Only after disposable PostgreSQL tests pass should a separate, explicitly reviewed migration/role plan be considered. No Supabase testing-project schema or role writes, runtime flags, or production changes are authorized by this documentation step.
+
+Current status: signer contract CI is green; active public route context is not implemented; no public RLS runtime flag is enabled.
