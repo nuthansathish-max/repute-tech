@@ -1886,14 +1886,46 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
 
  originalGet.call(app,'/api/admin/businesses/:businessId/export',async(req,res,next)=>{try{
   const user=await requireAdminPermission(req,res,'TENANTS_EXPORT');if(!user)return;
-  const businessId=String(req.params.businessId||'');
-  const b=await prisma.business.findUnique({where:{id:businessId},select:{id:true,name:true,type:true,slug:true,phone:true,website:true,isOpen:true,createdAt:true,aiTone:true,aiLanguage:true,aiAutoDraft:true,aiRequireApproval:true}});
-  if(!b)return res.status(404).json({error:'Business not found'});
-  const [members,locations,reviews,menus,menuItems,qrCodes,qrScans,customers,customerInteractions,consents,campaigns,whatsappConnection,campaignMessages,planRequests,subscription,notifications,reviewSyncLogs,orders,orderItems,googleConnections]=await Promise.all([
-   prisma.businessMember.findMany({where:{businessId},select:{id:true,userId:true,role:true,user:{select:{id:true,name:true,email:true,role:true,createdAt:true}}}}),
-   prisma.location.findMany({where:{businessId},select:{id:true,name:true,address:true,googleLocationId:true,googleAccountId:true,lastReviewSyncAt:true}}),prisma.review.findMany({where:{businessId},select:{id:true,locationId:true,authorName:true,rating:true,text:true,sentiment:true,replyStatus:true,source:true,createdAt:true,publishedAt:true}}),prisma.menu.findMany({where:{businessId},select:{id:true,name:true,isPublished:true,createdAt:true,updatedAt:true}}),prisma.menuItem.findMany({where:{menu:{businessId}},select:{id:true,menuId:true,name:true,description:true,price:true,available:true,category:true}}),prisma.smartQr.findMany({where:{businessId},select:{id:true,name:true,slug:true,destination:true,scanCount:true,isActive:true}}),prisma.qrScan.findMany({where:{qr:{businessId}},select:{id:true,qrId:true,scannedAt:true,source:true,userAgent:true,referrer:true}}),prisma.customer.findMany({where:{businessId},select:{id:true,name:true,phone:true,email:true,notes:true,lastInteractionAt:true,createdAt:true}}),prisma.customerInteraction.findMany({where:{customer:{businessId}},select:{id:true,customerId:true,type:true,channel:true,createdAt:true}}),prisma.consent.findMany({where:{customer:{businessId}},select:{id:true,customerId:true,type:true,granted:true,grantedAt:true,revokedAt:true}}),prisma.campaign.findMany({where:{businessId},select:{id:true,name:true,message:true,status:true,scheduledAt:true,sentCount:true,deliveredCount:true,failedCount:true}}),
-   prisma.whatsAppConnection.findUnique({where:{businessId},select:{id:true,businessId:true,phoneNumberId:true,wabaId:true,displayPhone:true,tokenExpiresAt:true,connectedAt:true,status:true}}),prisma.campaignMessage.findMany({where:{campaign:{businessId}},select:{id:true,campaignId:true,customerId:true,toPhone:true,status:true,sentAt:true,deliveredAt:true,readAt:true,createdAt:true}}),prisma.planRequest.findMany({where:{businessId},select:{id:true,planCode:true,planName:true,price:true,billingInterval:true,status:true,paymentStatus:true,createdAt:true,approvedAt:true,rejectedAt:true}}),prisma.subscription.findUnique({where:{businessId},select:{id:true,plan:true,status:true,monthlyPrice:true,billingInterval:true,provider:true,currentPeriodEnd:true,trialStartedAt:true,trialEndsAt:true}}),prisma.notification.findMany({where:{businessId},select:{id:true,userId:true,type:true,title:true,message:true,readAt:true,createdAt:true}}),prisma.reviewSyncLog.findMany({where:{businessId},select:{id:true,locationId:true,status:true,provider:true,imported:true,updated:true,error:true,createdAt:true}}),prisma.order.findMany({where:{businessId},select:{id:true,orderNumber:true,customerId:true,customerName:true,customerPhone:true,fulfilmentType:true,status:true,paymentStatus:true,paymentMethod:true,total:true,createdAt:true,updatedAt:true}}),prisma.orderItem.findMany({where:{order:{businessId}},select:{id:true,orderId:true,menuItemId:true,itemName:true,quantity:true,unitPrice:true,lineTotal:true}}),prisma.googleConnection.findMany({where:{businessId},select:{id:true,userId:true,businessId:true,googleAccountId:true,expiresAt:true,scope:true,createdAt:true,updatedAt:true}})
-  ]);
+const businessId=String(req.params.businessId||'');
+  let b,members,locations,reviews,menus,menuItems,qrCodes,qrScans,customers,customerInteractions,consents,campaigns,whatsappConnection,campaignMessages,planRequests,subscription,notifications,reviewSyncLogs,orders,orderItems,googleConnections;
+  if(process.env.RLS_ADMIN_TENANT_EXPORT_ENABLED==='true'){
+   const rows=await prisma.$queryRawUnsafe('SELECT private.get_admin_business_export($1) AS "data"',businessId);
+   const data=rows?.[0]?.data||null;
+   if(!data||!data.business)return res.status(404).json({error:'Business not found'});
+   b=data.business;
+   members=data.members||[];locations=data.locations||[];reviews=data.reviews||[];menus=data.menus||[];
+   menuItems=data.menuItems||[];qrCodes=data.qrCodes||[];qrScans=data.qrScans||[];customers=data.customers||[];
+   customerInteractions=data.customerInteractions||[];consents=data.consents||[];campaigns=data.campaigns||[];
+   whatsappConnection=data.whatsappConnection||null;campaignMessages=data.campaignMessages||[];
+   planRequests=data.planRequests||[];subscription=data.subscription||null;notifications=data.notifications||[];
+   reviewSyncLogs=data.reviewSyncLogs||[];orders=data.orders||[];orderItems=data.orderItems||[];
+   googleConnections=data.googleConnections||[];
+  }else{
+   b=await prisma.business.findUnique({where:{id:businessId},select:{id:true,name:true,type:true,slug:true,phone:true,website:true,isOpen:true,createdAt:true,aiTone:true,aiLanguage:true,aiAutoDraft:true,aiRequireApproval:true}});
+   if(!b)return res.status(404).json({error:'Business not found'});
+   [members,locations,reviews,menus,menuItems,qrCodes,qrScans,customers,customerInteractions,consents,campaigns,whatsappConnection,campaignMessages,planRequests,subscription,notifications,reviewSyncLogs,orders,orderItems,googleConnections]=await Promise.all([
+    prisma.businessMember.findMany({where:{businessId},select:{id:true,userId:true,role:true,user:{select:{id:true,name:true,email:true,role:true,createdAt:true}}}}),
+    prisma.location.findMany({where:{businessId},select:{id:true,name:true,address:true,googleLocationId:true,googleAccountId:true,lastReviewSyncAt:true}}),
+    prisma.review.findMany({where:{businessId},select:{id:true,locationId:true,authorName:true,rating:true,text:true,sentiment:true,replyStatus:true,source:true,createdAt:true,publishedAt:true}}),
+    prisma.menu.findMany({where:{businessId},select:{id:true,name:true,isPublished:true,createdAt:true,updatedAt:true}}),
+    prisma.menuItem.findMany({where:{menu:{businessId}},select:{id:true,menuId:true,name:true,description:true,price:true,available:true,category:true}}),
+    prisma.smartQr.findMany({where:{businessId},select:{id:true,name:true,slug:true,destination:true,scanCount:true,isActive:true}}),
+    prisma.qrScan.findMany({where:{qr:{businessId}},select:{id:true,qrId:true,scannedAt:true,source:true,userAgent:true,referrer:true}}),
+    prisma.customer.findMany({where:{businessId},select:{id:true,name:true,phone:true,email:true,notes:true,lastInteractionAt:true,createdAt:true}}),
+    prisma.customerInteraction.findMany({where:{customer:{businessId}},select:{id:true,customerId:true,type:true,channel:true,createdAt:true}}),
+    prisma.consent.findMany({where:{customer:{businessId}},select:{id:true,customerId:true,type:true,granted:true,grantedAt:true,revokedAt:true}}),
+    prisma.campaign.findMany({where:{businessId},select:{id:true,name:true,message:true,status:true,scheduledAt:true,sentCount:true,deliveredCount:true,failedCount:true}}),
+    prisma.whatsAppConnection.findUnique({where:{businessId},select:{id:true,businessId:true,phoneNumberId:true,wabaId:true,displayPhone:true,tokenExpiresAt:true,connectedAt:true,status:true}}),
+    prisma.campaignMessage.findMany({where:{campaign:{businessId}},select:{id:true,campaignId:true,customerId:true,toPhone:true,status:true,sentAt:true,deliveredAt:true,readAt:true,createdAt:true}}),
+    prisma.planRequest.findMany({where:{businessId},select:{id:true,planCode:true,planName:true,price:true,billingInterval:true,status:true,paymentStatus:true,createdAt:true,approvedAt:true,rejectedAt:true}}),
+    prisma.subscription.findUnique({where:{businessId},select:{id:true,plan:true,status:true,monthlyPrice:true,billingInterval:true,provider:true,currentPeriodEnd:true,trialStartedAt:true,trialEndsAt:true}}),
+    prisma.notification.findMany({where:{businessId},select:{id:true,userId:true,type:true,title:true,message:true,readAt:true,createdAt:true}}),
+    prisma.reviewSyncLog.findMany({where:{businessId},select:{id:true,locationId:true,status:true,provider:true,imported:true,updated:true,error:true,createdAt:true}}),
+    prisma.order.findMany({where:{businessId},select:{id:true,orderNumber:true,customerId:true,customerName:true,customerPhone:true,fulfilmentType:true,status:true,paymentStatus:true,paymentMethod:true,total:true,createdAt:true,updatedAt:true}}),
+    prisma.orderItem.findMany({where:{order:{businessId}},select:{id:true,orderId:true,menuItemId:true,itemName:true,quantity:true,unitPrice:true,lineTotal:true}}),
+    prisma.googleConnection.findMany({where:{businessId},select:{id:true,userId:true,businessId:true,googleAccountId:true,expiresAt:true,scope:true,createdAt:true,updatedAt:true}})
+   ]);
+  }
   const sheets=[
    {name:'Business Info',rows:[['Field','Value'],['Business ID',b.id],['Business Name',b.name],['Business Type',b.type],['Slug',b.slug],['Phone',b.phone],['Website',b.website],['Status',b.isOpen?'OPEN':'CLOSED'],['Created',b.createdAt],['AI Tone',b.aiTone],['AI Language',b.aiLanguage],['AI Auto Draft',b.aiAutoDraft],['AI Require Approval',b.aiRequireApproval]]},
    {name:'Owners Members',rows:tableRows(['Member ID','User ID','Name','Email','Role','User Created'],members,[x=>x.id,x=>x.userId,x=>x.user?.name,x=>x.user?.email,x=>x.role,x=>x.user?.createdAt])},
