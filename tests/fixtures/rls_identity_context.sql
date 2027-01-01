@@ -871,7 +871,8 @@ GRANT INSERT ("id","userId","businessId","type","title","message","createdAt")
 
 -- Announcement publisher audience lookup columns and PlanRequest fixture.
 ALTER TABLE public."Business"
-  ADD COLUMN IF NOT EXISTS "type" TEXT;
+  ADD COLUMN IF NOT EXISTS "type" TEXT,
+  ADD COLUMN IF NOT EXISTS "name" TEXT;
 ALTER TABLE public."Subscription"
   ADD COLUMN IF NOT EXISTS "currentPeriodEnd" TIMESTAMP(3);
 CREATE TABLE IF NOT EXISTS public."PlanRequest" (
