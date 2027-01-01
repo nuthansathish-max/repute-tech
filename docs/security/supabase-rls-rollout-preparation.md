@@ -874,3 +874,19 @@ These checks improve source and CI confidence but do not make the workers ready 
 The current webhook claim/retry protocol is covered by unit tests, but a multi-process PostgreSQL concurrency test should still prove that two database sessions cannot claim and send the same delivery. The stale SENDING recovery window and retry behavior also need tests using real transaction timing.
 
 No production grants, policies, keys, database writes, Render environment changes, merges or deployments were made by this work.
+
+
+### Worker responsibility separation update (2027-01-01)
+
+- `scheduler.js` now runs review synchronization only. The platform trial-ending push scan has its own `platform-trial-alert-scheduler.js` entry point, started separately from `server (1).js` with the same configured review-sync interval. This prevents the review worker from inheriting the platform trial scan's subscription/business reads.
+- The disposable RLS fixture now includes a third worker identity, `platform_trial_alert`, pinned to the database-owned `PlatformTrialAlertScan` scope. Its proof resource grants SELECT only; the integration test verifies it cannot read the trial-reminder or announcement resources and cannot INSERT into its own resource.
+- The webhook timer/loop has been extracted from `admin-management.js` into `admin-webhook-worker.js`. It now guards overlapping in-process runs, atomically claims due deliveries with `FOR UPDATE OF d SKIP LOCKED`, recovers stale `SENDING` rows after five minutes, and moves deliveries to `GAVE_UP` after eight attempts. Its push enqueue and delivery callbacks are explicit injectable boundaries.
+- Added unit tests cover webhook claim/recovery/retry/overlap behavior and platform trial alert event selection. The Admin push notification test now follows the extracted worker source. Missing Admin push configuration helper exports were restored, and a module-import test checks that Admin management can load its push and webhook dependencies.
+
+The disposable PostgreSQL run `53088792856` passed the expanded signed RLS identity integration, including the third worker scope. The same run passed trial reminder, announcement publisher, webhook worker, platform trial alert, and Admin push notification test suites.
+
+#### Still not ready for worker identity activation
+
+These are source/test preparation changes only. The active schedulers still receive the shared Prisma client; they do not yet create and run inside their own short-lived signed worker assertions. The webhook worker's default push callbacks still use the shared client, so the enqueue and delivery contexts must be separated before a worker assertion is applied. The platform trial alert scan similarly needs an explicit trusted push-enqueue handoff. Review synchronization still needs its nested Google token/Review/Notification operations fully mapped and isolated. Cross-process PostgreSQL concurrency tests and the announcement expiry/idempotency race tests also remain required.
+
+No production database, secret, environment setting, merge, or deployment was changed. All runtime code changes described here remain on the isolated preparation branch only.
