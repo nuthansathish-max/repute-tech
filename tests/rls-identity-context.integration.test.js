@@ -145,9 +145,9 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     assert.equal(helperTableOwnership[0]?.count, 0, 'helper owner owns no tables, views, sequences, or partitions');
     const definerFunctions = await adminPrisma.$queryRawUnsafe(
-      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission') ORDER BY p.proname"
+      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting') ORDER BY p.proname"
     );
-    assert.equal(definerFunctions.length, 7, 'all expected SECURITY DEFINER helpers exist');
+    assert.equal(definerFunctions.length, 8, 'all expected SECURITY DEFINER helpers exist');
     for (const fn of definerFunctions) {
       assert.equal(fn.prosecdef, true, `${fn.proname} is SECURITY DEFINER`);
       assert.equal(fn.owner, 'rls_context_owner', `${fn.proname} uses the restricted helper owner`);
@@ -565,23 +565,35 @@ test('signed request identity is verified and transaction-local under a restrict
           'unauthorizedSetting', 'not allowed', userB
         )
       ),
-      /row-level security|not authorized|P2010/i,
-      'ordinary Admin cannot insert platform settings'
+      /permission denied|row-level security|not authorized|P2010/i,
+      'ordinary Admin cannot insert platform settings directly'
     );
-    const delegatedAdminCannotUpdatePlatformSettings = await requestDbContext.run({ assertion: validB }, () =>
-      scopedPrisma.$executeRawUnsafe(
-        'UPDATE public."AdminPlatformSetting" SET "value"=$1 WHERE "key"=$2',
-        'unauthorized change', 'platformName'
-      )
+    await assert.rejects(
+      requestDbContext.run({ assertion: validB }, () =>
+        scopedPrisma.$queryRawUnsafe(
+          'SELECT private.set_admin_platform_setting($1,$2)',
+          'platformName', 'unauthorized change'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'ordinary Admin cannot invoke the restricted platform settings writer'
     );
-    assert.equal(delegatedAdminCannotUpdatePlatformSettings, 0,
-      'ordinary Admin cannot update platform settings');
 
     await requestDbContext.run({ assertion: validA }, () =>
-      scopedPrisma.$executeRawUnsafe(
-        'INSERT INTO public."AdminPlatformSetting" ("key","value","updatedByUserId","updatedAt") VALUES ($1,$2,$3,CURRENT_TIMESTAMP) ON CONFLICT ("key") DO UPDATE SET "value"=EXCLUDED."value","updatedByUserId"=EXCLUDED."updatedByUserId","updatedAt"=CURRENT_TIMESTAMP',
-        'platformTagline', 'Updated by Super Admin', userA
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT private.set_admin_platform_setting($1,$2)',
+        'platformTagline', 'Updated by Super Admin'
       )
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: validA }, () =>
+        scopedPrisma.$queryRawUnsafe(
+          'SELECT private.set_admin_platform_setting($1,$2)',
+          'unexpectedKey', 'not allowed'
+        )
+      ),
+      /unsupported platform setting|22023|P2010/i,
+      'platform settings helper rejects keys outside the allowlist'
     );
     const updatedPlatformSetting = await requestDbContext.run({ assertion: validA }, () =>
       scopedPrisma.$queryRawUnsafe(
