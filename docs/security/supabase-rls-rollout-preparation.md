@@ -1067,3 +1067,16 @@ The announcement publisher's row-lock query now selects only the announcement fi
 The integration test verifies scheduled announcement lookup, the permitted publication-state update, audience lookup columns, owner-only recipient targeting, notification idempotency visibility and denial of unrelated notification reads/writes. The complete Admin security workflow passed on commit `0b5578b96ee82ce0c6d6eee16edcae3a7657f5bd` (run `53092395517`, 2027-01-01), including signed RLS identity, Admin RBAC, public order route registration, tenant authorization, authentication feedback, and security/error-page checks.
 
 This is still disposable fixture proof and query-shape preparation. The announcement scheduler has not been switched to a signed worker assertion in the application runtime, and no production RLS policy or database grant has been activated.
+
+
+### Admin webhook and push worker isolation proof (2027-01-01)
+
+The webhook worker's audit-log query now selects only the seven fields serialized into its outbound event. The disposable RLS fixture restricts the webhook worker to enabled endpoints and deliveries attached to enabled endpoints. It may read endpoint signing secrets only for enabled endpoints, advance the event cursor, queue delivery rows, claim due deliveries with `FOR UPDATE SKIP LOCKED`, and update delivery retry/result state. It cannot rotate endpoint secrets, change endpoint URLs, forge audit events, or inspect disabled endpoint secrets/deliveries.
+
+The push delivery worker is separately constrained to the delivery outbox and expiry cleanup for the exact subscription endpoint attached to an expired delivery. It cannot create outbox rows, rewrite recipients/payloads, delete delivery history, enumerate active subscriptions, or edit subscription configuration. Cross-worker tests verify the webhook worker cannot use push subscription or delivery tables, and the push worker cannot inspect webhook endpoints, webhook delivery history, or audit events.
+
+The webhook worker's push-failure notification callback is now an explicit injected dependency rather than an implicit import/default. The current application startup still injects the existing request-side queue function using the shared Prisma client. Before signed worker assertions are enabled at runtime, this handoff must be replaced with a separately authorized push-enqueue context; otherwise the webhook worker's scope correctly cannot enqueue push delivery rows. The worker timers are also still started with the shared Prisma client. These runtime integration gaps remain deliberate blockers, not completed production isolation.
+
+The complete Admin security workflow passed on commit `bba6aa7644023c1d839123448fdbb3f7cbb90424` (run `53092906724`, 2027-01-01), including disposable signed-RLS integration, tenant isolation, Admin RBAC, public order route registration, authentication feedback, and security/error-page checks.
+
+All worker policies described here remain test-fixture-only. No production RLS policies, grants, signing keys, migrations, Render environment changes, merges, or deployments were made.
