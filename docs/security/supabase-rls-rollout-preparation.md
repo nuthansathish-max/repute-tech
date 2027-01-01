@@ -1259,3 +1259,32 @@ Security decision:
 - Keep all runtime RLS feature flags OFF. Do not run the generic “enable RLS on every table” remediation: enabling RLS without designed policies can block legitimate application access, while the current table ACL snapshot already denies anon/authenticated direct table access.
 - Before any migration, map every application connection path and service identity, establish a least-privilege non-owner runtime role, define narrowly scoped policies or SECURITY DEFINER functions for each route family, and test real grants and tenant isolation. The existing export helper remains fixture-only and must be adapted to the actual schema only after the role and function ownership model is designed.
 - This audit is for the testing project only. Production database, Render environment, runtime flags, merge and deployment remain untouched.
+
+
+## Progress: live testing-project catalog recheck (2027-01-01)
+
+The Supabase testing project `reputetech-admin-testing` (ref `kteoyixrmhdbjepixeyp`) returned `ACTIVE_HEALTHY`. Read-only catalog inspection was completed; no SQL writes or schema changes were made.
+
+Verified catalog snapshot:
+
+- The public schema contains 38 ordinary tables: 37 have RLS disabled and only `AdminPasswordReset` has RLS enabled.
+- No RLS policies are currently defined in the public schema.
+- The `private` schema does not exist.
+- The intended `repute_app_runtime` and `rls_context_owner` roles are absent.
+- Supabase's `service_role` has `BYPASSRLS`; it is not suitable as the restricted application runtime principal.
+- The catalog reports zero direct table grants to `anon` and `authenticated`. This is a useful current grant observation, not proof that every API surface or privileged credential is safe.
+- The catalog inspection found no private-schema helper functions.
+
+The application uses custom `rp_session` cookie authentication and Prisma's `DATABASE_URL`, not Supabase Auth's `auth.uid()`. The repository's runtime guard `assertRestrictedRlsRuntimeRole` explicitly rejects a current database role that is superuser, has `BYPASSRLS`, or owns public tables. The actual Render testing service's current `DATABASE_URL` principal must be verified through a safe runtime diagnostic before role migration; do not infer it from the SQL inspection connection.
+
+### Immediate role-design blockers
+
+1. There is no private schema or restricted role pair to own/execute the signed-assertion helpers.
+2. The service role bypasses RLS and must not be repurposed as the app runtime.
+3. The application still has bootstrap/session lookup, system workers, public QR/order workflows, and some direct SQL paths that require explicit per-purpose grants and helpers.
+4. Worker identity context is currently opt-in and defaults OFF; it must remain OFF until each worker's database scope and policies are installed and tested.
+5. Request identity integration and worker identity integration must remain OFF until the actual runtime principal and transaction-pooling behavior are verified.
+
+### Safety decision
+
+Do not create roles, schemas, grants, policies, or helper functions in the testing project yet. First produce and test an exact role/privilege matrix against the repository's active Prisma operations and the existing disposable-PostgreSQL fixture. This read-only recheck supersedes earlier approximate table counts; the verified current public-table count is 38, not 80. Production remains out of scope.
