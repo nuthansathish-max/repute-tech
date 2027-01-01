@@ -1,6 +1,7 @@
+import { runWithWorkerDbContext } from './worker-db-context.js';
 import { queueAdminPushEventFromWorker } from './admin-push.js';
 
-export async function scanPlatformTrialEndingAlerts({
+async function scanPlatformTrialEndingAlertsInternal({
   prisma,
   enqueuePush = queueAdminPushEventFromWorker,
   now = new Date()
@@ -65,4 +66,11 @@ export function startPlatformTrialAlertScheduler({
   const timer = setInterval(() => run().catch(() => {}), minutes * 60 * 1000);
   timer.unref?.();
   return { runNow: run, intervalMinutes: minutes, stop: () => clearInterval(timer) };
+}
+
+export function scanPlatformTrialEndingAlerts(options = {}) {
+  return runWithWorkerDbContext({
+    workerName: 'platform_trial_alert',
+    callback: () => scanPlatformTrialEndingAlertsInternal(options)
+  });
 }
