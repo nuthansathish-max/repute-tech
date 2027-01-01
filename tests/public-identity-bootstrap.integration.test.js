@@ -13,7 +13,7 @@ test('restricted runtime resolves only active QR identity and published availabl
 
   try {
     const role = await runtime.$queryRawUnsafe(
-      "SELECT current_user AS role, has_table_privilege(current_user, 'public.\"SmartQr\"', 'SELECT') AS can_read_qr, has_table_privilege(current_user, 'public.\"Menu\"', 'SELECT') AS can_read_menu, has_table_privilege(current_user, 'public.\"MenuItem\"', 'SELECT') AS can_read_items"
+      "SELECT current_user AS role, has_table_privilege(current_user, 'public.rls_bootstrap_smart_qr', 'SELECT') AS can_read_qr, has_table_privilege(current_user, 'public.rls_bootstrap_menu', 'SELECT') AS can_read_menu, has_table_privilege(current_user, 'public.rls_bootstrap_menu_item', 'SELECT') AS can_read_items"
     );
     assert.equal(role[0]?.role, 'repute_app_runtime');
     assert.equal(role[0]?.can_read_qr, false);
