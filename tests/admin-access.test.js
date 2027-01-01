@@ -140,7 +140,42 @@ test('Admin route permission map covers delegated endpoints and keeps financial 
     ['/api/admin/pending-plan-requests/request-1/approve', 'POST']
   ]) {
     assert.equal(getAdminRoutePermission(path, method), null,
-      path + ' remains Super Admin-only until explicitly delegated');
+      path + ' is intentionally handled outside the generic route map');
+  }
+});
+
+test('finance and subscription endpoints retain their explicit action-level permission gates', async () => {
+  const source = await readFile(new URL('../admin-management.js', import.meta.url), 'utf8');
+  const cases = [
+    ['/api/admin/businesses/:businessId/export', ['TENANTS_EXPORT']],
+    ['/api/admin/subscription-payment-ledger', ['PAYMENTS_VIEW']],
+    ['/api/admin/plan-requests/:requestId/refunds', ['PAYMENTS_REFUND']],
+    ['/api/admin/plan-requests/:requestId/payment-status', ['PAYMENTS_VERIFY', 'PAYMENTS_APPROVE']],
+    ['/api/admin/pending-plan-requests/:requestId/reject', ['SUBSCRIPTIONS_ACTIVATE']],
+    ['/api/admin/trials', ['SUBSCRIPTIONS_VIEW']],
+    ['/api/admin/pending-plan-requests', ['SUBSCRIPTIONS_VIEW']],
+    ['/api/admin/custom-plan-requests/:requestId/quote', ['SUBSCRIPTIONS_MANAGE']],
+    ['/api/admin/custom-plan-requests', ['SUBSCRIPTIONS_VIEW']],
+    ['/api/admin/active-subscriptions', ['SUBSCRIPTIONS_VIEW']],
+    ['/api/admin/unpaid-bills', ['BILLING_VIEW']],
+    ['/api/admin/pending-plan-requests/:requestId/approve', ['SUBSCRIPTIONS_ACTIVATE']],
+    ['/api/admin/plans/:planId', ['BILLING_TIERS_MANAGE']],
+    ['/api/admin/plans/:planId/delete', ['BILLING_TIERS_MANAGE']],
+    ['/api/admin/plans', ['BILLING_TIERS_VIEW']],
+    ['/api/admin/analytics', ['PLATFORM_ANALYTICS_VIEW']]
+  ];
+  const routeStart = /original(?:Get|Post|Patch|Delete)\.call\(app,\s*['"]([^'"]+)['"]/g;
+  const starts = [...source.matchAll(routeStart)];
+  for (const [route, permissions] of cases) {
+    const index = source.indexOf("'" + route + "'");
+    assert.ok(index >= 0, 'route exists: ' + route);
+    const current = starts.findIndex(match => match.index <= index);
+    const end = starts[current + 1]?.index ?? source.length;
+    const handler = source.slice(starts[current].index, end);
+    for (const permission of permissions) {
+      assert.ok(handler.includes("requireAdminPermission(req,res,'" + permission + "')"),
+        route + ' must require ' + permission);
+    }
   }
 });
 
