@@ -113,3 +113,29 @@ Disposable integration coverage verifies a notification-view Admin can read the 
 `GET /api/admin/platform-settings` now has an optional guarded path through `private.get_admin_platform_settings()`. The helper independently requires `PLATFORM_SETTINGS_MANAGE` and returns only the allowlisted `platformName` and `platformTagline` keys. The route keeps its existing default values and `canEdit` response field. Runtime activation is isolated behind `RLS_ADMIN_PLATFORM_SETTINGS_READ_ENABLED`; leave it off until the matching production migration, restricted DB role and request-signing setup are reviewed and approved.
 
 Integration tests verify Super Admin access, allowlisted keys only, and denial for an ordinary Admin without platform-settings permission. This helper is currently in the disposable SQL fixture only; no production migration or database change was made.
+
+
+
+## Admin tenant-detail read path — exact source query inventory (2027-01-01)
+
+Source reviewed: `GET /api/admin/businesses/:businessId` in `admin-management.js`.
+
+The primary Business query now uses an explicit Prisma `select` instead of loading every Business, Subscription, Location and BusinessMember column:
+
+- Business: `id,name,type,slug,logoUrl,phone,website,isOpen,createdAt`.
+- Subscription: `plan,status,billingInterval,currentPeriodEnd,trialStartedAt,trialEndsAt`.
+- Location: `address` only (the existing response uses the first location as an address fallback).
+- BusinessMember: `id,role`; related User: `id,name,email,role,createdAt`.
+
+Other reads performed by this route:
+
+- BusinessDetails: raw SQL selects `address` by exact `business_id = Business.id`.
+- Business feature override: raw SQL selects only `adminFeatureFlags` by exact Business ID.
+- PlanRequest: pending and latest rows are selected by exact `businessId`; the history query is limited to 50 and selects `id,planCode,planName,price,billingInterval,status,paymentStatus,createdAt,approvedAt,rejectedAt`.
+- Order: count, paid count and total/paid total aggregates are filtered by exact `businessId`; recent activity selects `id,orderNumber,customerId,customerName,customerPhone,total,status,paymentStatus,createdAt`, limited to 10.
+- Customer: count and latest 100 rows are filtered by exact `businessId`; selected fields are `id,name,phone,email,lastInteractionAt,createdAt` plus the related order count.
+- CustomerInteraction: latest 10 rows are filtered through `customer.businessId`; selected fields are `id,type,channel,createdAt` and related customer `id,name,phone,email`.
+
+The response combines the above into the existing tenant-detail shape, including recent activity. No customer password, session token, Google access/refresh token, WhatsApp access token, or unrelated tenant row is intentionally returned by this route. The BusinessDetails relationship must still be enforced by the database policy through `BusinessDetails.business_id → Business.id`; the child relation used by CustomerInteraction must likewise remain tenant-bound.
+
+The explicit select reduces unnecessary server-side column exposure and establishes a concrete column list for the next disposable RLS helper. It does not itself implement request-side RLS: this route still uses the existing Prisma/raw-SQL path, and no production policy, grant, role, or runtime flag was changed. Next implementation step is a dedicated tenant-detail helper with exact businessId binding, permission recheck, child-row relationship checks and positive/negative disposable PostgreSQL tests.
