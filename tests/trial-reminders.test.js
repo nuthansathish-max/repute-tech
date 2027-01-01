@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { trialDaysRemaining, trialReminderFor } from '../trial-reminder-scheduler.js';
+import { dispatchTrialReminders, trialDaysRemaining, trialReminderFor } from '../trial-reminder-scheduler.js';
 
 const now = new Date('2026-11-29T04:00:00.000Z'); // 09:30 in India
 
