@@ -325,7 +325,7 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."Subscription" ("id","businessId","status","trialEndsAt") VALUES ($1,$2,$3,$4),($5,$6,$7,$8),($9,$10,$11,$12)',
       'platform-trial-sub-a', 'platform-trial-business-a', 'TRIAL', new Date(Date.now() + 12 * 3600_000),
-      'platform-trial-sub-b', 'platform-trial-business-b', 'TRIAL', new Date(Date.now() + 48 * 3600_000),
+      'platform-trial-sub-b', 'platform-trial-business-b', 'TRIAL', new Date(Date.now() + 72 * 3600_000),
       'platform-trial-sub-c', 'platform-trial-business-c', 'ACTIVE', new Date(Date.now() + 12 * 3600_000)
     );
     await adminPrisma.$executeRawUnsafe(
@@ -1032,7 +1032,7 @@ test('signed request identity is verified and transaction-local under a restrict
         'TRIAL'
       )
     );
-    assert.deepEqual(trialSubscriptionRows.map(row => row.businessId), ['review-business-a'],
+    assert.deepEqual(trialSubscriptionRows.map(row => row.businessId), ['platform-trial-business-a', 'review-business-a'],
       'trial reminder worker reads only active trial business IDs and end dates');
 
     const trialOwnerRows = await requestDbContext.run({ assertion: workerToken }, () =>
