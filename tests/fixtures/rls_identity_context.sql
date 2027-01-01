@@ -775,6 +775,24 @@ CREATE TABLE IF NOT EXISTS public."ReviewSyncLog" (
 
 
 
+CREATE OR REPLACE FUNCTION private.trial_reminder_is_due(p_trial_ends_at TIMESTAMP(3))
+RETURNS BOOLEAN
+LANGUAGE SQL
+STABLE
+SET search_path = pg_catalog
+AS $function$
+  SELECT p_trial_ends_at IS NOT NULL
+     AND (
+       (p_trial_ends_at AT TIME ZONE 'UTC') <= CURRENT_TIMESTAMP
+       OR (
+         (((p_trial_ends_at AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata')::date
+           - (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date) IN (0,1,2,4)
+       )
+     )
+$function$;
+REVOKE ALL ON FUNCTION private.trial_reminder_is_due(TIMESTAMP(3)) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.trial_reminder_is_due(TIMESTAMP(3)) TO repute_app_runtime;
+
 -- Trial reminder worker uses a narrow subscription/member/notification path.
 ALTER TABLE public."Subscription"
   ADD COLUMN IF NOT EXISTS "businessId" TEXT,
@@ -789,7 +807,7 @@ CREATE POLICY trial_reminder_subscription_select
     private.current_worker_name() = 'trial_reminder'
     AND private.worker_has_scope('TrialReminderDelivery')
     AND "status" = 'TRIAL'
-    AND "trialEndsAt" IS NOT NULL
+    AND private.trial_reminder_is_due("trialEndsAt")
   );
 GRANT SELECT ("businessId","status","trialEndsAt")
   ON public."Subscription" TO repute_app_runtime;
@@ -805,7 +823,7 @@ CREATE POLICY trial_reminder_business_member_select
       SELECT 1 FROM public."Subscription" AS subscription
        WHERE subscription."businessId" = public."BusinessMember"."businessId"
          AND subscription."status" = 'TRIAL'
-         AND subscription."trialEndsAt" IS NOT NULL
+         AND private.trial_reminder_is_due(subscription."trialEndsAt")
     )
   );
 GRANT SELECT ("userId","businessId","role")
@@ -823,7 +841,7 @@ CREATE POLICY trial_reminder_delivery_select
       SELECT 1 FROM public."Subscription" AS subscription
        WHERE subscription."businessId" = public."TrialReminderDelivery"."businessId"
          AND subscription."status" = 'TRIAL'
-         AND subscription."trialEndsAt" IS NOT NULL
+         AND private.trial_reminder_is_due(subscription."trialEndsAt")
     )
   );
 CREATE POLICY trial_reminder_delivery_insert
@@ -837,7 +855,7 @@ CREATE POLICY trial_reminder_delivery_insert
       SELECT 1 FROM public."Subscription" AS subscription
        WHERE subscription."businessId" = public."TrialReminderDelivery"."businessId"
          AND subscription."status" = 'TRIAL'
-         AND subscription."trialEndsAt" IS NOT NULL
+         AND private.trial_reminder_is_due(subscription."trialEndsAt")
     )
   );
 GRANT SELECT ("businessId","reminderKey"),
