@@ -2078,6 +2078,7 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminWebhookDelivery" WHERE "id" = $1', 'actual-webhook-delivery').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AuditLog" WHERE "id" = $1', 'actual-webhook-audit').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminWebhookEndpoint" WHERE "id" = $1', 'actual-webhook-endpoint').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."Notification" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."ReviewSyncLog" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."Review" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."Location" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
