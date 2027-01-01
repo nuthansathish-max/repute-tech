@@ -572,7 +572,6 @@ GRANT SELECT ("id","userId","endpoint","p256dh","auth","payload","attempts"), UP
 
 CREATE TABLE public.rls_test_admin_push_subscription_resource (
   id TEXT PRIMARY KEY,
-  worker_name TEXT NOT NULL,
   endpoint TEXT NOT NULL
 );
 ALTER TABLE public.rls_test_admin_push_subscription_resource ENABLE ROW LEVEL SECURITY;
@@ -580,17 +579,31 @@ CREATE POLICY rls_test_admin_push_subscription_delete
   ON public.rls_test_admin_push_subscription_resource
   FOR DELETE TO repute_app_runtime
   USING (
-    worker_name = private.current_worker_name()
-    AND private.worker_has_scope('AdminPushDelivery')
+    private.current_worker_name() = 'admin_push_delivery'
+    AND private.worker_has_scope('AdminPushSubscriptionCleanup')
+    AND EXISTS (
+      SELECT 1
+        FROM public.rls_test_admin_push_delivery_resource AS delivery
+       WHERE delivery.endpoint = rls_test_admin_push_subscription_resource.endpoint
+         AND delivery.status = 'EXPIRED'
+         AND delivery.worker_name = private.current_worker_name()
+    )
   );
 CREATE POLICY rls_test_admin_push_subscription_identity
   ON public.rls_test_admin_push_subscription_resource
   FOR SELECT TO repute_app_runtime
   USING (
-    worker_name = private.current_worker_name()
-    AND private.worker_has_scope('AdminPushDelivery')
+    private.current_worker_name() = 'admin_push_delivery'
+    AND private.worker_has_scope('AdminPushSubscriptionCleanup')
+    AND EXISTS (
+      SELECT 1
+        FROM public.rls_test_admin_push_delivery_resource AS delivery
+       WHERE delivery.endpoint = rls_test_admin_push_subscription_resource.endpoint
+         AND delivery.status = 'EXPIRED'
+         AND delivery.worker_name = private.current_worker_name()
+    )
   );
-GRANT SELECT (id, worker_name), DELETE ON public.rls_test_admin_push_subscription_resource TO repute_app_runtime;
+GRANT SELECT (endpoint), DELETE ON public.rls_test_admin_push_subscription_resource TO repute_app_runtime;
 
 -- A minimal webhook delivery resource for two-session SKIP LOCKED testing.
 CREATE TABLE public.rls_test_webhook_delivery_claim (
