@@ -143,9 +143,9 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     assert.equal(helperTableOwnership[0]?.count, 0, 'helper owner owns no tables, views, sequences, or partitions');
     const definerFunctions = await adminPrisma.$queryRawUnsafe(
-      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status') ORDER BY p.proname"
+      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission') ORDER BY p.proname"
     );
-    assert.equal(definerFunctions.length, 6, 'all expected SECURITY DEFINER helpers exist');
+    assert.equal(definerFunctions.length, 7, 'all expected SECURITY DEFINER helpers exist');
     for (const fn of definerFunctions) {
       assert.equal(fn.prosecdef, true, `${fn.proname} is SECURITY DEFINER`);
       assert.equal(fn.owner, 'rls_context_owner', `${fn.proname} uses the restricted helper owner`);
@@ -481,6 +481,36 @@ test('signed request identity is verified and transaction-local under a restrict
     const now = Math.floor(Date.now() / 1000);
     const validA = signAssertion(makeClaims({ userId: lookupA.user_id, sessionIds: [lookupA.session_id, lookupAdminA.session_id], now }), secret);
     const validB = signAssertion(makeClaims({ userId: lookupB.user_id, sessionIds: [lookupB.session_id], now }), secret);
+
+    const superAdminPermissionCheck = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        "SELECT private.current_admin_has_permission($1) AS tenants_view, private.current_admin_has_permission($2) AS dangerous_actions",
+        'TENANTS_VIEW', 'DANGEROUS_ACTIONS_MANAGE'
+      )
+    );
+    assert.deepEqual(superAdminPermissionCheck, [{
+      tenants_view: true,
+      dangerous_actions: true
+    }], 'active Super Admin receives all permission checks');
+
+    const delegatedAdminPermissionCheck = await requestDbContext.run({ assertion: validB }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        "SELECT private.current_admin_has_permission($1) AS tenants_view, private.current_admin_has_permission($2) AS overview, private.current_admin_has_permission($3) AS unknown",
+        'TENANTS_VIEW', 'MASTER_OVERVIEW_VIEW', 'NOT_A_PERMISSION'
+      )
+    );
+    assert.deepEqual(delegatedAdminPermissionCheck, [{
+      tenants_view: true,
+      overview: false,
+      unknown: false
+    }], 'ordinary Admin receives only explicitly granted permission checks');
+
+    const permissionCheckWithoutIdentity = await scopedPrisma.$queryRawUnsafe(
+      "SELECT private.current_admin_has_permission($1) AS allowed",
+      'TENANTS_VIEW'
+    );
+    assert.deepEqual(permissionCheckWithoutIdentity, [{ allowed: false }],
+      'no signed Admin request identity grants no permission');
 
     const ownerSessionRowsA = await contextOwnerRows({
       assertion: validA,
