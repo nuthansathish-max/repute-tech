@@ -1124,3 +1124,10 @@ This is a static production import/order proof, not a live production-like HTTP 
 - No database backup artifact or restore drill was performed. The current Supabase Free plan does not provide automatic backups. Before production RLS changes, create an encrypted offsite logical database dump, separately back up Supabase Storage object contents (database dumps do not include object bytes), restore both into the testing project, and verify schema, critical row counts, and application read/write paths. Record the restore result and retention owner.
 
 The browser-asset audit and full Admin security workflow passed on commit `42bb6b76d691c3fd5f8c618b3005b2ba43b3c7cd` (run `53095625370`, 2027-01-01).
+
+
+### Recovery runbook and legal-page sequencing
+
+A separate operator runbook now exists at `docs/security/supabase-backup-and-restore-runbook.md`. It covers logical exports of application-owned schemas, separate Storage object exports, encryption/offsite handling, a testing-project restore drill, validation, and recovery ownership. It is documentation only; no production dump or restore was run.
+
+The Terms & Conditions and Privacy Policy pages remain Phase 2 work. They are intentionally scheduled after the Phase 1 security foundation and its recovery/tenant-isolation gates are verified. Neither legal page is being treated as completed in this phase.
