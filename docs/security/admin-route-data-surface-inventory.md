@@ -290,8 +290,8 @@ The helper and fixture changes require disposable PostgreSQL CI to validate exac
 
 ### Migration preparation checkpoint — testing database unavailable (2027-01-01)
 
-- Rechecked the connected Supabase project `reputetech-admin-testing` (ref `kteoyixrmhdbjepixeyp`) using project metadata only. Its status is `INACTIVE`; the database catalog tool returned “Database is possibly not accessible at the moment”.
-- No restore/resume operation was attempted, and no SQL was executed. Project restoration may incur compute usage and should not be triggered implicitly.
+- Rechecked the connected Supabase project `reputetech-admin-testing` (ref `kteoyixrmhdbjepixeyp`). A restore request was accepted; the latest project status is `COMING_UP`, but the database catalog tool still returns “Database is possibly not accessible at the moment”.
+- No SQL was executed and no schema or policy changes were made. The project is still starting; catalog verification remains blocked until it reports `ACTIVE_HEALTHY`.
 - Because the actual testing catalog is unavailable, the export migration cannot yet be safely authored or validated. The fixture alone is not sufficient evidence for live column types, existing policy names, ownership, role membership, schema grants, function-owner privileges, or pre-existing table policies.
 - Do not create a production-targeted migration from the disposable fixture. Next safe step is to resume the testing project deliberately, then run read-only catalog queries for all 21 export-sheet relations, relevant constraints/indexes, role attributes/memberships, existing RLS flags/policies, and the `private` schema. Only after reconciliation should an additive migration be generated and tested on a disposable database.
 - Export route and audit metadata CI run **#963** passed. Complete export payload-shape test run **#964** passed. Documentation-only run **#965** is still in progress at this checkpoint.
