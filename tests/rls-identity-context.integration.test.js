@@ -165,9 +165,9 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(invitationCleanupContextFunction, [{ provolatile: 'v', public_execute_revoked: true }],
       'invitation cleanup context is read dynamically and is not executable by PUBLIC');
     const definerFunctions = await adminPrisma.$queryRawUnsafe(
-      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting', 'get_admin_alert_user_names', 'get_admin_platform_settings', 'upsert_admin_alert_action', 'get_admin_webhook_event_bus_summary', 'configure_admin_webhook_endpoint', 'disable_admin_webhook_endpoint', 'get_admin_webhook_test_credentials', 'record_admin_webhook_test_delivery', 'get_admin_audit_logs', 'get_admin_businesses_overview', 'get_admin_business_detail', 'set_admin_business_status', 'set_admin_business_feature_flag', 'reset_admin_business_owner_password', 'get_admin_plan_catalog', 'get_admin_announcements_overview') ORDER BY p.proname"
+      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting', 'get_admin_alert_user_names', 'get_admin_platform_settings', 'upsert_admin_alert_action', 'get_admin_webhook_event_bus_summary', 'configure_admin_webhook_endpoint', 'disable_admin_webhook_endpoint', 'get_admin_webhook_test_credentials', 'record_admin_webhook_test_delivery', 'get_admin_audit_logs', 'get_admin_businesses_overview', 'get_admin_business_detail', 'get_admin_business_export', 'set_admin_business_status', 'set_admin_business_feature_flag', 'reset_admin_business_owner_password', 'get_admin_plan_catalog', 'get_admin_announcements_overview') ORDER BY p.proname"
     );
-    assert.equal(definerFunctions.length, 24, 'all expected SECURITY DEFINER helpers exist');
+    assert.equal(definerFunctions.length, 25, 'all expected SECURITY DEFINER helpers exist');
     const permissionDeleteHelpers = await adminPrisma.$queryRawUnsafe(
       `SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.prosecdef = TRUE AND pg_get_functiondef(p.oid) ILIKE '%DELETE FROM public."AdminPermission"%' ORDER BY p.proname`
     );
@@ -2059,6 +2059,120 @@ test('signed request identity is verified and transaction-local under a restrict
       scopedPrisma.$queryRawUnsafe('SELECT private.get_admin_business_detail($1) AS "data"', 'missing-tenant')
     );
     assert.equal(missingTenantDetail[0]?.data, null, 'missing tenant returns null without exposing another tenant');
+    // Seed clearly distinguishable records for every tenant-export relation.
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."Location" ("id","businessId","name","address") VALUES ($1,$2,$3,$4)',
+      'export-location-b', 'platform-trial-business-a', 'Tenant B Location', 'Tenant B Address'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."Review" ("id","businessId","locationId","authorName","rating","text","replyStatus","source") VALUES ($1,$2,$3,$4,$5,$6,$7,$8),($9,$10,$11,$12,$13,$14,$15,$16)',
+      'export-review-a', 'review-business-a', 'review-location-a', 'Tenant A Reviewer', 5, 'Tenant A review text', 'DRAFT', 'MANUAL',
+      'export-review-b', 'platform-trial-business-a', 'export-location-b', 'Tenant B Reviewer', 1, 'TENANT_B_PRIVATE_REVIEW', 'DRAFT', 'MANUAL'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."Menu" ("id","businessId","name") VALUES ($1,$2,$3),($4,$5,$6)',
+      'export-menu-a', 'review-business-a', 'Tenant A Menu',
+      'export-menu-b', 'platform-trial-business-a', 'TENANT_B_PRIVATE_MENU'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."MenuItem" ("id","menuId","name","price") VALUES ($1,$2,$3,$4),($5,$6,$7,$8)',
+      'export-menu-item-a', 'export-menu-a', 'Tenant A Dish', 10,
+      'export-menu-item-b', 'export-menu-b', 'TENANT_B_PRIVATE_DISH', 99
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."SmartQr" ("id","businessId","name","slug","destination") VALUES ($1,$2,$3,$4,$5::jsonb),($6,$7,$8,$9,$10::jsonb)',
+      'export-qr-a', 'review-business-a', 'Tenant A QR', 'export-qr-a', '{"page":"menu-a"}',
+      'export-qr-b', 'platform-trial-business-a', 'Tenant B QR', 'export-qr-b', '{"page":"TENANT_B_PRIVATE_DESTINATION"}'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."QrScan" ("id","qrId","source","userAgent","referrer") VALUES ($1,$2,$3,$4,$5),($6,$7,$8,$9,$10)',
+      'export-scan-a', 'export-qr-a', 'WEB', 'Tenant A UA', 'https://a.example.test',
+      'export-scan-b', 'export-qr-b', 'WEB', 'TENANT_B_PRIVATE_UA', 'https://b.example.test'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."Consent" ("id","customerId","type","granted") VALUES ($1,$2,$3,TRUE),($4,$5,$6,TRUE)',
+      'export-consent-a', 'rls-detail-customer-a', 'MARKETING',
+      'export-consent-b', 'rls-detail-customer-b', 'MARKETING'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."Campaign" ("id","businessId","name","message") VALUES ($1,$2,$3,$4),($5,$6,$7,$8)',
+      'export-campaign-a', 'review-business-a', 'Tenant A Campaign', 'Tenant A message',
+      'export-campaign-b', 'platform-trial-business-a', 'Tenant B Campaign', 'TENANT_B_PRIVATE_CAMPAIGN'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."CampaignMessage" ("id","campaignId","customerId","toPhone") VALUES ($1,$2,$3,$4),($5,$6,$7,$8)',
+      'export-campaign-message-a', 'export-campaign-a', 'rls-detail-customer-a', '+910000000001',
+      'export-campaign-message-b', 'export-campaign-b', 'rls-detail-customer-b', '+910000000002'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."WhatsAppConnection" ("id","businessId","phoneNumberId","accessTokenEnc","status") VALUES ($1,$2,$3,$4,$5),($6,$7,$8,$9,$10)',
+      'export-whatsapp-a', 'review-business-a', 'phone-a', 'A_SECRET_TOKEN_SHOULD_NOT_EXPORT', 'CONNECTED',
+      'export-whatsapp-b', 'platform-trial-business-a', 'phone-b', 'B_SECRET_TOKEN_SHOULD_NOT_EXPORT', 'CONNECTED'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."OrderItem" ("id","orderId","itemName","quantity","unitPrice","lineTotal") VALUES ($1,$2,$3,1,10,10),($4,$5,$6,1,99,99)',
+      'export-order-item-a', 'rls-detail-order-paid', 'Tenant A Order Item',
+      'export-order-item-b', 'rls-detail-order-other', 'TENANT_B_PRIVATE_ORDER_ITEM'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."CustomerInteraction" ("id","customerId","type","channel") VALUES ($1,$2,$3,$4)',
+      'export-interaction-b', 'rls-detail-customer-b', 'TENANT_B_PRIVATE_ACTIVITY', 'WEB'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."GoogleConnection" ("id","userId","businessId","googleAccountId","accessTokenEnc","refreshTokenEnc") VALUES ($1,$2,$3,$4,$5,$6)',
+      'export-google-b', 'review-owner-b', 'platform-trial-business-a', 'google-account-b', 'B_GOOGLE_ACCESS_SECRET', 'B_GOOGLE_REFRESH_SECRET'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."Notification" ("id","userId","businessId","type","title","message") VALUES ($1,$2,$3,$4,$5,$6)',
+      'export-notification-b', 'review-owner-b', 'platform-trial-business-a', 'TEST', 'Tenant B Notice', 'TENANT_B_PRIVATE_NOTIFICATION'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."ReviewSyncLog" ("id","businessId","locationId","status","error") VALUES ($1,$2,$3,$4,$5)',
+      'export-sync-b', 'platform-trial-business-a', 'export-location-b', 'FAILED', 'TENANT_B_PRIVATE_SYNC_ERROR'
+    );
+
+    const tenantExportRows = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT private.get_admin_business_export($1) AS "data"', 'review-business-a')
+    );
+    const tenantExport = tenantExportRows[0]?.data;
+    assert.equal(tenantExport?.business?.id, 'review-business-a', 'Super Admin can export one tenant');
+    assert.ok(tenantExport.reviews.some(row => row.id === 'export-review-a'));
+    assert.ok(tenantExport.menuItems.some(row => row.id === 'export-menu-item-a'));
+    assert.ok(tenantExport.qrScans.some(row => row.id === 'export-scan-a'));
+    assert.ok(tenantExport.customers.some(row => row.id === 'rls-detail-customer-a'));
+    assert.ok(tenantExport.campaignMessages.some(row => row.id === 'export-campaign-message-a'));
+    assert.ok(tenantExport.orders.some(row => row.id === 'rls-detail-order-paid'));
+    assert.ok(tenantExport.googleConnections.every(row => row.businessId === 'review-business-a'));
+    const tenantExportJson = JSON.stringify(tenantExport);
+    for (const marker of ['TENANT_B_PRIVATE','Tenant B Reviewer','Tenant B Location','Tenant B Menu','Tenant B Dish','Tenant B QR','Tenant B UA','Tenant B Campaign','Tenant B Notice','B_SECRET_TOKEN']) {
+      assert.ok(!tenantExportJson.includes(marker), 'tenant export excludes cross-tenant or credential marker: ' + marker);
+    }
+    for (const credentialKey of ['passwordHash','accessTokenEnc','refreshTokenEnc','secret','auth','providerSubscriptionId']) {
+      assert.ok(!tenantExportJson.includes('"' + credentialKey + '"'), 'tenant export excludes credential field ' + credentialKey);
+    }
+    const missingTenantExport = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT private.get_admin_business_export($1) AS "data"', 'missing-export-tenant')
+    );
+    assert.equal(missingTenantExport[0]?.data, null, 'export helper returns null for a missing tenant');
+    await assert.rejects(
+      requestDbContext.run({ assertion: validB }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT private.get_admin_business_export($1) AS "data"', 'review-business-a')
+      ),
+      /tenant export permission required|permission denied|42501/i,
+      'Admin without TENANTS_EXPORT cannot invoke the export helper'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: validInactiveAdmin }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT private.get_admin_business_export($1) AS "data"', 'review-business-a')
+      ),
+      /tenant export permission required|permission denied|42501/i,
+      'inactive Admin cannot invoke the export helper'
+    );
+    const directExportCustomerRows = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT "id" FROM public."Customer"')
+    );
+    assert.deepEqual(directExportCustomerRows, [], 'runtime cannot bypass export helper with direct customer reads');
+
     const statusClosed = await requestDbContext.run({ assertion: validA }, () =>
       scopedPrisma.$queryRawUnsafe('SELECT private.set_admin_business_status($1,$2) AS "data"', 'review-business-a', false)
     );
