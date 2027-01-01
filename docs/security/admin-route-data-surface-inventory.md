@@ -62,3 +62,12 @@ This data-surface inventory is not a complete exact-column policy specification.
 - `GET /api/admin/alert-actions`: reads `AdminAlertAction.alertKey,status,assignedToUserId,notes,updatedByUserId,updatedAt`; reads active `AdminAccess.userId`; reads `User.id,name,email` for active assignees and historical actors. Permission is `NOTIFICATIONS_VIEW`.
 - `POST /api/admin/alert-actions`: reads `User.id,role` and active AdminAccess/permission state for an assignee; upserts `AdminAlertAction.alertKey,status,assignedToUserId,notes,updatedByUserId,updatedAt`; inserts `AuditLog.actorUserId,action,entity,entityId,metadata`. Permission is `NOTIFICATIONS_MANAGE`.
 - Required design: permission-scoped active Admin roster and actor-name lookup; assignee validation that does not expose other Admin permission rows; action-key-bound upsert helper; exact audit insert policy. Current fixture does not yet prove these request routes.
+
+
+## Webhook event-bus read path — disposable RLS tranche (2027-01-01)
+
+`GET /api/admin/webhooks-event-bus` now has a guarded request-RLS path through `private.get_admin_webhook_event_bus_summary()`. The helper requires `WEBHOOKS_VIEW` or `WEBHOOKS_MANAGE` and returns only the fields used by the dashboard: 24-hour event count, enabled endpoint URL/status, retry count, the latest 25 delivery status rows, and the latest 25 audit event summaries with actor display names. It deliberately excludes endpoint signing secrets, delivery payloads, and audit metadata.
+
+The restricted helper owner has column-level SELECT grants on `AdminWebhookEndpoint`, `AdminWebhookDelivery`, `AuditLog`, and the minimal User display fields. Direct request-role reads of webhook tables remain denied; the helper is the only summary path. Disposable integration tests verify Super Admin success, an ordinary Admin without webhook permission denied, no secret/payload/metadata in the result, and no direct request-role endpoint access.
+
+The runtime branch is guarded by `RLS_WEBHOOK_SUMMARY_ENABLED`, separate from the general request-context flag. This flag must remain off until the matching production migration bundle, restricted runtime role, and request-signing configuration are prepared and approved. The SQL helper/policies in this tranche are in the disposable integration fixture only; no production migration was applied or created as part of this change.
