@@ -165,9 +165,9 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(invitationCleanupContextFunction, [{ provolatile: 'v', public_execute_revoked: true }],
       'invitation cleanup context is read dynamically and is not executable by PUBLIC');
     const definerFunctions = await adminPrisma.$queryRawUnsafe(
-      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting', 'get_admin_alert_user_names', 'get_admin_platform_settings', 'upsert_admin_alert_action', 'get_admin_webhook_event_bus_summary', 'configure_admin_webhook_endpoint', 'disable_admin_webhook_endpoint', 'get_admin_webhook_test_credentials', 'record_admin_webhook_test_delivery', 'get_admin_audit_logs', 'get_admin_businesses_overview', 'get_admin_business_detail', 'set_admin_business_status', 'set_admin_business_feature_flag', 'get_admin_plan_catalog', 'get_admin_announcements_overview') ORDER BY p.proname"
+      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting', 'get_admin_alert_user_names', 'get_admin_platform_settings', 'upsert_admin_alert_action', 'get_admin_webhook_event_bus_summary', 'configure_admin_webhook_endpoint', 'disable_admin_webhook_endpoint', 'get_admin_webhook_test_credentials', 'record_admin_webhook_test_delivery', 'get_admin_audit_logs', 'get_admin_businesses_overview', 'get_admin_business_detail', 'set_admin_business_status', 'set_admin_business_feature_flag', 'reset_admin_business_owner_password', 'get_admin_plan_catalog', 'get_admin_announcements_overview') ORDER BY p.proname"
     );
-    assert.equal(definerFunctions.length, 23, 'all expected SECURITY DEFINER helpers exist');
+    assert.equal(definerFunctions.length, 24, 'all expected SECURITY DEFINER helpers exist');
     const permissionDeleteHelpers = await adminPrisma.$queryRawUnsafe(
       `SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.prosecdef = TRUE AND pg_get_functiondef(p.oid) ILIKE '%DELETE FROM public."AdminPermission"%' ORDER BY p.proname`
     );
@@ -382,6 +382,13 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."BusinessMember" ("id","userId","businessId","role","permissions") VALUES ($1,$2,$3,$4,$5::jsonb)',
       'review-member-a', 'review-owner-a', 'review-business-a', 'OWNER', '{}'
+    );
+    const ownerKeepSessionHash = 'c'.repeat(64);
+    const ownerRevokeSessionHash = 'd'.repeat(64);
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."Session" ("id","userId","tokenHash","expiresAt") VALUES ($1,$2,$3,$4),($5,$6,$7,$8)',
+      'review-owner-session-keep', 'review-owner-a', ownerKeepSessionHash, new Date(Date.now() + 86400000),
+      'review-owner-session-revoke', 'review-owner-a', ownerRevokeSessionHash, new Date(Date.now() + 86400000)
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."User" ("id") VALUES ($1)',
@@ -2100,6 +2107,76 @@ test('signed request identity is verified and transaction-local under a restrict
       ),
       /permission denied|row-level security|not authorized|P2010/i,
       'request role cannot bypass the feature helper with direct Business updates');
+    const ownerPasswordHash = 'a'.repeat(32) + ':' + 'b'.repeat(128);
+    const ownerPasswordReset = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT private.reset_admin_business_owner_password($1,$2,$3,$4) AS "data"',
+        'review-business-a', ownerPasswordHash, ownerKeepSessionHash, 'review-owner-password-audit'
+      )
+    );
+    assert.deepEqual(ownerPasswordReset[0]?.data, {
+      businessId: 'review-business-a',
+      ownerCount: 1,
+      revokedSessionCount: 1
+    }, 'Super Admin resets only this tenant owner and revokes their other sessions');
+    const ownerPasswordAfterReset = await adminPrisma.$queryRawUnsafe(
+      'SELECT "passwordHash" FROM public."User" WHERE "id" = $1', 'review-owner-a'
+    );
+    assert.equal(ownerPasswordAfterReset[0]?.passwordHash, ownerPasswordHash,
+      'tenant owner password hash is updated by the helper');
+    const ownerSessionsAfterReset = await adminPrisma.$queryRawUnsafe(
+      'SELECT "id" FROM public."Session" WHERE "userId" = $1 ORDER BY "id"', 'review-owner-a'
+    );
+    assert.deepEqual(ownerSessionsAfterReset, [{ id: 'review-owner-session-keep' }],
+      'the current Admin session hash is preserved while other owner sessions are revoked');
+    const ownerResetAudit = await adminPrisma.$queryRawUnsafe(
+      'SELECT "action","entity","entityId","metadata" FROM public."AuditLog" WHERE "id" = $1',
+      'review-owner-password-audit'
+    );
+    assert.equal(ownerResetAudit[0]?.action, 'ADMIN_OWNER_PASSWORD_CHANGED');
+    assert.equal(ownerResetAudit[0]?.entityId, 'review-business-a');
+    const missingOwnerReset = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT private.reset_admin_business_owner_password($1,$2,$3,$4) AS "data"',
+        'missing-tenant', ownerPasswordHash, ownerKeepSessionHash, 'missing-owner-password-audit'
+      )
+    );
+    assert.equal(missingOwnerReset[0]?.data, null, 'password helper returns null for a missing business');
+    await assert.rejects(
+      requestDbContext.run({ assertion: validB }, () =>
+        scopedPrisma.$queryRawUnsafe(
+          'SELECT private.reset_admin_business_owner_password($1,$2,$3,$4) AS "data"',
+          'review-business-a', ownerPasswordHash, ownerKeepSessionHash, 'denied-owner-password-audit'
+        )
+      ),
+      /tenant manage permission required|permission denied|42501/i,
+      'view-only delegated Admin cannot reset a tenant owner password');
+    await assert.rejects(
+      requestDbContext.run({ assertion: validA }, () =>
+        scopedPrisma.$queryRawUnsafe(
+          'SELECT private.reset_admin_business_owner_password($1,$2,$3,$4) AS "data"',
+          'review-business-a', 'invalid-hash', ownerKeepSessionHash, 'invalid-owner-password-audit'
+        )
+      ),
+      /invalid owner password reset request|22023/i,
+      'password helper rejects malformed password hashes');
+    await assert.rejects(
+      requestDbContext.run({ assertion: validA }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'UPDATE public."User" SET "passwordHash" = $1 WHERE "id" = $2',
+          ownerPasswordHash, 'review-owner-a'
+        )
+      ),
+      /permission denied|row-level security|not authorized|P2010/i,
+      'request role cannot bypass the password helper with direct User updates');
+    await assert.rejects(
+      requestDbContext.run({ assertion: validA }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'DELETE FROM public."Session" WHERE "id" = $1', 'review-owner-session-keep'
+        )
+      ),
+      /permission denied|row-level security|not authorized|P2010/i,
+      'request role cannot bypass the password helper with direct Session deletes');
     for (const [table, column] of [['Customer','id'],['CustomerInteraction','id'],['Order','id'],['BusinessDetails','business_id'],['Location','id']]) {
       let directRows = null;
       try {
