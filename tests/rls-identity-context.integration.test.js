@@ -282,9 +282,11 @@ test('signed request identity is verified and transaction-local under a restrict
       'review-member-a', 'review-owner-a', 'review-business-a', 'OWNER', '{}'
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO public."GoogleConnection" ("id","userId","businessId","googleAccountId","accessTokenEnc","refreshTokenEnc","expiresAt","scope") VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      'INSERT INTO public."GoogleConnection" ("id","userId","businessId","googleAccountId","accessTokenEnc","refreshTokenEnc","expiresAt","scope") VALUES ($1,$2,$3,$4,$5,$6,$7,$8), ($9,$10,$11,$12,$13,$14,$15,$16)',
       'review-connection-a', 'review-owner-a', 'review-business-a', 'google-account-a',
-      'encrypted-access-a', 'encrypted-refresh-a', new Date(Date.now() + 3600_000), 'reviews'
+      'encrypted-access-a', 'encrypted-refresh-a', new Date(Date.now() + 3600_000), 'reviews',
+      'review-connection-user-level', 'review-owner-a', null, 'google-account-a',
+      'encrypted-user-access', 'encrypted-user-refresh', new Date(Date.now() + 3600_000), 'reviews'
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."Location" ("id","businessId","name","googleLocationId","googleAccountId") VALUES ($1,$2,$3,$4,$5), ($6,$7,$8,$9,$10)',
