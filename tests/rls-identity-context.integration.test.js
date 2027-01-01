@@ -1481,18 +1481,7 @@ test('signed request identity is verified and transaction-local under a restrict
     for (const [index, recipient] of pushEnqueueRecipients.entries()) {
       const pushRecipientPolicyCheck = await requestDbContext.run({ assertion: adminPushEnqueueWorkerToken }, () =>
         scopedPrisma.$queryRawUnsafe(
-          `SELECT EXISTS (
-             SELECT 1
-               FROM public."AdminPushSubscription" AS subscription
-               JOIN public."AdminAccess" AS access ON access."userId" = subscription."userId"
-              WHERE subscription."userId" = $1
-                AND subscription."endpoint" = $2
-                AND subscription."p256dh" = $3
-                AND subscription."auth" = $4
-                AND subscription."enabled" = TRUE
-                AND access."isActive" = TRUE
-                AND access."role" IN ('ADMIN','SUPER_ADMIN')
-           ) AS allowed`,
+          'SELECT private.admin_push_enqueue_recipient_allowed($1,$2,$3,$4) AS allowed',
           recipient.userId, recipient.endpoint, recipient.p256dh, recipient.auth
         )
       );
