@@ -1162,6 +1162,11 @@ CREATE POLICY admin_webhook_delivery_select
   USING (
     private.current_worker_name() = 'admin_webhook'
     AND private.worker_has_scope('AdminWebhookDelivery')
+    AND EXISTS (
+      SELECT 1 FROM public."AdminWebhookEndpoint" AS endpoint
+       WHERE endpoint."id" = public."AdminWebhookDelivery"."endpointId"
+         AND endpoint."enabled" = TRUE
+    )
   );
 CREATE POLICY admin_webhook_delivery_insert
   ON public."AdminWebhookDelivery"
@@ -1169,6 +1174,11 @@ CREATE POLICY admin_webhook_delivery_insert
   WITH CHECK (
     private.current_worker_name() = 'admin_webhook'
     AND private.worker_has_scope('AdminWebhookDelivery')
+    AND EXISTS (
+      SELECT 1 FROM public."AdminWebhookEndpoint" AS endpoint
+       WHERE endpoint."id" = public."AdminWebhookDelivery"."endpointId"
+         AND endpoint."enabled" = TRUE
+    )
   );
 CREATE POLICY admin_webhook_delivery_update
   ON public."AdminWebhookDelivery"
@@ -1176,10 +1186,20 @@ CREATE POLICY admin_webhook_delivery_update
   USING (
     private.current_worker_name() = 'admin_webhook'
     AND private.worker_has_scope('AdminWebhookDelivery')
+    AND EXISTS (
+      SELECT 1 FROM public."AdminWebhookEndpoint" AS endpoint
+       WHERE endpoint."id" = public."AdminWebhookDelivery"."endpointId"
+         AND endpoint."enabled" = TRUE
+    )
   )
   WITH CHECK (
     private.current_worker_name() = 'admin_webhook'
     AND private.worker_has_scope('AdminWebhookDelivery')
+    AND EXISTS (
+      SELECT 1 FROM public."AdminWebhookEndpoint" AS endpoint
+       WHERE endpoint."id" = public."AdminWebhookDelivery"."endpointId"
+         AND endpoint."enabled" = TRUE
+    )
   );
 GRANT SELECT ("id","endpointId","auditId","eventType","payload","status","attempts","responseCode","error","nextAttemptAt","deliveredAt","createdAt","updatedAt"),
       INSERT ("id","endpointId","auditId","eventType","payload"),
