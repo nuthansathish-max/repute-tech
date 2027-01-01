@@ -1923,7 +1923,7 @@ test('signed request identity is verified and transaction-local under a restrict
     };
     const recordedWebhookTest = await requestDbContext.run({ assertion: validA }, () =>
       scopedPrisma.$queryRawUnsafe(
-        'SELECT private.record_admin_webhook_test_delivery($1,$2,$3,$4::jsonb,$5,$6,$7,$8) AS "recorded"',
+        'SELECT private.record_admin_webhook_test_delivery($1,$2,$3,$4::jsonb,$5,$6::integer,$7::text,$8::timestamptz) AS "recorded"',
         'webhook-test-delivery-rls', 'actual-webhook-endpoint', webhookTestPayload.id,
         JSON.stringify(webhookTestPayload), 'DELIVERED', 204, null, new Date()
       )
