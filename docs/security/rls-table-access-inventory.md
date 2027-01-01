@@ -84,3 +84,12 @@ Do not infer request-side policy coverage from worker proofs. The Admin route ma
 The current Admin endpoint permission gate is enumerated in `docs/security/admin-route-permission-inventory.md`, including explicitly delegated route patterns, Super Admin-only fallback routes, invitation/2FA/dangerous-action gates, and remaining request-side RLS requirements. This is a source-level authorization inventory only; it does not establish exact SQL column grants, tenant relationship policies, or disposable positive/negative test coverage for every route.
 
 The route-family model/table inventory is recorded in `docs/security/admin-route-data-surface-inventory.md`. It is a source-derived guide only; exact columns and tenant relationship policies still require individual review and disposable tests.
+
+
+## Admin push request self-scope proof (2027-01-01)
+
+The disposable fixture now covers both worker and request identities for Admin push tables. Active Admin request sessions can select, insert, update and delete only their own `AdminPushSubscription` rows; an `ON CONFLICT(endpoint) DO UPDATE` cannot take over another Admin's endpoint. Request sessions do not receive a direct row policy for `AdminPushDelivery`; the push-settings endpoint calls `private.get_own_admin_push_delivery_status()`, a restricted-owner SECURITY DEFINER helper that returns only status, createdAt and lastError for the signed-in active Admin. The helper has a fixed search path, PUBLIC execute revoked, and a row policy limited to the current request user.
+
+All Admin push outbox enqueue operations now use the `admin_push_enqueue` service identity when the worker-context flag is enabled. The worker can select only enabled subscriptions for active AdminAccess rows and insert only matching PENDING deliveries; it cannot read delivery history or update/delete deliveries. The delivery worker retains its separate claim/update/expired-subscription-cleanup scope.
+
+The complete workflow passed on commit `8cad91c2ab3d7f99e6da731879ce8de4d5e1e8f4` (run `53099954163`, 2027-01-01), including the new request self-scope positive and negative assertions. The follow-up tightening that additionally checks active Admin role in the helper-owner status policy is in a separate pending CI run. All SQL remains disposable-fixture-only; production policies, grants and keys are unchanged.
