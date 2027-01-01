@@ -85,6 +85,8 @@ test('public order assertion binds selected items, published menus, and server I
   assert.deepEqual(claims.menu_ids, ['menu-a', 'menu-b']);
   assert.equal(claims.menu_id, 'menu-b');
   assert.equal(claims.customer_phone_hash, expectedPhoneHash);
+  assert.equal(claims.customer_phone_hash_version, 'v1');
+  assert.equal(result.customerPhoneHashVersion, 'v1');
   assert.match(claims.order_id, /^[0-9a-f-]{36}$/);
   assert.match(claims.interaction_id, /^[0-9a-f-]{36}$/);
   assert.notEqual(claims.order_id, claims.interaction_id);
@@ -133,4 +135,10 @@ test('phone hashing requires a separate strong server secret and valid phone inp
   }), /RLS_PUBLIC_PHONE_HMAC_KEY/);
   const { identity } = service();
   await assert.rejects(identity.issueOrder('slug-a', ['item-a1'], 'abc'), /valid customer phone number/);
+  assert.throws(() => createPublicRequestIdentity({
+    resolvePublicQr: async () => fixture,
+    assertionSecret,
+    phoneHashSecret,
+    phoneHashVersion: 'invalid version'
+  }), /RLS_PUBLIC_PHONE_HMAC_KEY_VERSION/);
 });
