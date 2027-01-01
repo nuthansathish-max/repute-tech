@@ -314,3 +314,31 @@ Added `tests/public-request-identity.test.js` for active/inactive QR, missing re
 **Not yet route-enabled:** the module is deliberately not imported by `authoritative-public-order.js`. The active route still needs a database-owned `resolvePublicQr` bootstrap implementation and HTTP-level tests before it can use the issuer. The current Prisma `Customer` model stores raw `phone`, while the existing disposable RLS policy fixture uses a `phone_hash` column. The separate phone HMAC key therefore cannot yet be enforced against real Customer rows. A reviewed persistence/backfill strategy is required; do not silently change customer matching or create duplicate customer records.
 
 The new module is a tested boundary, not a claim that public RLS is complete. No migration was applied, no Supabase role/schema/table was changed, no runtime flag was enabled, and no production deployment was performed.
+
+### Restricted public QR bootstrap resolver and customer hash reconciliation (2027-01-01)
+
+The active Prisma model confirms the public-order bootstrap lookup can be narrowly based on:
+- `SmartQr`: `id`, `businessId`, `slug`, `isActive`.
+- `Menu`: `id`, `businessId`, `isPublished`.
+- `MenuItem`: `id`, `menuId`, `available`.
+
+The existing authoritative `load(slug)` implementation uses the QR slug and active status, then selects all published menus for the QR's business and available items within those menus. It does not use `SmartQr.destination` to filter menus. The bootstrap resolver fixture intentionally mirrors that behavior, returning only `qr_id`, `business_id`, and JSON menu/item ID allowlists. It does not return business details, item names/prices, customer records, or QR destination JSON.
+
+Added CI-only fixture `tests/fixtures/public_identity_bootstrap.sql`:
+- A dedicated `public_identity_owner` NOLOGIN, NOSUPERUSER, NOBYPASSRLS role owns only the resolver function and is not a member of the application runtime role.
+- QR/menu/item fixture tables have RLS enabled and forced. The helper owner receives only the columns needed for the lookup and a role-specific read policy.
+- `private.resolve_public_qr_identity(text)` is SECURITY DEFINER, has a fixed search_path, and returns only the narrow active QR/menu/item identity.
+- The runtime role receives EXECUTE on the function but no direct SELECT privileges on the three fixture tables.
+- Tests cover active/inactive/missing slugs, published versus unpublished menus, available versus unavailable items, tenant separation, direct table-read denial, and helper-role restrictions.
+
+This SQL is strictly a disposable CI fixture, not a production migration and not applied to Supabase. It demonstrates the intended capability boundary. A production migration still needs a schema/catalog review, exact grants/policies, owner validation, and staged tests against the real schema.
+
+**Customer phone reconciliation remains a separate blocker.** The actual Prisma `Customer` model stores `phone` as nullable plaintext and currently has only a non-unique `businessId, createdAt` index. The public RLS fixture instead models a non-null `phone_hash` and scopes customer visibility by business ID plus the assertion's phone digest. A safe production design must:
+1. Add a nullable, versioned keyed digest field (and key/version identifier) without removing or rewriting the existing phone field used by business workflows.
+2. Backfill hashes using a controlled application-side job with a dedicated HMAC key; do not store that key in the database or log raw phone values.
+3. Inventory and explicitly reconcile duplicate customer rows for the same business/normalized phone before adding any uniqueness constraint. Do not silently merge customers or alter historical orders/interactions.
+4. Make public checkout match only by business ID plus the current supported digest version, and ensure public-role RLS policies cannot enumerate other customers or read unrelated customer fields.
+5. Test legacy records, null/invalid phone values, formatting normalization, duplicate rows, key rotation, customer consent/interaction relations, and checkout rollback behavior.
+6. Keep the original phone field and current business/admin access behavior intact until the new hash path has been validated end-to-end.
+
+No Customer schema change, customer backfill, uniqueness constraint, active route integration, or production database change was made in this step.
