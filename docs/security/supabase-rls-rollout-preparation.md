@@ -1136,3 +1136,14 @@ The Terms & Conditions and Privacy Policy pages remain Phase 2 work. They are in
 ### Full model inventory checkpoint
 
 The Prisma schema contains 46 application models. The initial ownership and worker-coverage matrix is recorded in `docs/security/rls-table-access-inventory.md`. It explicitly separates the seven worker identities from request-side Admin/owner/staff and public QR/order workflows. The 46-model matrix is not yet a completed per-route policy specification; the exact request query/column map and negative tests remain a rollout gate.
+
+
+### Worker context handoff and invitation regression checkpoint (2027-01-01)
+
+The platform trial alert scheduler now defaults to the dedicated `admin_push_enqueue` worker wrapper. This closes the remaining default-path gap where a platform-trial scan could otherwise attempt to insert push outbox rows under its read-only `PlatformTrialAlertScan` identity. Review-sync and webhook push alerts already use the same separately scoped enqueue handoff; request-originated Admin push events continue to use the request context.
+
+The disposable integration suite was aligned with the current four-argument token-and-email invitation acceptance helper. It now keeps a separate pending invitation for the token-lookup proof and accounts for the pending Admin rows created by invitation acceptance. This removed stale assertions against the retired two-argument helper and corrected the expected Admin roster size.
+
+The complete Admin security workflow passed on commit `bbb26e7970361f6cd560df3a21c758813a51e960` (run `53098929593`, 2027-01-01). The run passed both dependency audits, JavaScript syntax checks, Prisma schema validation, disposable SQL migrations, signed worker assertion and opt-in worker-context tests, signed RLS integration, tenant isolation, all seven worker suites, Admin access/RBAC/invitation/recovery tests, route registration, authentication feedback, and security/error-page checks.
+
+This pass verifies the preparation branch only. Worker-context wrappers remain disabled unless the explicit RLS flags and all matching runtime credentials are configured. No production migration, grants, policies, signing keys, Render environment changes, merge, or deployment occurred.
