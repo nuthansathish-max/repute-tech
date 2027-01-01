@@ -1851,6 +1851,47 @@ CREATE POLICY rls_admin_permission_super_admin_delete
   USING (private.current_admin_role() = 'SUPER_ADMIN');
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."AdminPermission" TO repute_app_runtime;
 
+CREATE POLICY rls_admin_permission_owner_read
+  ON public."AdminPermission"
+  FOR SELECT TO rls_context_owner
+  USING (
+    EXISTS (
+      SELECT 1
+        FROM public."AdminAccess" AS access
+       WHERE access."id" = public."AdminPermission"."adminAccessId"
+         AND access."userId" = private.current_request_user_id()
+         AND access."isActive" = TRUE
+    )
+  );
+
+CREATE OR REPLACE FUNCTION private.current_admin_has_permission(p_permission TEXT)
+RETURNS BOOLEAN
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+  SELECT EXISTS (
+    SELECT 1
+      FROM public."AdminAccess" AS access
+     WHERE access."userId" = private.current_request_user_id()
+       AND access."isActive" = TRUE
+       AND (
+         access."role" = 'SUPER_ADMIN'
+         OR EXISTS (
+           SELECT 1
+             FROM public."AdminPermission" AS permission
+            WHERE permission."adminAccessId" = access."id"
+              AND permission."permission" = p_permission
+         )
+       )
+  )
+$function$;
+ALTER FUNCTION private.current_admin_has_permission(TEXT) OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.current_admin_has_permission(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.current_admin_has_permission(TEXT) TO repute_app_runtime;
+
+
 -- Admin invitation acceptance uses a token-hash-only bootstrap surface.
 CREATE TABLE IF NOT EXISTS public."AdminInvitation" (
   "id" TEXT PRIMARY KEY,
