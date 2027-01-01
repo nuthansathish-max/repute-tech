@@ -2136,6 +2136,19 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     const tenantExport = tenantExportRows[0]?.data;
     assert.equal(tenantExport?.business?.id, 'review-business-a', 'Super Admin can export one tenant');
+    const expectedExportCollections = [
+      'members','locations','reviews','menus','menuItems','qrCodes','qrScans','customers',
+      'customerInteractions','consents','campaigns','campaignMessages','planRequests',
+      'notifications','reviewSyncLogs','orders','orderItems','googleConnections'
+    ];
+    for (const collection of expectedExportCollections) {
+      assert.ok(Array.isArray(tenantExport?.[collection]), 'export includes an array for ' + collection);
+    }
+    for (const singleton of ['subscription','whatsappConnection']) {
+      assert.ok(tenantExport && Object.prototype.hasOwnProperty.call(tenantExport, singleton),
+        'export includes the ' + singleton + ' sheet data key');
+    }
+
     assert.ok(tenantExport.reviews.some(row => row.id === 'export-review-a'));
     assert.ok(tenantExport.menuItems.some(row => row.id === 'export-menu-item-a'));
     assert.ok(tenantExport.qrScans.some(row => row.id === 'export-scan-a'));
