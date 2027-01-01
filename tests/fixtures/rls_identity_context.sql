@@ -1977,15 +1977,15 @@ BEGIN
     RETURN;
   END IF;
 
-  INSERT INTO public."AdminAccess" ("id","userId","role","isActive","grantedByUserId")
+  INSERT INTO public."AdminAccess" AS target ("id","userId","role","isActive","grantedByUserId")
   VALUES (p_access_id,p_user_id,'ADMIN',FALSE,invitation_row."invitedByUserId")
   ON CONFLICT ("userId") DO UPDATE
     SET "role" = 'ADMIN',
         "isActive" = FALSE,
         "grantedByUserId" = EXCLUDED."grantedByUserId",
         "updatedAt" = CURRENT_TIMESTAMP
-    WHERE public."AdminAccess"."role" = 'ADMIN'
-  RETURNING "id" INTO access_id;
+    WHERE target."role" = 'ADMIN'
+  RETURNING target."id" INTO access_id;
   IF access_id IS NULL THEN
     RAISE EXCEPTION 'Pending Admin access could not be created.';
   END IF;
