@@ -856,6 +856,15 @@ test('signed request identity is verified and transaction-local under a restrict
     });
     assert.deepEqual(ownerCannotReadOtherPermissionRows, [],
       'helper owner cannot inspect another Admin permission grants');
+    const ownerCannotDeleteWithoutInvitationToken = await adminPrisma.$transaction(async tx => {
+      await tx.$executeRawUnsafe('SET LOCAL ROLE rls_context_owner');
+      return tx.$executeRawUnsafe(
+        'DELETE FROM public."AdminPermission" WHERE "adminAccessId" = $1',
+        'rls-admin-b'
+      );
+    });
+    assert.equal(ownerCannotDeleteWithoutInvitationToken, 0,
+      'helper owner cannot read or delete permission rows without the invitation-scoped access id');
 
     const ownerInvitationRowsWithoutToken = await contextOwnerRows({
       query: 'SELECT "id" FROM public."AdminInvitation" ORDER BY "id"'
