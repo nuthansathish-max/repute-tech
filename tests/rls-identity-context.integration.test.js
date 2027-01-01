@@ -149,6 +149,16 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     assert.deepEqual(helperUserColumnGrants.map(row => row.column_name), ['email', 'id', 'name'],
       'helper owner can read only the User columns required for invitation email matching and Admin alert names');
+    const helperPermissionColumnGrants = await adminPrisma.$queryRawUnsafe(
+      "SELECT column_name FROM information_schema.column_privileges WHERE table_schema = 'public' AND table_name = 'AdminPermission' AND grantee = 'rls_context_owner' AND privilege_type = 'SELECT' ORDER BY column_name"
+    );
+    assert.deepEqual(helperPermissionColumnGrants.map(row => row.column_name), ['adminAccessId', 'permission'],
+      'helper owner can read only the AdminPermission columns needed for signed permission checks and token-bound cleanup');
+    const helperHasNoWholePermissionTableSelect = await adminPrisma.$queryRawUnsafe(
+      "SELECT has_table_privilege('rls_context_owner', 'public.\\"AdminPermission\\"', 'SELECT') AS allowed"
+    );
+    assert.equal(helperHasNoWholePermissionTableSelect[0]?.allowed, false,
+      'helper owner has no table-wide AdminPermission SELECT privilege');
     const definerFunctions = await adminPrisma.$queryRawUnsafe(
       "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting', 'get_admin_alert_user_names', 'upsert_admin_alert_action') ORDER BY p.proname"
     );
