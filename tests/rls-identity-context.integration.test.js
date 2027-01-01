@@ -253,6 +253,17 @@ test('signed request identity is verified and transaction-local under a restrict
       'platform-push-delivery-row', 'platform_trial_alert', 'platform-user-a', 'https://push.example.test/platform', 'p256dh-p', 'auth-p', 'foreign push payload', 'PENDING', 0
     );
     await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."AdminPushDelivery" ("id","eventKey","userId","endpoint","p256dh","auth","payload","status","attempts") VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9)',
+      'actual-admin-push-delivery', 'actual-push-event', 'admin-user-a',
+      'https://push.example.test/actual-expired', 'actual-p256dh', 'actual-auth',
+      JSON.stringify({ title: 'Actual push fixture' }), 'PENDING', 0
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."AdminPushSubscription" ("id","userId","endpoint","p256dh","auth","enabled") VALUES ($1,$2,$3,$4,$5,TRUE), ($6,$7,$8,$9,$10,TRUE)',
+      'actual-admin-push-subscription', 'admin-user-a', 'https://push.example.test/actual-expired', 'actual-p256dh', 'actual-auth',
+      'actual-unrelated-subscription', 'admin-user-b', 'https://push.example.test/unrelated', 'other-p256dh', 'other-auth'
+    );
+    await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public.rls_test_webhook_delivery_claim ("id", "worker_name", "status", "attempts") VALUES ($1, $2, $3, $4)',
       'webhook-delivery-claim', 'admin_webhook', 'PENDING', 0
     );
@@ -1648,6 +1659,8 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_admin_push_subscription_resource WHERE "id" LIKE $1', 'admin-push-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_admin_push_subscription_resource WHERE "id" = $1', 'platform-subscription-row').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_webhook_delivery_claim WHERE "id" = $1', 'webhook-delivery-claim').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushDelivery" WHERE "id" = $1', 'actual-admin-push-delivery').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushSubscription" WHERE "id" IN ($1, $2)', 'actual-admin-push-subscription', 'actual-unrelated-subscription').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_interaction WHERE "id" LIKE $1', 'interaction-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_order_item WHERE "id" LIKE $1', 'order-item-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_order WHERE "id" LIKE $1', 'order-%').catch(() => {});
