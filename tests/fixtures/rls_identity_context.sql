@@ -1912,6 +1912,9 @@ GRANT INSERT ("key","value","updatedByUserId","updatedAt")
   ON public."AdminPlatformSetting" TO repute_app_runtime;
 GRANT UPDATE ("value","updatedByUserId","updatedAt")
   ON public."AdminPlatformSetting" TO repute_app_runtime;
+-- PostgreSQL requires table-level INSERT/UPDATE privileges for this upsert
+-- shape; row access remains restricted by the policies above.
+GRANT INSERT, UPDATE ON public."AdminPlatformSetting" TO repute_app_runtime;
 
 
 
