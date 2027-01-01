@@ -1552,6 +1552,11 @@ test('signed request identity is verified and transaction-local under a restrict
       'push enqueue worker cannot modify subscription configuration'
     );
 
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushDelivery" WHERE "eventKey" = $1', 'WORKER_ENQUEUE_TEST').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushSubscription" WHERE "id" IN ($1,$2,$3,$4)', 'push-enqueue-sub-a', 'push-enqueue-sub-b', 'push-enqueue-sub-disabled', 'push-enqueue-sub-inactive').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminAccess" WHERE "userId" IN ($1,$2,$3)', 'push-enqueue-user-a', 'push-enqueue-user-b', 'push-enqueue-user-inactive').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."User" WHERE "id" IN ($1,$2,$3)', 'push-enqueue-user-a', 'push-enqueue-user-b', 'push-enqueue-user-inactive').catch(() => {});
+
     const actualPushRows = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
       scopedPrisma.$queryRawUnsafe(
         'SELECT "id","userId","endpoint","status","attempts" FROM public."AdminPushDelivery" WHERE "id" = $1',
