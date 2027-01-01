@@ -213,9 +213,9 @@ Source reviewed: `GET /api/admin/businesses/:businessId/export` in `admin-manage
 
 - The route calls `requireAdminPermission(..., 'TENANTS_EXPORT')` before reading tenant data.
 - It resolves the requested Business by the route parameter, then issues parallel Prisma reads for the business and related datasets.
-- The output is an XLSX workbook with 18 sheets. The audit event is written before the response is sent.
+- The output is an XLSX workbook with 21 sheets. The audit event is written before the response is sent.
 - There is currently no RLS-backed export branch or dedicated export runtime flag. This route still uses Prisma directly; the existing tenant-detail and tenant-mutation flags do not protect it.
-- The Business lookup currently fetches the full Prisma model even though the workbook uses only a limited set of Business fields. Related model reads also frequently omit `select`, loading more columns into the application process than the workbook needs. This should be narrowed before a runtime helper is considered.
+- The Business lookup and all 18 related Prisma reads now use explicit `select` allowlists matching the workbook columns. This reduces unnecessary server-side column exposure but does not provide database-level isolation.
 - The existing route does not export the WhatsApp encrypted access token or Google OAuth token fields: the WhatsApp and Google connection queries already use explicit allowlists. Preserve this exclusion.
 
 ### Workbook fields and tenant relationship requirements
@@ -258,4 +258,8 @@ Source reviewed: `GET /api/admin/businesses/:businessId/export` in `admin-manage
 
 ### Readiness decision
 
-The export route is **not yet RLS-ready**. Its current application permission gate is useful but does not provide database-level isolation. The next code tranche should first narrow the Prisma fallback's Business and relation selects to the actual workbook fields, then implement and test the dedicated helper in the disposable fixture. No production migration, grant, policy, or runtime flag change is authorized by this review.
+The export route is **not yet RLS-ready**. Its current application permission gate is useful but does not provide database-level isolation. The Prisma Business and relation selects have now been narrowed to the workbook fields. The current disposable RLS fixture does not yet define the complete export table set (including Menu/MenuItem, SmartQr/QrScan, Campaign/CampaignMessage, Consent, OrderItem, WhatsAppConnection, and Notification). The dedicated helper must not be authored against incomplete fixture tables: first add faithful minimal fixture schemas and seed two-tenant records for every sheet, then implement the helper and exact column grants/policies. This is a required dependency, not a reason to weaken coverage. No production migration, grant, policy, or runtime flag change is authorized by this review.
+
+### Export query field allowlists (2027-01-01)
+
+The Prisma fallback now selects only fields rendered in the workbook for all 18 related model queries, in addition to the Business lookup. Credential-bearing fields remain excluded from GoogleConnection and WhatsAppConnection. The export still contains the same 21 workbook sheets and retains the current audit event and XLSX response behavior. This is a data-minimization improvement only; it is not an RLS boundary and the runtime export flag has not been added or enabled.
