@@ -40,6 +40,8 @@ on:
       - 'db-pool.js'
       - 'db.js'
       - 'db-request-context.js'
+      - 'worker-db-context.js'
+      - 'tests/worker-db-context.test.js'
       - 'scheduler.js'
       - 'reviewPipeline.js'
       - 'trial-reminder-scheduler.js'
@@ -123,6 +125,8 @@ jobs:
         run: |
           node --check business-permissions.js
           node --check db-request-context.js
+          node --check worker-db-context.js
+          node --check tests/worker-db-context.test.js
           node --check scheduler.js
           node --check reviewPipeline.js
           node --check trial-reminder-scheduler.js
@@ -218,6 +222,8 @@ jobs:
           done
       - name: Verify signed worker assertion contract
         run: node --test tests/db-worker-assertion.test.js
+      - name: Verify opt-in per-worker database contexts
+        run: node --test tests/worker-db-context.test.js
       - name: Verify signed RLS identity context on disposable PostgreSQL
         env:
           DATABASE_URL: postgresql://repute_app_runtime:test-only-password@localhost:5432/migration_test
