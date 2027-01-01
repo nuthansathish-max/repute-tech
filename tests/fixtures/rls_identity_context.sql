@@ -1970,15 +1970,6 @@ CREATE POLICY admin_alert_action_request_select
     private.current_admin_has_permission('TENANTS_VIEW')
     OR private.current_admin_has_permission('NOTIFICATIONS_VIEW')
   );
-CREATE POLICY admin_alert_action_request_insert
-  ON public."AdminAlertAction"
-  FOR INSERT TO repute_app_runtime
-  WITH CHECK (private.current_admin_has_permission('NOTIFICATIONS_MANAGE'));
-CREATE POLICY admin_alert_action_request_update
-  ON public."AdminAlertAction"
-  FOR UPDATE TO repute_app_runtime
-  USING (private.current_admin_has_permission('NOTIFICATIONS_MANAGE'))
-  WITH CHECK (private.current_admin_has_permission('NOTIFICATIONS_MANAGE'));
 CREATE POLICY admin_alert_action_owner_read
   ON public."AdminAlertAction"
   FOR SELECT TO rls_context_owner
@@ -1986,11 +1977,68 @@ CREATE POLICY admin_alert_action_owner_read
     private.current_admin_has_permission('TENANTS_VIEW')
     OR private.current_admin_has_permission('NOTIFICATIONS_VIEW')
   );
+CREATE POLICY admin_alert_action_owner_manage
+  ON public."AdminAlertAction"
+  FOR ALL TO rls_context_owner
+  USING (private.current_admin_has_permission('NOTIFICATIONS_MANAGE'))
+  WITH CHECK (private.current_admin_has_permission('NOTIFICATIONS_MANAGE'));
 GRANT SELECT ("alertKey","status","assignedToUserId","notes","updatedByUserId","updatedAt")
   ON public."AdminAlertAction" TO repute_app_runtime;
-GRANT INSERT, UPDATE ON public."AdminAlertAction" TO repute_app_runtime;
-GRANT SELECT ("alertKey","updatedByUserId") ON public."AdminAlertAction" TO rls_context_owner;
+GRANT SELECT, INSERT, UPDATE ON public."AdminAlertAction" TO rls_context_owner;
 GRANT SELECT ON public."User" TO rls_context_owner;
+
+CREATE OR REPLACE FUNCTION private.upsert_admin_alert_action(
+  p_alert_key TEXT,
+  p_status TEXT,
+  p_assigned_to_user_id TEXT,
+  p_notes TEXT
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+DECLARE
+  actor_user_id TEXT := private.current_request_user_id();
+BEGIN
+  IF NOT private.current_admin_has_permission('NOTIFICATIONS_MANAGE') THEN
+    RAISE EXCEPTION 'notification management permission required' USING ERRCODE = '42501';
+  END IF;
+  IF p_alert_key IS NULL OR char_length(p_alert_key) < 1 OR char_length(p_alert_key) > 500 THEN
+    RAISE EXCEPTION 'invalid alert key' USING ERRCODE = '22023';
+  END IF;
+  IF p_status NOT IN ('OPEN','ACKNOWLEDGED','RESOLVED') THEN
+    RAISE EXCEPTION 'invalid alert status' USING ERRCODE = '22023';
+  END IF;
+  IF char_length(COALESCE(p_notes,'')) > 1000 THEN
+    RAISE EXCEPTION 'alert notes are too long' USING ERRCODE = '22023';
+  END IF;
+  IF p_assigned_to_user_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM public."AdminAccess" AS access
+     WHERE access."userId" = p_assigned_to_user_id
+       AND access."isActive" = TRUE
+  ) THEN
+    RETURN FALSE;
+  END IF;
+
+  INSERT INTO public."AdminAlertAction" (
+    "alertKey","status","assignedToUserId","notes","updatedByUserId","updatedAt"
+  )
+  VALUES (
+    p_alert_key,p_status,p_assigned_to_user_id,COALESCE(p_notes,''),actor_user_id,CURRENT_TIMESTAMP
+  )
+  ON CONFLICT ("alertKey") DO UPDATE
+    SET "status"=EXCLUDED."status",
+        "assignedToUserId"=EXCLUDED."assignedToUserId",
+        "notes"=EXCLUDED."notes",
+        "updatedByUserId"=EXCLUDED."updatedByUserId",
+        "updatedAt"=CURRENT_TIMESTAMP;
+  RETURN TRUE;
+END;
+$function$;
+ALTER FUNCTION private.upsert_admin_alert_action(TEXT,TEXT,TEXT,TEXT) OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.upsert_admin_alert_action(TEXT,TEXT,TEXT,TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.upsert_admin_alert_action(TEXT,TEXT,TEXT,TEXT) TO repute_app_runtime;
 
 CREATE OR REPLACE FUNCTION private.get_admin_alert_user_names()
 RETURNS TABLE ("id" TEXT, "name" TEXT, "email" TEXT, "isActiveAdmin" BOOLEAN)
