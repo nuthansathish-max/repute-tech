@@ -31,7 +31,7 @@ export async function syncLocationReviews({prisma,businessId,location,connection
  const data=await listGoogleReviews(access,location.googleAccountId,location.googleLocationId);
  let imported=0,updated=0;
  for(const raw of data.reviews||[]){
-  const x=normalizeGoogleReview(raw); const existing=x.googleReviewId?await prisma.review.findFirst({where:{businessId,locationId:location.id,googleReviewId:x.googleReviewId}}):null; const ai=analyzeReview(x);
+  const x=normalizeGoogleReview(raw); const existing=x.googleReviewId?await prisma.review.findFirst({where:{businessId,locationId:location.id,googleReviewId:x.googleReviewId},select:{id:true}}):null; const ai=analyzeReview(x);
   const payload={businessId,locationId:location.id,googleReviewId:x.googleReviewId,authorName:x.authorName,rating:x.rating,text:x.text,source:'GOOGLE',sentiment:ai.sentiment,topics:ai.topics,replyState:x.replyState,policyViolation:x.policyViolation,reviewReplyUrl:x.reviewReplyUrl,googleUpdatedAt:x.googleUpdatedAt,syncedAt:new Date()};
   if(existing){ await prisma.review.update({where:{id:existing.id},data:payload}); updated++; } else { await prisma.review.create({data:payload}); imported++; }
  }
@@ -58,7 +58,7 @@ export async function mockSyncLocationReviews({prisma,businessId,location}){
   {reviewId:'demo-google-002',reviewer:{displayName:'Kiran P.'},starRating:'TWO',comment:'The food was okay but waiting time was too long and service felt slow.',updateTime:new Date().toISOString()},
   {reviewId:'demo-google-003',reviewer:{displayName:'Maya R.'},starRating:'FOUR',comment:'Good coffee and clean place. Prices are a little high.',updateTime:new Date().toISOString()}
  ];
- let imported=0,updated=0; for(const raw of demo){ const x=normalizeGoogleReview(raw); const ai=analyzeReview(x); const existing=await prisma.review.findFirst({where:{businessId,locationId:location.id,googleReviewId:x.googleReviewId}}); const payload={businessId,locationId:location.id,googleReviewId:x.googleReviewId,authorName:x.authorName,rating:x.rating,text:x.text,source:'GOOGLE',sentiment:ai.sentiment,topics:ai.topics,googleUpdatedAt:x.googleUpdatedAt,syncedAt:new Date()}; if(existing){await prisma.review.update({where:{id:existing.id},data:payload});updated++;}else{await prisma.review.create({data:payload});imported++;}}
+ let imported=0,updated=0; for(const raw of demo){ const x=normalizeGoogleReview(raw); const ai=analyzeReview(x); const existing=await prisma.review.findFirst({where:{businessId,locationId:location.id,googleReviewId:x.googleReviewId},select:{id:true}}); const payload={businessId,locationId:location.id,googleReviewId:x.googleReviewId,authorName:x.authorName,rating:x.rating,text:x.text,source:'GOOGLE',sentiment:ai.sentiment,topics:ai.topics,googleUpdatedAt:x.googleUpdatedAt,syncedAt:new Date()}; if(existing){await prisma.review.update({where:{id:existing.id},data:payload});updated++;}else{await prisma.review.create({data:payload});imported++;}}
  await prisma.location.update({where:{id:location.id},data:{lastReviewSyncAt:new Date()}}); await prisma.reviewSyncLog.create({data:{businessId,locationId:location.id,status:'MOCK_SUCCESS',provider:'MOCK_GOOGLE',imported,updated}}); return {imported,updated,total:demo.length,mock:true};
 }
 export async function analyzeAndDraft({prisma,review,businessName,tone}){ const ai=analyzeReview(review); const reply=generateReply(review,{businessName,tone}); return prisma.review.update({where:{id:review.id},data:{sentiment:ai.sentiment,topics:ai.topics,aiReply:reply,replyStatus:'PENDING_APPROVAL'}}); }
