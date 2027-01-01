@@ -2525,7 +2525,7 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
   const endpointRows=await prisma.$queryRawUnsafe('SELECT * FROM private.get_admin_webhook_test_credentials()');
   const endpoint=endpointRows[0];if(!endpoint)return res.status(400).json({error:'Configure and enable a webhook endpoint first'});
   const payload={event:'WEBHOOK_TEST',version:1,id:webhookId(),occurredAt:new Date().toISOString(),entity:'Platform',entityId:null,actorUserId:user.id,metadata:{source:'reputetechs.in admin dashboard'}},result=await webhookRequest(endpoint.url,endpoint.secret,payload);
-  await prisma.$queryRawUnsafe('SELECT private.record_admin_webhook_test_delivery($1,$2,$3,$4::jsonb,$5,$6,$7,$8)',webhookId(),endpoint.id,payload.id,JSON.stringify(payload),result.ok?'DELIVERED':'FAILED',result.status??null,result.error??null,result.ok?new Date():null);
+  await prisma.$queryRawUnsafe('SELECT private.record_admin_webhook_test_delivery($1,$2,$3,$4::jsonb,$5,$6::integer,$7::text,$8::timestamptz)',webhookId(),endpoint.id,payload.id,JSON.stringify(payload),result.ok?'DELIVERED':'FAILED',result.status??null,result.error??null,result.ok?new Date():null);
   if(!result.ok)return res.status(502).json({error:'Webhook test failed'+(result.status?' (HTTP '+result.status+')':'' )+(result.error?': '+result.error:'')});
   return res.json({ok:true});
  }
