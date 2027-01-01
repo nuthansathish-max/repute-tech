@@ -61,6 +61,7 @@ on:
       - 'tests/fixtures/migration_base_schema.sql'
       - 'tests/fixtures/rls_identity_context.sql'
       - 'tests/rls-identity-context.integration.test.js'
+      - 'tests/public-assertion-signing.test.js'
       - 'tests/trial-reminders.test.js'
       - 'tests/announcement-publisher.test.js'
       - 'tests/admin-notifications.test.js'
@@ -172,6 +173,7 @@ jobs:
           node --check tests/admin-prisma-singleton.test.js
           node --check tests/production-prisma-import-graph.test.js
           node --check tests/rls-identity-context.integration.test.js
+          node --check tests/public-assertion-signing.test.js
           node --check authoritative-public-order.js
           node --check customer-order-and-owner-management.js
           node --check tests/public-order-route-registration.test.js
@@ -224,6 +226,8 @@ jobs:
         run: node --test tests/db-worker-assertion.test.js
       - name: Verify opt-in per-worker database contexts
         run: node --test tests/worker-db-context.test.js
+      - name: Verify public assertion signing contract
+        run: node --test tests/public-assertion-signing.test.js
       - name: Verify signed RLS identity context on disposable PostgreSQL
         env:
           DATABASE_URL: postgresql://repute_app_runtime:test-only-password@localhost:5432/migration_test
