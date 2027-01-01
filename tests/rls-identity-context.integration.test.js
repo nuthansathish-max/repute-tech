@@ -822,6 +822,78 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(completedFirstClaim, firstClaimRows,
       'only one webhook worker session receives the delivery claim');
 
+    const trialSubscriptionRows = await requestDbContext.run({ assertion: workerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "businessId","trialEndsAt" FROM public."Subscription" WHERE "status" = $1 AND "trialEndsAt" IS NOT NULL',
+        'TRIAL'
+      )
+    );
+    assert.deepEqual(trialSubscriptionRows.map(row => row.businessId), ['review-business-a'],
+      'trial reminder worker reads only active trial business IDs and end dates');
+
+    const trialOwnerRows = await requestDbContext.run({ assertion: workerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "businessId","userId" FROM public."BusinessMember" WHERE "businessId" = $1 AND "role" = $2',
+        'review-business-a', 'OWNER'
+      )
+    );
+    assert.deepEqual(trialOwnerRows, [{ businessId: 'review-business-a', userId: 'review-owner-a' }],
+      'trial reminder worker can read only owner recipient IDs');
+
+    const trialClaimRows = await requestDbContext.run({ assertion: workerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'INSERT INTO public."TrialReminderDelivery" ("businessId","reminderKey") VALUES ($1,$2) ON CONFLICT ("businessId","reminderKey") DO NOTHING RETURNING "businessId"',
+        'review-business-a', 'TRIAL_D2'
+      )
+    );
+    assert.deepEqual(trialClaimRows, [{ businessId: 'review-business-a' }],
+      'trial reminder worker can atomically claim one reminder for an eligible trial business');
+    const duplicateTrialClaimRows = await requestDbContext.run({ assertion: workerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'INSERT INTO public."TrialReminderDelivery" ("businessId","reminderKey") VALUES ($1,$2) ON CONFLICT ("businessId","reminderKey") DO NOTHING RETURNING "businessId"',
+        'review-business-a', 'TRIAL_D2'
+      )
+    );
+    assert.deepEqual(duplicateTrialClaimRows, [],
+      'trial reminder idempotency prevents a duplicate claim');
+
+    await assert.rejects(
+      requestDbContext.run({ assertion: workerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."TrialReminderDelivery" ("businessId","reminderKey") VALUES ($1,$2)',
+          'business-without-trial', 'TRIAL_D2'
+        )
+      ),
+      /row-level security|not authorized|P2010/i,
+      'trial reminder worker cannot claim reminders for a business without an eligible trial subscription'
+    );
+    await requestDbContext.run({ assertion: workerToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'INSERT INTO public."Notification" ("id","userId","businessId","type","title","message") VALUES ($1,$2,$3,$4,$5,$6)',
+        'trial-notification-valid', 'review-owner-a', 'review-business-a', 'TRIAL_REMINDER', 'Trial ends soon', 'Choose a plan.'
+      )
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: workerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."Notification" ("id","userId","businessId","type","title","message") VALUES ($1,$2,$3,$4,$5,$6)',
+          'trial-notification-invalid', 'review-staff-a', 'review-business-a', 'TRIAL_REMINDER', 'Trial ends soon', 'Not an owner.'
+        )
+      ),
+      /row-level security|not authorized|P2010/i,
+      'trial reminder notifications can target only owners of the matching business'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: workerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'UPDATE public."Subscription" SET "status" = $1 WHERE "businessId" = $2',
+          'ACTIVE', 'review-business-a'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'trial reminder worker cannot change subscription status'
+    );
+
     const reviewLocationRows = await requestDbContext.run({ assertion: reviewWorkerToken }, () =>
       scopedPrisma.$queryRawUnsafe(
         'SELECT "id","businessId","name","googleLocationId","googleAccountId" FROM public."Location" WHERE "businessId" = $1',
