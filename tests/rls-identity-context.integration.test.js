@@ -1418,6 +1418,80 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(pushWorkerCannotReadAuditEvents, [],
       'push delivery worker cannot read platform audit events');
 
+    const pushEnqueueRecipients = await requestDbContext.run({ assertion: adminPushEnqueueWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        `SELECT subscription."userId",subscription."endpoint",subscription."p256dh",subscription."auth"
+           FROM public."AdminPushSubscription" AS subscription
+           JOIN public."AdminAccess" AS access ON access."userId"=subscription."userId"
+          WHERE subscription."enabled"=TRUE
+            AND access."isActive"=TRUE
+            AND access."role" IN ('ADMIN','SUPER_ADMIN')
+            AND ($1::text IS NULL OR subscription."userId"=$1)
+          ORDER BY subscription."endpoint"`,
+        null
+      )
+    );
+    assert.deepEqual(pushEnqueueRecipients.map(row => row.userId), ['admin-user-b', 'admin-user-a'],
+      'push enqueue worker sees only enabled subscriptions belonging to active Admin accounts');
+    assert.equal(pushEnqueueRecipients.some(row => row.endpoint.includes('/disabled')), false);
+    assert.equal(pushEnqueueRecipients.some(row => row.endpoint.includes('/inactive')), false);
+
+    for (const [index, recipient] of pushEnqueueRecipients.entries()) {
+      await requestDbContext.run({ assertion: adminPushEnqueueWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."AdminPushDelivery" ("id","eventKey","userId","endpoint","p256dh","auth","payload") VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT ("eventKey","endpoint") DO NOTHING',
+          'worker-enqueue-delivery-' + index, 'WORKER_ENQUEUE_TEST',
+          recipient.userId, recipient.endpoint, recipient.p256dh, recipient.auth,
+          JSON.stringify({ title: 'Worker enqueue test' })
+        )
+      );
+    }
+    await assert.rejects(
+      requestDbContext.run({ assertion: adminPushEnqueueWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."AdminPushDelivery" ("id","eventKey","userId","endpoint","p256dh","auth","payload") VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)',
+          'worker-enqueue-disabled-subscription', 'WORKER_ENQUEUE_INVALID',
+          'admin-user-a', 'https://push.example.test/disabled', 'disabled-p256dh', 'disabled-auth', '{}'
+        )
+      ),
+      /row-level security|not authorized|P2010/i,
+      'push enqueue worker cannot create deliveries for disabled subscriptions'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: adminPushEnqueueWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."AdminPushDelivery" ("id","eventKey","userId","endpoint","p256dh","auth","payload") VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)',
+          'worker-enqueue-inactive-admin', 'WORKER_ENQUEUE_INACTIVE',
+          'admin-user-inactive', 'https://push.example.test/inactive', 'inactive-p256dh', 'inactive-auth', '{}'
+        )
+      ),
+      /row-level security|not authorized|P2010/i,
+      'push enqueue worker cannot create deliveries for inactive Admin accounts'
+    );
+    const pushEnqueueCannotReadDeliveryHistory = await requestDbContext.run({ assertion: adminPushEnqueueWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT "id","userId" FROM public."AdminPushDelivery"')
+    );
+    assert.deepEqual(pushEnqueueCannotReadDeliveryHistory, [],
+      'push enqueue worker cannot read delivery history');
+    const pushEnqueueCannotUpdateDelivery = await requestDbContext.run({ assertion: adminPushEnqueueWorkerToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'UPDATE public."AdminPushDelivery" SET "status" = $1 WHERE "id" = $2',
+        'ACCEPTED', 'actual-admin-push-delivery'
+      )
+    );
+    assert.equal(pushEnqueueCannotUpdateDelivery, 0,
+      'push enqueue worker cannot change delivery state');
+    await assert.rejects(
+      requestDbContext.run({ assertion: adminPushEnqueueWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'UPDATE public."AdminPushSubscription" SET "enabled" = FALSE WHERE "id" = $1',
+          'actual-admin-push-subscription'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'push enqueue worker cannot modify subscription configuration'
+    );
+
     const actualPushRows = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
       scopedPrisma.$queryRawUnsafe(
         'SELECT "id","userId","endpoint","status","attempts" FROM public."AdminPushDelivery" WHERE "id" = $1',
@@ -2421,6 +2495,9 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_admin_push_subscription_resource WHERE "id" = $1', 'platform-subscription-row').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_webhook_delivery_claim WHERE "id" = $1', 'webhook-delivery-claim').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushDelivery" WHERE "id" = $1', 'actual-admin-push-delivery').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushDelivery" WHERE "eventKey" = $1', 'WORKER_ENQUEUE_TEST').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushSubscription" WHERE "id" IN ($1,$2)', 'disabled-admin-push-subscription', 'inactive-admin-push-subscription').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminAccess" WHERE "userId" = $1', 'admin-user-inactive').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushSubscription" WHERE "id" IN ($1, $2)', 'actual-admin-push-subscription', 'actual-unrelated-subscription').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminWebhookDelivery" WHERE "id" = $1', 'actual-webhook-delivery').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminWebhookDelivery" WHERE "id" = $1', 'disabled-webhook-delivery').catch(() => {});
