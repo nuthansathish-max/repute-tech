@@ -4,7 +4,8 @@ import { getCookie, tokenHash, hashPassword } from './auth.js';
 import { ADMIN_PERMISSION_CATALOG, getAdminRoutePermission, getAdminAccessForUser, getAdminAccessStatusForUser, hasAdminPermission } from './admin-access.js';
 import { deflateRawSync } from 'node:zlib';
 import crypto from 'node:crypto';
-import { adminPushConfigured, adminPushPublicKey, ensureAdminPushTables, queueAdminPushEvent, dispatchAdminPushQueue } from './admin-push.js';
+import { adminPushConfigured, adminPushPublicKey, ensureAdminPushTables, queueAdminPushEvent } from './admin-push.js';
+import { startAdminWebhookWorker } from './admin-webhook-worker.js';
 import { ensureAnnouncementTable, publishDueAnnouncements } from './announcement-service.js';
 
 const originalGet=express.application.get;
@@ -23,32 +24,7 @@ async function webhookRequest(url,secret,payload){
  const body=JSON.stringify(payload),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
  try{const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json','x-repute-webhook-signature':webhookSignature(secret,body),'x-repute-webhook-event':String(payload.event||'EVENT')},body,signal:controller.signal});const text=await response.text().catch(()=> '');return {ok:response.ok,status:response.status,error:response.ok?null:(text||('HTTP '+response.status)).slice(0,500)}}catch(e){return {ok:false,status:null,error:String(e?.message||e).slice(0,500)}}finally{clearTimeout(timer)}
 }
-async function webhookWorker(){
- try{
-  await ensureWebhookTables();
-  const endpoints=await prisma.$queryRawUnsafe(`SELECT "id","url","secret","enabled","lastEventAt" FROM "AdminWebhookEndpoint" WHERE "enabled"=true`);
-  for(const ep of endpoints){
-   const since=ep.lastEventAt||new Date();
-   const logs=await prisma.auditLog.findMany({where:{createdAt:{gt:since}},orderBy:{createdAt:'asc'},take:50});
-   let cursor=since;
-   for(const log of logs){
-    cursor=log.createdAt;
-    const payload={event:log.action,version:1,id:log.id,occurredAt:log.createdAt.toISOString(),entity:log.entity,entityId:log.entityId||null,actorUserId:log.actorUserId||null,metadata:log.metadata||{}};
-    await prisma.$executeRawUnsafe(`INSERT INTO "AdminWebhookDelivery"("id","endpointId","auditId","eventType","payload") VALUES($1,$2,$3,$4,$5::jsonb) ON CONFLICT ("endpointId","auditId") DO NOTHING`,webhookId(),ep.id,log.id,log.action,JSON.stringify(payload));
-   }
-   if(logs.length)await prisma.$executeRawUnsafe(`UPDATE "AdminWebhookEndpoint" SET "lastEventAt"=$1,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=$2`,cursor,ep.id);
-  }
-  const pending=await prisma.$queryRawUnsafe(`SELECT d.*,e."url",e."secret" FROM "AdminWebhookDelivery" d JOIN "AdminWebhookEndpoint" e ON e."id"=d."endpointId" WHERE e."enabled"=true AND d."status" IN ('PENDING','FAILED') AND d."nextAttemptAt"<=CURRENT_TIMESTAMP ORDER BY d."createdAt" ASC LIMIT 20`);
-  for(const d of pending){
-   const result=await webhookRequest(d.url,d.secret,d.payload),attempts=Number(d.attempts||0)+1;
-   if(result.ok)await prisma.$executeRawUnsafe(`UPDATE "AdminWebhookDelivery" SET "status"='DELIVERED',"attempts"=$1,"responseCode"=$2,"error"=NULL,"deliveredAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=$3`,attempts,result.status,d.id);
-   else {const delay=Math.min(3600,Math.pow(2,Math.min(attempts,10))*10);await prisma.$executeRawUnsafe(`UPDATE "AdminWebhookDelivery" SET "status"='FAILED',"attempts"=$1,"responseCode"=$2,"error"=$3,"nextAttemptAt"=CURRENT_TIMESTAMP + ($4 * INTERVAL '1 second'),"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=$5`,attempts,result.status,result.error,delay,d.id);if(attempts===1)await queueAdminPushEvent(prisma,{eventKey:'WEBHOOK_FAILED:'+d.id,title:'Webhook delivery failed',body:`A ${d.eventType||'platform'} webhook delivery failed and will be retried.`,category:'WEBHOOK',url:'/admin-panel'}).catch(e=>console.error('Webhook failure push queue failed:',e?.message||e))}
-  }
-  await dispatchAdminPushQueue(prisma,12).catch(e=>console.error('Admin push retry worker error:',e?.message||e));
- }catch(e){console.error('Webhook worker error:',e?.message||e)}
-}
-setTimeout(()=>{webhookWorker().catch(()=>{});setInterval(()=>webhookWorker().catch(()=>{}),10000)},5000);
-
+startAdminWebhookWorker({ prisma });
 
 function crc32(buf){
   let crc=0xffffffff;
