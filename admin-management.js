@@ -6,6 +6,7 @@ import { deflateRawSync } from 'node:zlib';
 import crypto from 'node:crypto';
 import { adminPushConfigured, adminPushPublicKey, ensureAdminPushTables, queueAdminPushEvent } from './admin-push.js';
 import { startAdminWebhookWorker } from './admin-webhook-worker.js';
+import { startAdminPushDeliveryWorker } from './admin-push-worker.js';
 import { ensureAnnouncementTable, publishDueAnnouncements } from './announcement-service.js';
 
 const originalGet=express.application.get;
@@ -24,6 +25,7 @@ async function webhookRequest(url,secret,payload){
  const body=JSON.stringify(payload),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
  try{const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json','x-repute-webhook-signature':webhookSignature(secret,body),'x-repute-webhook-event':String(payload.event||'EVENT')},body,signal:controller.signal});const text=await response.text().catch(()=> '');return {ok:response.ok,status:response.status,error:response.ok?null:(text||('HTTP '+response.status)).slice(0,500)}}catch(e){return {ok:false,status:null,error:String(e?.message||e).slice(0,500)}}finally{clearTimeout(timer)}
 }
+startAdminPushDeliveryWorker({ prisma });
 startAdminWebhookWorker({ prisma });
 
 function crc32(buf){
