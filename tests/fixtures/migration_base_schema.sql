@@ -5,7 +5,10 @@ CREATE TABLE public."Business" ("id" TEXT PRIMARY KEY);
 CREATE TABLE public."Customer" (
   "id" TEXT PRIMARY KEY,
   "businessId" TEXT NOT NULL,
+  "name" TEXT,
   "phone" TEXT,
+  "email" TEXT,
+  "lastInteractionAt" TIMESTAMP(3),
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE public."PlanRequest" ("id" TEXT PRIMARY KEY);
