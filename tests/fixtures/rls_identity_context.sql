@@ -1940,6 +1940,20 @@ ALTER FUNCTION private.set_admin_platform_setting(TEXT,TEXT) OWNER TO rls_contex
 REVOKE ALL ON FUNCTION private.set_admin_platform_setting(TEXT,TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.set_admin_platform_setting(TEXT,TEXT) TO repute_app_runtime;
 
+CREATE POLICY admin_platform_setting_audit_insert
+  ON public."AuditLog"
+  FOR INSERT TO repute_app_runtime
+  WITH CHECK (
+    "actorUserId" = private.current_request_user_id()
+    AND "action" = 'PLATFORM_SETTINGS_UPDATED'
+    AND "entity" = 'AdminPlatformSetting'
+    AND "entityId" = 'platform'
+    AND private.current_admin_has_permission('PLATFORM_SETTINGS_MANAGE')
+  );
+GRANT INSERT ("id","actorUserId","action","entity","entityId","metadata")
+  ON public."AuditLog" TO repute_app_runtime;
+
+
 
 
 -- Admin invitation acceptance uses a token-hash-only bootstrap surface.
