@@ -64,6 +64,8 @@ on:
       - 'tests/public-assertion-signing.test.js'
       - 'public-request-identity.js'
       - 'tests/public-request-identity.test.js'
+      - 'tests/public-identity-bootstrap.integration.test.js'
+      - 'tests/fixtures/public_identity_bootstrap.sql'
       - 'tests/trial-reminders.test.js'
       - 'tests/announcement-publisher.test.js'
       - 'tests/admin-notifications.test.js'
@@ -130,6 +132,7 @@ jobs:
           node --check db-request-context.js
           node --check public-request-identity.js
           node --check tests/public-request-identity.test.js
+          node --check tests/public-identity-bootstrap.integration.test.js
           node --check worker-db-context.js
           node --check tests/worker-db-context.test.js
           node --check scheduler.js
@@ -240,6 +243,15 @@ jobs:
           ADMIN_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/migration_test
           RUN_RLS_IDENTITY_TEST: 'true'
         run: node --test tests/rls-identity-context.integration.test.js
+      - name: Verify restricted public QR bootstrap resolver on disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://repute_app_runtime:test-only-password@localhost:5432/migration_test
+          ADMIN_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/migration_test
+          PGPASSWORD: postgres
+          RUN_PUBLIC_IDENTITY_BOOTSTRAP_TEST: 'true'
+        run: |
+          psql "postgresql://postgres:postgres@localhost:5432/migration_test" -v ON_ERROR_STOP=1 -f tests/fixtures/public_identity_bootstrap.sql
+          node --test tests/public-identity-bootstrap.integration.test.js
       - name: Run two-business database tenant isolation test
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tenant_test
