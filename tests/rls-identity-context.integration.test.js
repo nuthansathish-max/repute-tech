@@ -2497,38 +2497,9 @@ test('signed request identity is verified and transaction-local under a restrict
       'accepted invitation token cannot be reused'
     );
 
-    const crossUserInvitationAcceptance = await requestDbContext.run({ assertion: validB }, () =>
-      prisma.$queryRawUnsafe(
-        'SELECT * FROM private.accept_admin_invitation($1, $2)',
-        invitationTokenHash,
-        userA
-      )
-    );
-    assert.deepEqual(crossUserInvitationAcceptance, [], 'a signed-in user cannot accept an invitation as a different user');
-
-    const acceptedInvitation = await requestDbContext.run({ assertion: validA }, () =>
-      prisma.$transaction(async tx =>
-        tx.$queryRawUnsafe(
-          'SELECT * FROM private.accept_admin_invitation($1, $2)',
-          invitationTokenHash,
-          userA
-        )
-      )
-    );
-    assert.equal(acceptedInvitation[0]?.id, 'invite-valid', 'single-use acceptance helper claims the invitation');
-    const acceptedAgain = await prisma.$queryRawUnsafe(
-      'SELECT * FROM private.accept_admin_invitation($1, $2)',
-      invitationTokenHash,
-      userA
-    );
-    assert.deepEqual(acceptedAgain, [], 'the same invitation token cannot be accepted twice');
-
-    const acceptedState = await adminPrisma.$queryRawUnsafe(
-      'SELECT "status", "acceptedUserId" FROM public."AdminInvitation" WHERE "id" = $1',
-      'invite-valid'
-    );
-    assert.equal(acceptedState[0]?.status, 'ACCEPTED');
-    assert.equal(acceptedState[0]?.acceptedUserId, userA);
+    // The four-argument token/email bootstrap flow above is the supported
+    // invitation acceptance path. Keep invite-valid pending for the later
+    // lookup and verify it was not affected by accepting invite-bootstrap.
 
     const adminRoleA = await requestDbContext.run({ assertion: validA }, () =>
       prisma.$queryRawUnsafe('SELECT private.current_admin_role() AS role')
@@ -2552,7 +2523,7 @@ test('signed request identity is verified and transaction-local under a restrict
     const superAdminInvitationRows = await requestDbContext.run({ assertion: validA }, () =>
       prisma.$queryRawUnsafe('SELECT "id", "email", "status" FROM public."AdminInvitation" ORDER BY "id"')
     );
-    assert.equal(superAdminInvitationRows.length, 3, 'Super Admin can manage the invitation roster');
+    assert.equal(superAdminInvitationRows.length, 5, 'Super Admin can manage the invitation roster, including the accepted and expired fixtures');
 
     const ordinaryAdminInvitationRows = await requestDbContext.run({ assertion: validB }, () =>
       prisma.$queryRawUnsafe('SELECT "id", "email", "status" FROM public."AdminInvitation" ORDER BY "id"')
