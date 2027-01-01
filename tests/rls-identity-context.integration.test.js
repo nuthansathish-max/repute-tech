@@ -575,7 +575,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'platformName', 'unauthorized change'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|permission required|not authorized|P2010/i,
       'ordinary Admin cannot invoke the restricted platform settings writer'
     );
 
