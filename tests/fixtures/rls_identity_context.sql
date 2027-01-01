@@ -2264,6 +2264,13 @@ CREATE POLICY admin_plan_request_overview_owner_select
     private.current_admin_has_permission('TENANTS_VIEW')
     OR private.current_admin_has_permission('TENANTS_MANAGE')
   );
+CREATE POLICY admin_plan_request_billing_owner_select
+  ON public."PlanRequest"
+  FOR SELECT TO rls_context_owner
+  USING (
+    private.current_admin_has_permission('BILLING_TIERS_VIEW')
+    OR private.current_admin_has_permission('BILLING_TIERS_MANAGE')
+  );
 GRANT SELECT ("id","name","type","slug","isOpen","createdAt","adminFeatureFlags")
   ON public."Business" TO rls_context_owner;
 GRANT SELECT ("id","businessId","userId","role")
@@ -2372,9 +2379,16 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'billing tier view permission required' USING ERRCODE = '42501';
   END IF;
-  SELECT COALESCE(
-    jsonb_agg(to_jsonb(plan) ORDER BY plan."price" ASC),
-    '[]'::JSONB
+  SELECT jsonb_build_object(
+    'plans', COALESCE(
+      jsonb_agg(to_jsonb(plan) ORDER BY plan."price" ASC),
+      '[]'::JSONB
+    ),
+    'pending', (
+      SELECT COUNT(*)::INTEGER
+        FROM public."PlanRequest"
+       WHERE "status" = 'PENDING'
+    )
   )
     INTO catalog
     FROM public."PlanCatalog" AS plan;
