@@ -85,3 +85,10 @@ The webhook config, disable and test routes also have guarded helper paths behin
 `GET /api/admin/audit` now has a guarded request-RLS path through `private.get_admin_audit_logs()`. The helper requires `AUDIT_LOGS_VIEW`, returns the latest 100 audit rows with metadata and actor display names, and uses column-limited helper-owner reads. Direct request-role reads from AuditLog remain blocked. Tests verify Super Admin access, denial for an ordinary Admin without audit permission, and denial of direct AuditLog reads.
 
 The route uses `RLS_ADMIN_AUDIT_ENABLED`, which remains off until the matching production migration and restricted runtime identity are prepared and approved. The helper and policy are disposable-fixture validation only at this stage.
+
+
+## Admin tenant overview read path — disposable RLS tranche (2027-01-01)
+
+`GET /api/admin/businesses` now has a guarded path through `private.get_admin_businesses_overview()`. The helper checks `TENANTS_VIEW` or `TENANTS_MANAGE` and returns the exact list fields used by the dashboard: business identity/status, feature flags, member count, owner display name/email, subscription summary, pending plan-request count and current Admin role. The helper owner has column-limited reads on Business, BusinessMember, Subscription and PlanRequest; direct Admin request reads of Business remain denied while existing business-member tenant policies are unchanged.
+
+The route uses `RLS_ADMIN_TENANTS_LIST_ENABLED`, which remains off until the matching production migration and restricted runtime identity are prepared and approved. The helper/policies are disposable-fixture validation only.
