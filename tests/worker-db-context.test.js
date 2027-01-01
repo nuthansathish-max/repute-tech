@@ -114,6 +114,7 @@ test('worker registry maps every background worker to a distinct least-privilege
     'AdminPushDelivery',
     'AdminPushSubscriptionCleanup'
   ]);
+  assert.deepEqual(getWorkerDbContextConfig('admin_push_enqueue').scopes, ['AdminPushEnqueue']);
   assert.deepEqual(getWorkerDbContextConfig('platform_trial_alert').scopes, ['PlatformTrialAlertScan']);
   assert.equal(getWorkerDbContextConfig('unknown_worker'), null);
 });
