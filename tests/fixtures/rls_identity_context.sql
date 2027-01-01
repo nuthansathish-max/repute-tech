@@ -725,7 +725,8 @@ CREATE POLICY admin_push_enqueue_delivery_insert
     AND "lastError" IS NULL
     AND "acceptedAt" IS NULL
   );
-GRANT INSERT ON public."AdminPushDelivery" TO repute_app_runtime;
+GRANT INSERT ("id","eventKey","userId","endpoint","p256dh","auth","payload")
+  ON public."AdminPushDelivery" TO repute_app_runtime;
 GRANT SELECT ("eventKey","endpoint","userId","p256dh","auth","status","attempts","lastError","acceptedAt")
   ON public."AdminPushDelivery" TO repute_app_runtime;
 -- ON CONFLICT needs SELECT on its unique-key columns; RLS still hides all rows.
