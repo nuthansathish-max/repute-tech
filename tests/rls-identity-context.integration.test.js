@@ -754,6 +754,103 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(completedFirstClaim, firstClaimRows,
       'only one webhook worker session receives the delivery claim');
 
+    const actualPushRows = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "id","userId","endpoint","status","attempts" FROM public."AdminPushDelivery" WHERE "id" = $1',
+        'actual-admin-push-delivery'
+      )
+    );
+    assert.deepEqual(actualPushRows, [{
+      id: 'actual-admin-push-delivery',
+      userId: 'admin-user-a',
+      endpoint: 'https://push.example.test/actual-expired',
+      status: 'PENDING',
+      attempts: 0
+    }], 'push worker can read its real delivery row and required transport fields');
+
+    await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'UPDATE public."AdminPushDelivery" SET "status" = $1, "attempts" = $2, "lastError" = $3, "acceptedAt" = CURRENT_TIMESTAMP, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = $4',
+        'ACCEPTED', 1, null, 'actual-admin-push-delivery'
+      )
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'UPDATE public."AdminPushDelivery" SET "userId" = $1 WHERE "id" = $2',
+          'forged-recipient', 'actual-admin-push-delivery'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'push worker cannot rewrite a real delivery recipient'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."AdminPushDelivery" ("id","eventKey","userId","endpoint","p256dh","auth","payload") VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)',
+          'actual-forged-delivery', 'forged-event', 'admin-user-b', 'https://push.example.test/forged',
+          'p256dh', 'auth', '{}'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'push worker cannot create a real delivery or bypass request-side enqueue authorization'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'DELETE FROM public."AdminPushDelivery" WHERE "id" = $1',
+          'actual-admin-push-delivery'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'push worker cannot delete real delivery history'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'UPDATE public."AdminPushSubscription" SET "endpoint" = $1 WHERE "id" = $2',
+          'https://attacker.example.test/', 'actual-admin-push-subscription'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'push worker cannot edit real subscription configuration'
+    );
+
+    const activeActualEndpoints = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT "endpoint" FROM public."AdminPushSubscription" ORDER BY "endpoint"')
+    );
+    assert.deepEqual(activeActualEndpoints, [],
+      'push worker cannot enumerate real active subscription endpoints');
+
+    await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'UPDATE public."AdminPushDelivery" SET "status" = $1 WHERE "id" = $2',
+        'EXPIRED', 'actual-admin-push-delivery'
+      )
+    );
+    const expiredActualEndpoints = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT "endpoint" FROM public."AdminPushSubscription" ORDER BY "endpoint"')
+    );
+    assert.deepEqual(expiredActualEndpoints, [{ endpoint: 'https://push.example.test/actual-expired' }],
+      'real subscription policy exposes only the endpoint attached to the worker expired delivery');
+
+    const actualExpiredCleanup = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'DELETE FROM public."AdminPushSubscription" WHERE "endpoint" = $1',
+        'https://push.example.test/actual-expired'
+      )
+    );
+    assert.equal(actualExpiredCleanup, 1,
+      'push worker can remove the exact real subscription for its expired delivery');
+    const unrelatedActualCleanup = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'DELETE FROM public."AdminPushSubscription" WHERE "endpoint" = $1',
+        'https://push.example.test/unrelated'
+      )
+    );
+    assert.equal(unrelatedActualCleanup, 0,
+      'push worker cannot remove an unrelated real subscription');
+
     const trialWorkerClaims = await requestDbContext.run({ assertion: workerToken }, () =>
       scopedPrisma.$queryRawUnsafe(
         'SELECT private.current_worker_name() AS worker_name, private.worker_has_scope($1) AS allowed_scope, private.worker_has_scope($2) AS denied_scope',
