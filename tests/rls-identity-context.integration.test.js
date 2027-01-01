@@ -2471,6 +2471,13 @@ test('signed request identity is verified and transaction-local under a restrict
       'runtime role cannot directly read Admin invitation token records'
     );
 
+    const pendingInvitationState = await adminPrisma.$queryRawUnsafe(
+      'SELECT "id","status","expiresAt" FROM public."AdminInvitation" WHERE "id" = $1',
+      'invite-valid'
+    );
+    assert.equal(pendingInvitationState.length, 1, 'the independent invite-valid fixture remains present');
+    assert.equal(pendingInvitationState[0].status, 'PENDING',
+      'the independent invite-valid fixture remains pending after the separate bootstrap invitation is accepted');
     const invitationLookup = await prisma.$queryRawUnsafe(
       'SELECT * FROM private.lookup_admin_invitation($1)',
       invitationTokenHash
