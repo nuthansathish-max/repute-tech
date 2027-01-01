@@ -604,6 +604,41 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(updatedPlatformSetting, [{ value: 'Updated by Super Admin' }],
       'Super Admin can update platform settings through the guarded upsert');
 
+    await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'INSERT INTO public."AuditLog" ("id","actorUserId","action","entity","entityId","metadata") VALUES ($1,$2,$3,$4,$5,$6::jsonb)',
+        'platform-settings-audit-a', userA, 'PLATFORM_SETTINGS_UPDATED',
+        'AdminPlatformSetting', 'platform', JSON.stringify({ keys: ['platformTagline'] })
+      )
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: validB }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."AuditLog" ("id","actorUserId","action","entity","entityId","metadata") VALUES ($1,$2,$3,$4,$5,$6::jsonb)',
+          'platform-settings-audit-b', userB, 'PLATFORM_SETTINGS_UPDATED',
+          'AdminPlatformSetting', 'platform', JSON.stringify({ keys: ['platformTagline'] })
+        )
+      ),
+      /row-level security|not authorized|P2010/i,
+      'ordinary Admin cannot forge platform settings audit events'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: validA }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."AuditLog" ("id","actorUserId","action","entity","entityId","metadata") VALUES ($1,$2,$3,$4,$5,$6::jsonb)',
+          'platform-settings-audit-forged', userA, 'OTHER_ACTION',
+          'OtherEntity', 'other', JSON.stringify({})
+        )
+      ),
+      /row-level security|not authorized|P2010/i,
+      'Super Admin platform settings audit scope cannot be reused for unrelated audit events'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'DELETE FROM public."AuditLog" WHERE "id"=$1',
+      'platform-settings-audit-a'
+    );
+
+
     const ownerSessionRowsA = await contextOwnerRows({
       assertion: validA,
       query: 'SELECT id FROM public."Session" ORDER BY id'
