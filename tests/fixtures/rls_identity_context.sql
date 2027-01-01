@@ -691,15 +691,14 @@ CREATE POLICY admin_push_enqueue_delivery_insert
   WITH CHECK (
     private.current_worker_name() = 'admin_push_enqueue'
     AND private.worker_has_scope('AdminPushEnqueue')
-    AND EXISTS (
-      SELECT 1
-        FROM public."AdminPushSubscription" AS subscription
-        JOIN public."AdminAccess" AS access
-          ON access."userId" = subscription."userId"
-       WHERE subscription."userId" = public."AdminPushDelivery"."userId"
-         AND subscription."endpoint" = public."AdminPushDelivery"."endpoint"
-         AND subscription."p256dh" = public."AdminPushDelivery"."p256dh"
-         AND subscription."auth" = public."AdminPushDelivery"."auth"
+    AND "userId" IN (
+      SELECT access."userId"
+        FROM public."AdminAccess" AS access
+        JOIN public."AdminPushSubscription" AS subscription
+          ON subscription."userId" = access."userId"
+       WHERE subscription."endpoint" = "endpoint"
+         AND subscription."p256dh" = "p256dh"
+         AND subscription."auth" = "auth"
          AND subscription."enabled" = TRUE
          AND access."isActive" = TRUE
          AND access."role" IN ('ADMIN','SUPER_ADMIN')
