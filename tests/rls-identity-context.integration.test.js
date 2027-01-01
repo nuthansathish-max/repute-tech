@@ -713,17 +713,20 @@ test('signed request identity is verified and transaction-local under a restrict
       })
     );
     const firstClaimRows = await firstClaimLocked;
-    assert.deepEqual(firstClaimRows, [{
-      id: 'webhook-delivery-claim',
-      status: 'SENDING',
-      attempts: 1
-    }], 'first webhook worker session claims the pending delivery');
-    const secondClaimRows = await requestDbContext.run({ assertion: webhookWorkerToken }, () =>
-      scopedPrisma.$transaction(tx => claimWebhookDelivery(tx))
-    );
-    assert.deepEqual(secondClaimRows, [],
-      'a second independent database transaction skips the row locked by the first webhook worker');
-    releaseFirstWebhookClaim();
+    try {
+      assert.deepEqual(firstClaimRows, [{
+        id: 'webhook-delivery-claim',
+        status: 'SENDING',
+        attempts: 1
+      }], 'first webhook worker session claims the pending delivery');
+      const secondClaimRows = await requestDbContext.run({ assertion: webhookWorkerToken }, () =>
+        scopedPrisma.$transaction(tx => claimWebhookDelivery(tx))
+      );
+      assert.deepEqual(secondClaimRows, [],
+        'a second independent database transaction skips the row locked by the first webhook worker');
+    } finally {
+      releaseFirstWebhookClaim();
+    }
     const completedFirstClaim = await firstWebhookClaim;
     assert.deepEqual(completedFirstClaim, firstClaimRows,
       'only one webhook worker session receives the delivery claim');
