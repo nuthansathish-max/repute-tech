@@ -176,3 +176,16 @@ Implemented on `feature/rls-rollout-preparation`:
 - Disposable PostgreSQL integration coverage checks successful Super Admin updates, view-only delegated Admin denial, missing-tenant behavior, and denial of direct runtime UPDATE.
 
 This is the first isolated mutation tranche only. Feature flags and password reset remain on their existing paths pending their own narrowly scoped helpers and tests. Audit logging and the business-closed push event remain in the route after a successful helper result.
+
+### Second tenant mutation helper: feature controls
+
+Implemented on `feature/rls-rollout-preparation`:
+
+- `private.set_admin_business_feature_flag(TEXT, TEXT, BOOLEAN)` is SECURITY DEFINER, owned by `rls_context_owner`, revoked from PUBLIC, and executable by the restricted runtime role.
+- It rechecks `FEATURE_FLAGS_MANAGE` in the database and accepts only the existing Admin feature catalog: GOOGLE, WHATSAPP, AI, REVIEWS, ORDERS, MENU, QR, and BILLING.
+- It changes only the named key in the requested Business row's `adminFeatureFlags` JSONB, preserving all other feature values.
+- The helper owner receives only `UPDATE(adminFeatureFlags)` plus a matching RLS update policy. Direct request-role updates remain unavailable.
+- The feature route uses this helper only when `RLS_ADMIN_TENANT_MUTATIONS_ENABLED=true`; the legacy Prisma path remains the default while the flag is off.
+- Integration coverage checks Super Admin success, per-key update behavior, missing tenant, delegated Admin denial, unsupported feature rejection, and direct update denial.
+
+The existing WhatsApp connection status side effect remains in the route and is not covered by this Business feature-flag helper. It needs a separately scoped connection helper before the runtime mutation flag can be enabled for WhatsApp operations. Audit logging and push notification behavior remain in the route.
