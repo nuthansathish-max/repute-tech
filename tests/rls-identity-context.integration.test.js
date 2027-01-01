@@ -337,8 +337,17 @@ test('signed request identity is verified and transaction-local under a restrict
       'actual-webhook-audit', 'admin-user-a', 'ADMIN_CHANGED', 'AdminAccess', 'admin-user-a', JSON.stringify({ changed: 'role' })
     );
     await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."AdminWebhookEndpoint" ("id","url","secret","enabled","lastEventAt") VALUES ($1,$2,$3,FALSE,$4)',
+      'disabled-webhook-endpoint', 'https://hooks.example.test/disabled', 'disabled-webhook-secret', new Date(Date.now() - 60_000)
+    );
+    await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."AdminWebhookDelivery" ("id","endpointId","auditId","eventType","payload","status","attempts","nextAttemptAt") VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,CURRENT_TIMESTAMP)',
       'actual-webhook-delivery', 'actual-webhook-endpoint', 'actual-webhook-audit', 'ADMIN_CHANGED',
+      JSON.stringify({ event: 'ADMIN_CHANGED', id: 'actual-webhook-audit' }), 'PENDING', 0
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."AdminWebhookDelivery" ("id","endpointId","auditId","eventType","payload","status","attempts","nextAttemptAt") VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,CURRENT_TIMESTAMP)',
+      'disabled-webhook-delivery', 'disabled-webhook-endpoint', 'actual-webhook-audit', 'ADMIN_CHANGED',
       JSON.stringify({ event: 'ADMIN_CHANGED', id: 'actual-webhook-audit' }), 'PENDING', 0
     );
     await adminPrisma.$executeRawUnsafe(
@@ -1238,6 +1247,19 @@ test('signed request identity is verified and transaction-local under a restrict
         'actual-webhook-endpoint'
       )
     );
+    const visibleWebhookEndpoints = await requestDbContext.run({ assertion: webhookWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT "id" FROM public."AdminWebhookEndpoint"')
+    );
+    assert.deepEqual(visibleWebhookEndpoints, [{ id: 'actual-webhook-endpoint' }],
+      'webhook worker cannot inspect disabled endpoint secrets');
+    const disabledWebhookDeliveryRows = await requestDbContext.run({ assertion: webhookWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "id" FROM public."AdminWebhookDelivery" WHERE "id" = $1',
+        'disabled-webhook-delivery'
+      )
+    );
+    assert.deepEqual(disabledWebhookDeliveryRows, [],
+      'webhook worker cannot inspect or claim deliveries for disabled endpoints');
     await assert.rejects(
       requestDbContext.run({ assertion: webhookWorkerToken }, () =>
         scopedPrisma.$executeRawUnsafe(
@@ -2385,6 +2407,8 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminWebhookDelivery" WHERE "id" = $1', 'actual-webhook-delivery').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AuditLog" WHERE "id" = $1', 'actual-webhook-audit').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminWebhookEndpoint" WHERE "id" = $1', 'actual-webhook-endpoint').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminWebhookDelivery" WHERE "id" = $1', 'disabled-webhook-delivery').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminWebhookEndpoint" WHERE "id" = $1', 'disabled-webhook-endpoint').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."Notification" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."ReviewSyncLog" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."Review" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
