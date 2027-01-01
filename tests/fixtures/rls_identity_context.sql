@@ -537,7 +537,9 @@ GRANT SELECT ON public.rls_test_platform_trial_resource TO repute_app_runtime;
 CREATE TABLE public.rls_test_admin_push_delivery_resource (
   id TEXT PRIMARY KEY,
   worker_name TEXT NOT NULL,
-  body TEXT NOT NULL
+  payload TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  attempts INTEGER NOT NULL DEFAULT 0
 );
 ALTER TABLE public.rls_test_admin_push_delivery_resource ENABLE ROW LEVEL SECURITY;
 CREATE POLICY rls_test_admin_push_delivery_select
@@ -558,7 +560,7 @@ CREATE POLICY rls_test_admin_push_delivery_update
     worker_name = private.current_worker_name()
     AND private.worker_has_scope('AdminPushDelivery')
   );
-GRANT SELECT, UPDATE ON public.rls_test_admin_push_delivery_resource TO repute_app_runtime;
+GRANT SELECT ("id","payload","status","attempts"), UPDATE ("status","attempts") ON public.rls_test_admin_push_delivery_resource TO repute_app_runtime;
 
 CREATE TABLE public.rls_test_admin_push_subscription_resource (
   id TEXT PRIMARY KEY,
