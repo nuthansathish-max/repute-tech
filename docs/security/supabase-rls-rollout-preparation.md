@@ -909,3 +909,14 @@ The Admin push delivery worker tests cover delegation and overlapping-pass preve
 
 
 The Admin push delivery fixture has since been tightened to column-level privileges: it may read only delivery identity/transport/payload/attempt fields and update only delivery status, attempts, error, accepted/retry timestamps. It cannot rewrite recipient or payload columns, insert arbitrary outbox rows, or delete delivery history. Push subscription configuration is not enumerable or editable by this worker; it receives only a row-scoped DELETE capability for an expired endpoint after provider 404/410. The latest disposable PostgreSQL run is being checked against these stricter boundaries.
+
+
+### Admin push RLS fixture verification (2027-01-01)
+
+The disposable push-subscription fixture now includes a row-scoped SELECT policy for the worker's identity columns only (`id`, `worker_name`) plus DELETE. This is needed because PostgreSQL applies SELECT visibility to rows being deleted when the statement filters by a row key. The worker still has no SELECT privilege on the endpoint column and no UPDATE privilege on subscription configuration. The integration test verifies that selecting endpoint configuration is denied, own-row cleanup succeeds, and a different worker's row remains invisible and cannot be deleted.
+
+The complete Admin security workflow passed on commit `c5bebbf94a12721cdc5811280be5ed462044524b` (run `53089846701`, 2027-01-01). Successful steps included dependency vulnerability audits, JavaScript syntax, Prisma schema validation, disposable SQL migrations, signed worker assertion contract, signed RLS identity integration, two-business tenant isolation, trial reminders, announcement publisher, webhook worker, Admin push worker/notification, Admin access, password recovery/invitation, RBAC, public route registration, tenant authorization, and security/error-page tests.
+
+A read-only audit of every asset in the explicit `PUBLIC_FRONTEND_ASSETS` allowlist found no matches for common backend-secret patterns such as Supabase secret/service-role keys, database URLs, VAPID private keys, Resend API keys, OpenAI API keys, private-key PEM headers, or common live secret prefixes. This is a pattern-based source audit, not a credential-scanning service or proof that no secret has ever been committed. The static-serving tests also deny backend modules, schema/project files, dotfiles, and path-traversal attempts.
+
+This successful run verifies the disposable test harness and current source tests only. It does not activate request or worker assertions, apply production RLS policies/grants, configure signing keys, validate production runtime roles, run a production backup/restore drill, or authorize deployment.
