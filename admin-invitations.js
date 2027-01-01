@@ -400,8 +400,8 @@ function install(app) {
           else if (!account.passwordHash) account = await tx.user.update({ where: { id: account.id }, data: { passwordHash: hashPassword(password) } });
 
           const accepted = await tx.$queryRawUnsafe(
-            'SELECT "id","invitedByUserId" FROM private.accept_admin_invitation($1,$2,$3)',
-            digest, account.id, newId()
+            'SELECT "id","invitedByUserId" FROM private.accept_admin_invitation($1,$2,$3,$4)',
+            digest, account.id, newId(), newId()
           );
           if (!accepted?.length) {
             const error = new Error('This invitation is invalid or has expired.');
@@ -436,7 +436,9 @@ function install(app) {
             await tx.session.create({ data: { tokenHash: tokenHash(invitationSessionToken), userId: account.id, expiresAt: invitationSessionExpiresAt } });
           }
         }
-        await tx.auditLog.create({ data: { actorUserId: account.id, action: 'ADMIN_INVITATION_ACCEPTED_PENDING_APPROVAL', entity: 'AdminInvitation', entityId: invite.id, metadata: { invitedByUserId: invite.invitedByUserId } } });
+        if (!rlsInvitationBootstrapEnabled) {
+          await tx.auditLog.create({ data: { actorUserId: account.id, action: 'ADMIN_INVITATION_ACCEPTED_PENDING_APPROVAL', entity: 'AdminInvitation', entityId: invite.id, metadata: { invitedByUserId: invite.invitedByUserId } } });
+        }
         return account;
       });
       if (!user) return res.status(400).json({ error: 'This invitation is invalid or has expired.' });
