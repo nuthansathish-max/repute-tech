@@ -101,7 +101,7 @@ export function assertWorkerDbContextConfiguration({
   return { enabled: true, workerCount: Object.keys(WORKER_CONFIG).length };
 }
 
-export async function assertRestrictedRlsRuntimeRole(prisma) {
+export async function assertRestrictedRlsRuntimeRole(prisma, { workerEnabled = false } = {}) {
   if (!prisma || typeof prisma.$queryRawUnsafe !== 'function') {
     throw new TypeError('A Prisma client is required to verify the restricted RLS runtime role.');
   }
@@ -116,13 +116,48 @@ export async function assertRestrictedRlsRuntimeRole(prisma) {
               WHERE namespace.nspname = 'public'
                 AND relation.relkind IN ('r','p')
                 AND relation.relowner = runtime_role.oid
-           ) AS owns_public_tables
+           ) AS owns_public_tables,
+           to_regprocedure('private.assertion_claims()') IS NOT NULL AS has_assertion_claims,
+           to_regprocedure('private.lookup_session_identity(text)') IS NOT NULL AS has_session_lookup,
+           to_regprocedure('private.current_request_user_id()') IS NOT NULL AS has_request_user_identity,
+           to_regprocedure('private.current_admin_role()') IS NOT NULL AS has_admin_role,
+           to_regprocedure('private.current_admin_has_permission(text)') IS NOT NULL AS has_admin_permission_check,
+           to_regprocedure('private.lookup_admin_invitation(text)') IS NOT NULL AS has_invitation_lookup,
+           to_regprocedure('private.accept_admin_invitation(text,text,text,text)') IS NOT NULL AS has_invitation_acceptance,
+           to_regprocedure('private.create_invitation_session(text,text,text,text,timestamp with time zone)') IS NOT NULL AS has_invitation_session,
+           to_regprocedure('private.get_own_admin_push_delivery_status()') IS NOT NULL AS has_admin_push_status,
+           to_regprocedure('private.set_admin_platform_setting(text,text)') IS NOT NULL AS has_platform_setting_writer,
+           to_regprocedure('private.current_worker_name()') IS NOT NULL AS has_worker_identity,
+           to_regprocedure('private.worker_has_scope(text)') IS NOT NULL AS has_worker_scope
       FROM pg_roles AS runtime_role
      WHERE runtime_role.rolname = current_user
   `);
   const role = rows?.[0];
   if (!role || role.is_superuser === true || role.bypasses_rls === true || role.owns_public_tables === true) {
     throw new Error('RLS request and worker contexts require a non-superuser runtime role without BYPASSRLS or public-table ownership.');
+  }
+
+  const required = [
+    ['has_assertion_claims', 'private.assertion_claims()'],
+    ['has_session_lookup', 'private.lookup_session_identity(text)'],
+    ['has_request_user_identity', 'private.current_request_user_id()'],
+    ['has_admin_role', 'private.current_admin_role()'],
+    ['has_admin_permission_check', 'private.current_admin_has_permission(text)'],
+    ['has_invitation_lookup', 'private.lookup_admin_invitation(text)'],
+    ['has_invitation_acceptance', 'private.accept_admin_invitation(text,text,text,text)'],
+    ['has_invitation_session', 'private.create_invitation_session(text,text,text,text,timestamp with time zone)'],
+    ['has_admin_push_status', 'private.get_own_admin_push_delivery_status()'],
+    ['has_platform_setting_writer', 'private.set_admin_platform_setting(text,text)']
+  ];
+  if (workerEnabled) {
+    required.push(
+      ['has_worker_identity', 'private.current_worker_name()'],
+      ['has_worker_scope', 'private.worker_has_scope(text)']
+    );
+  }
+  const missing = required.filter(([field]) => role[field] !== true).map(([, name]) => name);
+  if (missing.length) {
+    throw new Error('RLS runtime database helpers are incomplete: ' + missing.join(', '));
   }
   return { roleName: role.role_name };
 }
