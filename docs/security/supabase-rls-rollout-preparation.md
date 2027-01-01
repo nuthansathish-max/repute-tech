@@ -799,3 +799,38 @@ The isolated PostgreSQL fixture now enforces worker identity independently of th
 - These changes are confined to the test fixture and test harness. No production SQL, runtime scheduler, environment variable, credential, grant, policy, or deployment was changed.
 
 Verification status: the GitHub push workflow has not yet been confirmed for the latest fixture/test commits. Until CI runs the SQL fixture and integration suite against disposable PostgreSQL, treat this as implemented source/test coverage but not yet a passing database proof. Runtime worker integration remains blocked on that result and the per-worker table/action allowlists.
+
+
+### Per-worker table/action isolation inventory (2027-01-01)
+
+This is a read-only source audit of the active scheduler functions and their direct helper calls on `feature/rls-rollout-preparation`. It defines a candidate minimum database capability set for the next disposable-PostgreSQL tests; it is not a grant script or proof that every nested helper has been exhaustively traced. The workers still use the shared Prisma client and must not be wired to signed worker assertions until the boundaries below are implemented and tested.
+
+| Worker / responsibility | Candidate minimum reads | Candidate minimum writes | Explicitly excluded capabilities |
+| --- | --- | --- | --- |
+| Review synchronization | `Location`, `GoogleConnection`, `Business`, `BusinessMember`, and review rows needed by `reviewPipeline.js` | Refresh only the required Google connection token fields; create/update `Review`; update `Location.lastReviewSyncAt`; create `ReviewSyncLog`; create business-member `Notification` rows | Admin permission/configuration changes; customer, order, payment, subscription, plan, or announcement mutation |
+| Platform trial-ending alert scan (currently embedded in review scheduler) | `Subscription` with related `Business.name` | Request-side push outbox enqueue only, through the separately authorized enqueue path | Review/Google credential access; webhook endpoint or delivery mutation; direct push sending |
+| Trial reminder delivery | `Subscription`; related `Business`; owner-role `BusinessMember` rows | Claim a unique `TrialReminderDelivery` key and create the corresponding `Notification` rows in the same transaction | Review, Google, Admin access, announcement, customer, order, payment, or push-subscription mutation |
+| Announcement publication | Due `AdminAnnouncement`; audience-dependent `Business`, `Subscription`, and `PlanRequest` data; owner `BusinessMember`; existing matching `Notification` rows | Lock/update due announcement state, create deduplicated `Notification` rows, and mark expired announcements | Editing announcement content/audience/schedule; Admin user/permission changes; webhook/push configuration; customer/order/payment operations |
+| Admin webhook event collection and delivery | Enabled `AdminWebhookEndpoint` including secret/cursor; eligible `AuditLog` rows; due `AdminWebhookDelivery` rows | Insert deduplicated webhook delivery rows; advance endpoint event cursor; update delivery attempt/result/retry fields | Endpoint URL/secret/enabled configuration; audit-log creation/update/delete; Admin permissions; business/customer/order/payment mutation |
+| Admin push delivery | Due `AdminPushDelivery` rows | Claim/recover delivery rows; update delivery/retry state; delete only the matching `AdminPushSubscription` after provider 404/410 | Creating/editing push subscriptions; reading or changing Admin permissions; arbitrary outbox creation; webhook endpoint/audit mutation |
+| Request-side Admin push enqueue (not a worker) | Eligible `AdminAccess` rows and enabled `AdminPushSubscription` rows for active Admin/Super Admin recipients | Insert deduplicated `AdminPushDelivery` outbox rows | Must not be granted to the delivery worker as a way to authorize recipients or create arbitrary endpoints; must remain under request identity and server-side event authorization |
+
+#### Source-level findings that affect the isolation design
+
+- `scheduler.js` currently combines a platform trial-ending scan with Google review synchronization in one timer. Split these into separate entry points before assigning worker identities; otherwise either identity would need the union of both access sets.
+- The review scheduler calls `syncLocationReviews()` / `mockSyncLocationReviews()` and separately writes member notifications and review-sync failure logs. The direct operations observed in `reviewPipeline.js` include GoogleConnection updates, Review reads/updates/creates, Location updates, ReviewSyncLog creation, and Location lookup. Re-audit nested helpers and actual Prisma model names before converting this candidate matrix into SQL privileges.
+- Trial reminder delivery already places its unique delivery claim and notification creation inside one Prisma interactive transaction. Preserve that atomicity, and test that the worker cannot claim one business while notifying a user who is not an owner of that business.
+- Announcement publication locks each announcement row, reads audience relationships, deduplicates notifications, and updates publication state in a transaction. Its final expiry update is a separate write. Tests must cover concurrent scheduler instances, expiry races, and notification idempotency; decide whether expiry updates need a separate narrow operation or should move into a bounded transaction.
+- The webhook timer is currently embedded in `admin-management.js`, starts after a five-second delay, and repeats every ten seconds. It calls request-side `queueAdminPushEvent()` on the first webhook failure and then calls `dispatchAdminPushQueue()`. Extract the webhook collector/delivery loop and make the push outbox handoff explicit before assigning principals. A worker must not inherit the Admin HTTP handlers' endpoint-configuration permissions.
+- The push queue currently combines recipient selection/outbox insertion with an immediate call to the delivery function. Preserve the request-side enqueue authorization while making delivery a separate worker-scoped operation. A worker-only identity must not be accepted by the enqueue path as a substitute for an authenticated Admin event source.
+- Candidate scopes should be action-specific rather than broad table labels (for example, separate select, insert, update-column, and delete capabilities where supported). Row ownership and relationship checks remain necessary even after table/action allowlists are in place.
+
+#### Next disposable test tranche
+
+1. Add a per-worker operation matrix fixture with explicit allow and deny cases for each worker, including attempts against unrelated Admin, tenant, customer, order, and payment tables.
+2. Test that each worker key can request only its database-owned scope set and that the database denies operations outside that worker's action allowlist even when a correctly signed assertion is presented.
+3. Add request-identity tests for push enqueue separately from worker-identity tests for delivery; include inactive Admin recipient rejection and endpoint tampering attempts.
+4. Add concurrency/idempotency tests for trial reminder claims, announcement publication, webhook delivery claims, and push delivery claims/recovery.
+5. Only after the disposable database tests pass, extract the mixed worker responsibilities and wire transaction-scoped worker assertions in isolated runtime tests. Do not enable production RLS or alter production grants, keys, settings, or deployments as part of this tranche.
+
+No runtime code, SQL migration, grant, policy, credential, environment variable, production database, merge, or deployment was changed for this inventory.
