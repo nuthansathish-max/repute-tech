@@ -1105,3 +1105,12 @@ Startup now fails closed if worker RLS is enabled without request RLS, a restric
 The complete Admin security workflow passed on commit `333f37788fa0cf46d001745210bb89714515c757` (run `53095203488`, 2027-01-01). This included signed worker assertions, worker-context startup validation, the expanded disposable RLS integration suite, tenant isolation, trial reminder, review sync, announcement, webhook, push delivery, platform trial alert, Admin push notification, Admin RBAC, auth/recovery, and security/error-page tests.
 
 This is still a preparation and validation branch. The actual production worker registry/functions/policies have not been migrated or activated; production database grants, policies, keys, Render environment, merge, and deployment remain untouched. Before enabling either RLS flag, the production migration must be reviewed and applied with a dedicated restricted runtime role, per-worker secrets/key IDs must be installed, and the role/schema checks must be verified against the actual runtime connection. User-facing Admin table policies and full startup-chain coverage remain separate rollout gates.
+
+
+### Production startup-chain ordering check (2027-01-01)
+
+The production import-graph test now also verifies that the configured `production.js` → `bootstrap.js` → `server.js` → `server (1).js` path performs the restricted-role and worker-key preflight before importing `admin-management.js` (which starts Admin workers), installs request identity middleware before the business routes, registers the review/trial/announcement schedulers, and does not let the business `/api/notifications` route trigger global announcement publication. It also verifies the Admin announcement route and webhook push handoff use the scoped worker wrappers.
+
+The startup-chain and full security workflow passed on commit `6bd899272c9c72e1d3658b9dbd604e2ba693d2a7` (run `53095391124`, 2027-01-01).
+
+This is a static production import/order proof, not a live production-like HTTP boot against a restricted runtime role. The full live startup test still belongs after a disposable restricted-role migration is authored and reviewed. The separate legacy `bootstrap (1).js` path remains outside the configured production import graph and has not been deleted or modified.
