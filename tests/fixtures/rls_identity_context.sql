@@ -2196,13 +2196,27 @@ CREATE POLICY rls_admin_access_invitation_bootstrap_update
          AND invitation."invitedByUserId" = public."AdminAccess"."grantedByUserId"
     )
   );
--- rls_context_owner is NOLOGIN and has no role memberships. The only
--- SECURITY DEFINER function that deletes AdminPermission is accept_admin_invitation;
--- its DELETE predicate is bound to the access_id resolved from a verified token/email.
+-- The invitation helper exposes only the permission rows for the exact
+-- pending AdminAccess row it has resolved from the verified invitation token.
+CREATE OR REPLACE FUNCTION private.current_invitation_cleanup_access_id()
+RETURNS TEXT
+LANGUAGE SQL
+VOLATILE
+SET search_path = pg_catalog
+AS $function$
+  SELECT NULLIF(current_setting('app.admin_invitation_access_id', TRUE), '')
+$function$;
+REVOKE ALL ON FUNCTION private.current_invitation_cleanup_access_id() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.current_invitation_cleanup_access_id() TO rls_context_owner;
+
+CREATE POLICY rls_admin_permission_invitation_bootstrap_read
+  ON public."AdminPermission"
+  FOR SELECT TO rls_context_owner
+  USING ("adminAccessId" = private.current_invitation_cleanup_access_id());
 CREATE POLICY rls_admin_permission_invitation_bootstrap_delete
   ON public."AdminPermission"
   FOR DELETE TO rls_context_owner
-  USING (TRUE);
+  USING ("adminAccessId" = private.current_invitation_cleanup_access_id());
 CREATE POLICY rls_audit_invitation_bootstrap_insert
   ON public."AuditLog"
   FOR INSERT TO rls_context_owner
@@ -2317,6 +2331,10 @@ BEGIN
    LIMIT 1;
   IF access_id IS NULL THEN
     RAISE EXCEPTION 'Pending Admin access could not be read back.';
+  END IF;
+  PERFORM set_config('app.admin_invitation_access_id', access_id, TRUE);
+  IF current_setting('app.admin_invitation_access_id', TRUE) IS DISTINCT FROM access_id THEN
+    RAISE EXCEPTION 'Invitation permission cleanup context could not be established.';
   END IF;
   DELETE FROM public."AdminPermission" AS permission
    WHERE permission."adminAccessId" = access_id;
