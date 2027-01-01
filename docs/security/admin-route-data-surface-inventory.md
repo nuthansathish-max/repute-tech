@@ -285,3 +285,5 @@ The helper and fixture changes require disposable PostgreSQL CI to validate exac
 - The route branch remains guarded by `RLS_ADMIN_TENANT_EXPORT_ENABLED === 'true'`. Keep the flag unset/OFF: the helper's existence in the test fixture does not mean it exists in a deployed database.
 - Before any test-environment activation, prepare a reviewed additive migration after verifying the real database principals, private schema, helper dependencies, table ownership, existing policies, exact production column types, and rollback behavior. Then run migration-level tests against a disposable database built from the same migration sequence.
 - No production schema, grants, policies, runtime environment variables, merge, or deployment were changed by this tranche.
+
+- Follow-up hardening: export audit metadata now records only the event's tenant entity ID, `format: xlsx`, and `sheetCount`; it no longer duplicates the business name. The integration test also checks that every one of the 21 workbook data keys is present with the expected array/singleton shape.
