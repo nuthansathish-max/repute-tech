@@ -857,3 +857,20 @@ The current `webhookWorker()` is declared and its timer is started at module imp
 Before the webhook worker receives a signed worker identity, its delivery loop must be extracted from the Admin HTTP module, gain an atomic claim/recovery protocol and concurrency tests, and stop invoking the request-side push enqueue path as if it were a worker capability. The existing push delivery worker already claims its delivery rows with `FOR UPDATE SKIP LOCKED`, but request-side enqueue and immediate dispatch are still combined and need a separately tested boundary.
 
 No production code, migration, grant, policy, secret, environment setting, database, merge, or deployment was changed by this audit. The new test and CI changes remain on the isolated preparation branch pending the latest workflow result.
+
+
+### Worker separation progress update (2027-01-01)
+
+The scheduler split and webhook extraction have progressed beyond the earlier source inventory:
+
+- Google review synchronization remains in `scheduler.js`; platform trial-ending alerts now have their own `platform-trial-alert-scheduler.js` entry point and timer.
+- The platform trial alert scan has a dedicated signed worker identity in the disposable identity fixture (`platform_trial_alert`) with the single `PlatformTrialAlertScan` scope. The fixture includes an isolated read-only resource and cross-worker denial checks. This is still a test-fixture scope, not a production table grant.
+- Admin webhook collection/delivery now lives in `admin-webhook-worker.js`, started by `admin-management.js`. It claims due delivery rows using `FOR UPDATE SKIP LOCKED`, records delivery outcomes and bounded retries, recovers stale SENDING claims, and prevents overlapping in-process passes on the same Prisma client.
+- Dedicated webhook worker tests cover claim-before-send, successful delivery, retry scheduling, first-failure alert enqueue, overlapping-run prevention, retry ceiling, and thrown delivery callbacks.
+- The Admin security workflow now runs trial reminder, announcement publisher, webhook worker, platform trial alert, and Admin push notification suites, in addition to the existing disposable PostgreSQL RLS identity and tenant-isolation suites.
+
+These checks improve source and CI confidence but do not make the workers ready for signed runtime identity. The extracted webhook worker still receives the shared application Prisma client; its failure-alert enqueue and push-dispatch callbacks currently use the existing Admin push service. Before enabling worker-scoped DB contexts, push enqueue must remain a separately authorized request-side operation and push delivery must run with its own narrowly scoped identity. The review, trial, announcement, platform-alert and webhook workers also need actual per-table/per-column production-schema allowlists and positive/negative integration tests against those exact objects, not only abstract fixture resources.
+
+The current webhook claim/retry protocol is covered by unit tests, but a multi-process PostgreSQL concurrency test should still prove that two database sessions cannot claim and send the same delivery. The stale SENDING recovery window and retry behavior also need tests using real transaction timing.
+
+No production grants, policies, keys, database writes, Render environment changes, merges or deployments were made by this work.
