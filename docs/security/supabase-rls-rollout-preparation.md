@@ -906,3 +906,6 @@ The disposable RLS fixture now also has an `admin_push_delivery` worker identity
 This is still a fixture-level action proof, not a production grant/policy plan. The actual production table/column matrix must be verified against the schema and all helper call paths before worker assertions are wired into runtime. The dedicated push worker currently receives the shared Prisma client; its signed worker context has not been activated.
 
 The Admin push delivery worker tests cover delegation and overlapping-pass prevention. The updated disposable PostgreSQL identity test and complete Admin security workflow must pass on the latest commit before this tranche is treated as verified.
+
+
+The Admin push delivery fixture has since been tightened to column-level privileges: it may read only delivery identity/transport/payload/attempt fields and update only delivery status, attempts, error, accepted/retry timestamps. It cannot rewrite recipient or payload columns, insert arbitrary outbox rows, or delete delivery history. Push subscription configuration is not enumerable or editable by this worker; it receives only a row-scoped DELETE capability for an expired endpoint after provider 404/410. The latest disposable PostgreSQL run is being checked against these stricter boundaries.
