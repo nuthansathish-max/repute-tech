@@ -1,3 +1,4 @@
+import { runWithWorkerDbContext } from './worker-db-context.js';
 import { syncLocationReviews, mockSyncLocationReviews } from './reviewPipeline.js';
 import { queueAdminPushEventFromWorker } from './admin-push.js';
 
@@ -16,7 +17,7 @@ const GOOGLE_CONNECTION_SYNC_SELECT = Object.freeze({
   expiresAt: true
 });
 
-export async function runReviewSyncPass({
+async function runReviewSyncPassInternal({
   prisma,
   syncReviews = syncLocationReviews,
   mockSyncReviews = mockSyncLocationReviews,
@@ -143,4 +144,11 @@ export function startReviewSyncScheduler({ prisma, ...options }) {
   timer.unref?.();
 
   return { runNow: run, intervalMinutes: minutes };
+}
+
+export function runReviewSyncPass(options = {}) {
+  return runWithWorkerDbContext({
+    workerName: 'review_sync',
+    callback: () => runReviewSyncPassInternal(options)
+  });
 }
