@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { adminPushConfigured, adminPushPublicKey, ensureAdminPushTables, queueAdminPushEvent, queueAdminPushEventFromWorker } from './admin-push.js';
 import { startAdminWebhookWorker } from './admin-webhook-worker.js';
 import { startAdminPushDeliveryWorker } from './admin-push-worker.js';
-import { ensureAnnouncementTable, publishDueAnnouncements } from './announcement-service.js';
+import { ensureAnnouncementTable, publishDueAnnouncementsAsWorker } from './announcement-service.js';
 
 const originalGet=express.application.get;
 const originalPost=express.application.post;
@@ -2545,7 +2545,7 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  }catch(e){res.json({database:false,environment:process.env.NODE_ENV||'production'})}});
 
  originalGet.call(app,'/api/admin/announcements',async(req,res,next)=>{try{
-  const user=await requireAdmin(req,res);if(!user)return;await ensureAnnouncementTable(prisma);await publishDueAnnouncements(prisma);
+  const user=await requireAdmin(req,res);if(!user)return;await ensureAnnouncementTable(prisma);await publishDueAnnouncementsAsWorker(prisma);
   const [announcements,businesses]=await Promise.all([prisma.$queryRawUnsafe('SELECT * FROM "AdminAnnouncement" ORDER BY "createdAt" DESC LIMIT 100'),prisma.business.findMany({orderBy:{name:'asc'},select:{id:true,name:true,type:true}})]);
   res.json({announcements,businesses});
  }catch(e){next(e)}});
@@ -2580,7 +2580,7 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
   const found=await prisma.$queryRawUnsafe('SELECT "status" FROM "AdminAnnouncement" WHERE "id"=$1',req.params.id);if(!found.length)return res.status(404).json({error:'Announcement not found.'});
   if(!['DRAFT','SCHEDULED'].includes(found[0].status))return res.status(409).json({error:'This announcement cannot be published again.'});
   await prisma.$executeRawUnsafe('UPDATE "AdminAnnouncement" SET "status"=\'PUBLISHED\',"publishAt"=CURRENT_TIMESTAMP,"publishedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=$1',req.params.id);
-  const delivery=await publishDueAnnouncements(prisma);await prisma.auditLog.create({data:{actorUserId:user.id,action:'ANNOUNCEMENT_PUBLISHED',entity:'AdminAnnouncement',entityId:req.params.id,metadata:delivery}});res.json({ok:true,delivery});
+  const delivery=await publishDueAnnouncementsAsWorker(prisma);await prisma.auditLog.create({data:{actorUserId:user.id,action:'ANNOUNCEMENT_PUBLISHED',entity:'AdminAnnouncement',entityId:req.params.id,metadata:delivery}});res.json({ok:true,delivery});
  }catch(e){next(e)}});
  originalGet.call(app,'/api/admin/announcements/:id/delivery-history',async(req,res,next)=>{try{
   const user=await requireAdmin(req,res);if(!user)return;await ensureAnnouncementTable(prisma);
