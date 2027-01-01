@@ -1894,13 +1894,11 @@ CREATE POLICY rls_admin_permission_invitation_bootstrap_delete
   FOR DELETE TO rls_context_owner
   USING (
     current_user = 'rls_context_owner'
+    AND "adminAccessId" = current_setting('app.admin_invitation_access_id', TRUE)
     AND EXISTS (
       SELECT 1
-        FROM public."AdminAccess" AS access
-        JOIN public."AdminInvitation" AS invitation
-          ON invitation."acceptedUserId" = access."userId"
-       WHERE access."id" = public."AdminPermission"."adminAccessId"
-         AND invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
+        FROM public."AdminInvitation" AS invitation
+       WHERE invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
          AND invitation."status" = 'ACCEPTED'
     )
   );
@@ -2007,6 +2005,7 @@ BEGIN
     RAISE EXCEPTION 'Pending Admin access could not be created.';
   END IF;
 
+  PERFORM set_config('app.admin_invitation_access_id', access_id, TRUE);
   DELETE FROM public."AdminPermission" WHERE "adminAccessId" = access_id;
   INSERT INTO public."AuditLog" ("id","actorUserId","action","entity","entityId","metadata","createdAt")
   VALUES (
