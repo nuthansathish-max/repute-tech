@@ -1737,7 +1737,7 @@ function install(app){
   await ensureAdminPushTables(prisma);
   const [devices,last]=await Promise.all([
    prisma.$queryRawUnsafe('SELECT COUNT(*)::int AS count FROM "AdminPushSubscription" WHERE "userId"=$1 AND "enabled"=TRUE',user.id),
-   prisma.$queryRawUnsafe('SELECT "status","createdAt","lastError" FROM "AdminPushDelivery" WHERE "userId"=$1 ORDER BY "createdAt" DESC LIMIT 1',user.id)
+   prisma.$queryRawUnsafe('SELECT * FROM private.get_own_admin_push_delivery_status()')
   ]);
   res.json({configured:adminPushConfigured(),publicKey:adminPushPublicKey(),deviceCount:Number(devices?.[0]?.count||0),lastDelivery:last?.[0]||null});
  }catch(e){next(e)}});
