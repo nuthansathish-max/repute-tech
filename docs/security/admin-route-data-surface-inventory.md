@@ -276,3 +276,12 @@ The Prisma fallback now selects only fields rendered in the workbook for all 18 
 ### Validation caveat
 
 The helper and fixture changes require disposable PostgreSQL CI to validate exact column compatibility and RLS policy composition. The implementation is not considered ready for runtime activation until that run passes and any migration/test failures are fixed. No production schema or permissions were changed.
+
+### Disposable CI result and rollout boundary (2027-01-01)
+
+- Corrected full security workflow run **#961** (commit `35d0ddf64f4fd796a947a897832620a5ab3c5648`) completed successfully.
+- Confirmed successful steps: JavaScript syntax, Prisma schema validation, signed RLS identity context on disposable PostgreSQL, two-business database tenant isolation, tenant authorization isolation, and security/error-page tests.
+- The export helper and its export-specific policies currently live in `tests/fixtures/rls_identity_context.sql` for the disposable PostgreSQL proof. They have **not** been promoted into a deployable production migration or installed in either Supabase project.
+- The route branch remains guarded by `RLS_ADMIN_TENANT_EXPORT_ENABLED === 'true'`. Keep the flag unset/OFF: the helper's existence in the test fixture does not mean it exists in a deployed database.
+- Before any test-environment activation, prepare a reviewed additive migration after verifying the real database principals, private schema, helper dependencies, table ownership, existing policies, exact production column types, and rollback behavior. Then run migration-level tests against a disposable database built from the same migration sequence.
+- No production schema, grants, policies, runtime environment variables, merge, or deployment were changed by this tranche.
