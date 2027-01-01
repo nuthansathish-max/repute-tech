@@ -317,6 +317,18 @@ test('signed request identity is verified and transaction-local under a restrict
       'trial-subscription-review-business', 'review-business-a', 'TRIAL', new Date(Date.now() + 2 * 86400_000)
     );
     await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."Business" ("id","name","type") VALUES ($1,$2,$3),($4,$5,$6),($7,$8,$9)',
+      'platform-trial-business-a', 'Cafe Trial Soon', 'CAFE',
+      'platform-trial-business-b', 'Cafe Trial Later', 'CAFE',
+      'platform-trial-business-c', 'Cafe Active', 'CAFE'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."Subscription" ("id","businessId","status","trialEndsAt") VALUES ($1,$2,$3,$4),($5,$6,$7,$8),($9,$10,$11,$12)',
+      'platform-trial-sub-a', 'platform-trial-business-a', 'TRIAL', new Date(Date.now() + 12 * 3600_000),
+      'platform-trial-sub-b', 'platform-trial-business-b', 'TRIAL', new Date(Date.now() + 48 * 3600_000),
+      'platform-trial-sub-c', 'platform-trial-business-c', 'ACTIVE', new Date(Date.now() + 12 * 3600_000)
+    );
+    await adminPrisma.$executeRawUnsafe(
       'UPDATE public."Business" SET "type" = $1 WHERE "id" = $2',
       'RESTAURANT', 'review-business-a'
     );
@@ -1260,6 +1272,31 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     assert.deepEqual(platformCannotReadReviewConnections, [],
       'platform trial alert worker cannot read Google connection credentials');
+
+    const platformTrialSubscriptionRows = await requestDbContext.run({ assertion: platformTrialWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "businessId","status","trialEndsAt" FROM public."Subscription" ORDER BY "businessId"'
+      )
+    );
+    assert.deepEqual(platformTrialSubscriptionRows.map(row => row.businessId), ['platform-trial-business-a'],
+      'platform trial alert worker sees only trial subscriptions ending within the next 24 hours');
+    const platformTrialBusinessRows = await requestDbContext.run({ assertion: platformTrialWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT "id","name" FROM public."Business"')
+    );
+    assert.deepEqual(platformTrialBusinessRows, [{
+      id: 'platform-trial-business-a',
+      name: 'Cafe Trial Soon'
+    }], 'platform trial alert worker can read names only for eligible trial businesses');
+    await assert.rejects(
+      requestDbContext.run({ assertion: platformTrialWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'UPDATE public."Subscription" SET "status" = $1 WHERE "businessId" = $2',
+          'EXPIRED', 'platform-trial-business-a'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'platform trial alert worker cannot change subscription status'
+    );
 
     const actualWebhookEndpointRows = await requestDbContext.run({ assertion: webhookWorkerToken }, () =>
       scopedPrisma.$queryRawUnsafe(
@@ -2519,6 +2556,8 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."TrialReminderDelivery" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminAnnouncement" WHERE "id" = $1', 'actual-announcement-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."PlanRequest" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."Subscription" WHERE "businessId" IN ($1,$2,$3)', 'platform-trial-business-a', 'platform-trial-business-b', 'platform-trial-business-c').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."Business" WHERE "id" IN ($1,$2,$3)', 'platform-trial-business-a', 'platform-trial-business-b', 'platform-trial-business-c').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."Subscription" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."BusinessMember" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."Business" WHERE "id" = $1', 'review-business-a').catch(() => {});
