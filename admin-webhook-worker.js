@@ -36,8 +36,9 @@ export async function webhookRequest(url, secret, payload) {
  * short database statement before network I/O, so concurrent processes cannot
  * send the same pending row at the same time.
  *
- * Push enqueue and delivery are injected boundaries: when worker identities
- * are enabled, callers must provide separately authorized contexts for them.
+ * Push enqueue is an injected boundary: when worker identities are enabled,
+ * callers must provide a separately authorized context for this handoff. Delivery
+ * is handled by the dedicated Admin push delivery worker.
  */
 export async function runAdminWebhookWorker({
   prisma,
