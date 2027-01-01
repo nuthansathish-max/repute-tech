@@ -2009,7 +2009,8 @@ BEGIN
     RAISE EXCEPTION 'Pending Admin access could not be read back.';
   END IF;
 
-  DELETE FROM public."AdminPermission" WHERE "adminAccessId" = access_id;
+  DELETE FROM public."AdminPermission" AS permission
+   WHERE permission."adminAccessId" = access_id;
   GET DIAGNOSTICS deleted_count = ROW_COUNT;
   INSERT INTO public."AuditLog" ("id","actorUserId","action","entity","entityId","metadata","createdAt")
   VALUES (
