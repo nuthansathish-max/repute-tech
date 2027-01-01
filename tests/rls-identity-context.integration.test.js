@@ -175,7 +175,7 @@ test('signed request identity is verified and transaction-local under a restrict
       'ADMIN'
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO public."AdminPushSubscription" ("id","userId","endpoint","p256dh","auth","enabled") VALUES ($1,$2,$3,$4,$5,TRUE),($6,$7,$8,$9,$10,TRUE)',
+      'INSERT INTO public."AdminPushSubscription" ("id","userId","endpoint","p256dh","auth","enabled") VALUES ($1,$2,$3,$4,$5,FALSE),($6,$7,$8,$9,$10,FALSE)',
       'request-self-push-sub-a', userA, 'https://push.example.test/request-self-a', 'request-p256dh-a', 'request-auth-a',
       'request-self-push-sub-b', userB, 'https://push.example.test/request-self-b', 'request-p256dh-b', 'request-auth-b'
     );
@@ -1793,6 +1793,10 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminAccess" WHERE "userId" IN ($1,$2,$3)', 'push-enqueue-user-a', 'push-enqueue-user-b', 'push-enqueue-user-inactive').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."User" WHERE "id" IN ($1,$2,$3)', 'push-enqueue-user-a', 'push-enqueue-user-b', 'push-enqueue-user-inactive').catch(() => {});
 
+    await adminPrisma.$executeRawUnsafe(
+      'UPDATE public."AdminPushSubscription" SET "enabled"=TRUE WHERE "id" IN ($1,$2)',
+      'request-self-push-sub-a', 'request-self-push-sub-b'
+    );
     const requestOwnSubscriptions = await requestDbContext.run({ assertion: validB }, () =>
       scopedPrisma.$queryRawUnsafe(
         'SELECT "userId","endpoint","enabled" FROM public."AdminPushSubscription" ORDER BY "endpoint"'
