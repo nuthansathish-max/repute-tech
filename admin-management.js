@@ -1951,13 +1951,22 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
   const enabled=body?.enabled;
   if(!ADMIN_FEATURE_KEYS.includes(feature))return res.status(400).json({error:'Unknown feature control'});
   if(typeof enabled!=='boolean')return res.status(400).json({error:'enabled must be true or false'});
-  const business=await prisma.business.findUnique({where:{id:req.params.businessId},select:{id:true,name:true}});
-  if(!business)return res.status(404).json({error:'Business not found'});
-  const currentRows=await prisma.$queryRawUnsafe('SELECT COALESCE("adminFeatureFlags", \'{}\'::jsonb) AS flags FROM "Business" WHERE "id" = $1',business.id);
-  let flags=currentRows?.[0]?.flags||{};
-  if(typeof flags==='string'){try{flags=JSON.parse(flags)}catch{flags={}}}
-  flags={...flags,[feature]:enabled};
-  await prisma.$executeRawUnsafe('UPDATE "Business" SET "adminFeatureFlags" = $1::jsonb WHERE "id" = $2',JSON.stringify(flags),business.id);
+  let business,flags;
+  if(process.env.RLS_ADMIN_TENANT_MUTATIONS_ENABLED==='true'){
+    const rows=await prisma.$queryRawUnsafe('SELECT private.set_admin_business_feature_flag($1,$2,$3) AS "data"',req.params.businessId,feature,enabled);
+    const result=rows?.[0]?.data||null;
+    if(!result)return res.status(404).json({error:'Business not found'});
+    business={id:result.id,name:result.name};
+    flags=result.featureFlags||{};
+  }else{
+    business=await prisma.business.findUnique({where:{id:req.params.businessId},select:{id:true,name:true}});
+    if(!business)return res.status(404).json({error:'Business not found'});
+    const currentRows=await prisma.$queryRawUnsafe('SELECT COALESCE("adminFeatureFlags", \'{}\'::jsonb) AS flags FROM "Business" WHERE "id" = $1',business.id);
+    flags=currentRows?.[0]?.flags||{};
+    if(typeof flags==='string'){try{flags=JSON.parse(flags)}catch{flags={}}}
+    flags={...flags,[feature]:enabled};
+    await prisma.$executeRawUnsafe('UPDATE "Business" SET "adminFeatureFlags" = $1::jsonb WHERE "id" = $2',JSON.stringify(flags),business.id);
+  }
   if(feature==='WHATSAPP'){
     const connection=await prisma.whatsAppConnection.findUnique({where:{businessId:business.id}});
     if(connection){
