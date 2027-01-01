@@ -204,3 +204,58 @@ Implemented on `feature/rls-rollout-preparation`:
 - Disposable PostgreSQL tests cover successful reset, exact owner scope, session preservation/revocation, audit creation, missing business, delegated Admin denial, malformed hash rejection, and direct User/Session write denial.
 
 No production migration, database grants, runtime configuration, or feature-flag activation has been performed. The helper remains subject to the new CI run before further rollout work.
+
+## Tenant export — detailed security review (2027-01-01)
+
+Source reviewed: `GET /api/admin/businesses/:businessId/export` in `admin-management.js` (route lines 1887–1924 at review time).
+
+### Current authorization and data flow
+
+- The route calls `requireAdminPermission(..., 'TENANTS_EXPORT')` before reading tenant data.
+- It resolves the requested Business by the route parameter, then issues parallel Prisma reads for the business and related datasets.
+- The output is an XLSX workbook with 18 sheets. The audit event is written before the response is sent.
+- There is currently no RLS-backed export branch or dedicated export runtime flag. This route still uses Prisma directly; the existing tenant-detail and tenant-mutation flags do not protect it.
+- The Business lookup currently fetches the full Prisma model even though the workbook uses only a limited set of Business fields. Related model reads also frequently omit `select`, loading more columns into the application process than the workbook needs. This should be narrowed before a runtime helper is considered.
+- The existing route does not export the WhatsApp encrypted access token or Google OAuth token fields: the WhatsApp and Google connection queries already use explicit allowlists. Preserve this exclusion.
+
+### Workbook fields and tenant relationship requirements
+
+| Workbook sheet | Current source | Required tenant binding |
+|---|---|---|
+| Business Info | Business | Exact Business.id from route parameter; select only fields rendered in the sheet. |
+| Owners Members | BusinessMember + User | BusinessMember.businessId; User joined only through those members; allowlisted display/account fields only. |
+| Locations | Location | Location.businessId. |
+| Customers | Customer | Customer.businessId. Customer contact details and notes are personal data; retain only as required for an authorized export. |
+| Customer Activity | CustomerInteraction | CustomerInteraction.customerId → Customer.businessId. |
+| Customer Consents | Consent | Consent.customerId → Customer.businessId. |
+| Orders | Order | Order.businessId. Includes customer name and phone; treat as personal data. |
+| Order Items | OrderItem | OrderItem.orderId → Order.businessId. |
+| Reviews | Review | Review.businessId. Review text may contain user-submitted personal information. |
+| Menus | Menu | Menu.businessId. |
+| Menu Items | MenuItem | MenuItem.menuId → Menu.businessId. |
+| QR Codes | SmartQr | SmartQr.businessId. |
+| QR Scans | QrScan | QrScan.qrId → SmartQr.businessId. User-agent and referrer are potentially identifying metadata. |
+| Campaigns | Campaign | Campaign.businessId. Campaign message content may contain personal data. |
+| Campaign Messages | CampaignMessage | CampaignMessage.campaignId → Campaign.businessId. Recipient phone is personal data. |
+| Subscription | Subscription | Subscription.businessId. |
+| Plan Requests | PlanRequest | PlanRequest.businessId. |
+| Google Connections | GoogleConnection | GoogleConnection.businessId; keep tokens and credentials excluded. |
+| WhatsApp Connection | WhatsAppConnection | WhatsAppConnection.businessId; keep encrypted/plain access tokens and secrets excluded. |
+| Notifications | Notification | Notification.businessId. Notification title/message may contain personal data; export only the fields needed for the stated export purpose. |
+| Review Sync Logs | ReviewSyncLog | ReviewSyncLog.businessId. Error strings may include provider response details; review for accidental credential or personal-data leakage. |
+
+### Required implementation gates
+
+1. Introduce a separate `RLS_ADMIN_TENANT_EXPORT_ENABLED` flag, default OFF. Do not reuse `RLS_ADMIN_TENANT_DETAIL_ENABLED` or `RLS_ADMIN_TENANT_MUTATIONS_ENABLED`.
+2. Add a dedicated `private.get_admin_business_export(p_business_id TEXT)` helper. It must independently re-check `TENANTS_EXPORT` against the signed, active Admin identity. Application middleware alone is not sufficient.
+3. The helper must return only the allowlisted workbook fields and bind every direct and indirect child query to the exact requested Business.id. It must not return User password hashes, Session data, OAuth tokens, WhatsApp tokens, integration secrets, or unrelated notification rows.
+4. Grant the non-login helper owner only the exact SELECT columns needed for the workbook. Do not grant the runtime role direct SELECT on the tenant data tables to make this work.
+5. Keep the workbook generation and filename/response behavior in the route, but use the helper's JSON result as its only data source when the flag is enabled. Preserve the existing Prisma fallback while the flag remains OFF.
+6. Add disposable PostgreSQL fixtures for two businesses with deliberately distinguishable records in every direct and indirect relation. Assert that an export of tenant A contains no tenant B identifiers, names, phone numbers, message content, menu items, scans, interactions, consents, campaign messages, order items, notifications, or sync logs.
+7. Test Super Admin success, an Admin with TENANTS_EXPORT success, an Admin without TENANTS_EXPORT denied, inactive Admin denied, missing tenant returns 404/null, direct runtime reads denied, and helper execution without a valid signed identity denied.
+8. Add explicit negative assertions that exported JSON contains no credential-like fields (passwordHash, token, accessToken, secret, auth, refreshToken). Do not log or persist the export payload in audit metadata; retain only actor, tenant ID, format, and sheet count.
+9. Review the privacy scope of customer contacts/notes, review text, campaign message content, recipient phones, notification bodies, QR scan metadata, and sync error strings. Do not silently broaden the existing workbook's content during the RLS conversion.
+
+### Readiness decision
+
+The export route is **not yet RLS-ready**. Its current application permission gate is useful but does not provide database-level isolation. The next code tranche should first narrow the Prisma fallback's Business and relation selects to the actual workbook fields, then implement and test the dedicated helper in the disposable fixture. No production migration, grant, policy, or runtime flag change is authorized by this review.
