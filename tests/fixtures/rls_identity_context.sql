@@ -3515,3 +3515,161 @@ $function$;
 ALTER FUNCTION private.reset_admin_business_owner_password(TEXT, TEXT, TEXT, TEXT) OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.reset_admin_business_owner_password(TEXT, TEXT, TEXT, TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.reset_admin_business_owner_password(TEXT, TEXT, TEXT, TEXT) TO repute_app_runtime;
+
+-- Tenant-export fixture schema. These are disposable, minimal production-shaped
+-- tables used only by the signed-identity integration test database.
+ALTER TABLE public."Business"
+  ADD COLUMN IF NOT EXISTS "aiTone" TEXT,
+  ADD COLUMN IF NOT EXISTS "aiLanguage" TEXT,
+  ADD COLUMN IF NOT EXISTS "aiAutoDraft" BOOLEAN NOT NULL DEFAULT TRUE,
+  ADD COLUMN IF NOT EXISTS "aiRequireApproval" BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE public."Customer"
+  ADD COLUMN IF NOT EXISTS "notes" TEXT;
+ALTER TABLE public."Location"
+  ADD COLUMN IF NOT EXISTS "googleLocationId" TEXT,
+  ADD COLUMN IF NOT EXISTS "googleAccountId" TEXT,
+  ADD COLUMN IF NOT EXISTS "lastReviewSyncAt" TIMESTAMP(3);
+ALTER TABLE public."Review"
+  ADD COLUMN IF NOT EXISTS "sentiment" TEXT,
+  ADD COLUMN IF NOT EXISTS "publishedAt" TIMESTAMP(3);
+ALTER TABLE public."Order"
+  ADD COLUMN IF NOT EXISTS "fulfilmentType" TEXT,
+  ADD COLUMN IF NOT EXISTS "paymentMethod" TEXT,
+  ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+CREATE TABLE IF NOT EXISTS public."Menu" (
+  "id" TEXT PRIMARY KEY, "businessId" TEXT NOT NULL, "name" TEXT NOT NULL,
+  "isPublished" BOOLEAN NOT NULL DEFAULT FALSE,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS public."MenuItem" (
+  "id" TEXT PRIMARY KEY, "menuId" TEXT NOT NULL, "name" TEXT NOT NULL,
+  "description" TEXT, "price" NUMERIC(10,2) NOT NULL DEFAULT 0,
+  "available" BOOLEAN NOT NULL DEFAULT TRUE, "category" TEXT
+);
+CREATE TABLE IF NOT EXISTS public."SmartQr" (
+  "id" TEXT PRIMARY KEY, "businessId" TEXT NOT NULL, "name" TEXT NOT NULL,
+  "slug" TEXT NOT NULL, "destination" JSONB NOT NULL DEFAULT '{}'::JSONB,
+  "scanCount" INTEGER NOT NULL DEFAULT 0, "isActive" BOOLEAN NOT NULL DEFAULT TRUE
+);
+CREATE TABLE IF NOT EXISTS public."QrScan" (
+  "id" TEXT PRIMARY KEY, "qrId" TEXT NOT NULL,
+  "scannedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "source" TEXT, "userAgent" TEXT, "referrer" TEXT
+);
+CREATE TABLE IF NOT EXISTS public."Consent" (
+  "id" TEXT PRIMARY KEY, "customerId" TEXT NOT NULL, "type" TEXT NOT NULL,
+  "granted" BOOLEAN NOT NULL DEFAULT FALSE, "grantedAt" TIMESTAMP(3), "revokedAt" TIMESTAMP(3)
+);
+CREATE TABLE IF NOT EXISTS public."Campaign" (
+  "id" TEXT PRIMARY KEY, "businessId" TEXT NOT NULL, "name" TEXT NOT NULL,
+  "message" TEXT NOT NULL, "status" TEXT NOT NULL DEFAULT 'DRAFT',
+  "scheduledAt" TIMESTAMP(3), "sentCount" INTEGER NOT NULL DEFAULT 0,
+  "deliveredCount" INTEGER NOT NULL DEFAULT 0, "failedCount" INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS public."WhatsAppConnection" (
+  "id" TEXT PRIMARY KEY, "businessId" TEXT NOT NULL UNIQUE,
+  "phoneNumberId" TEXT, "wabaId" TEXT, "displayPhone" TEXT,
+  "accessTokenEnc" TEXT, "tokenExpiresAt" TIMESTAMP(3),
+  "connectedAt" TIMESTAMP(3), "status" TEXT NOT NULL DEFAULT 'DISCONNECTED'
+);
+CREATE TABLE IF NOT EXISTS public."CampaignMessage" (
+  "id" TEXT PRIMARY KEY, "campaignId" TEXT NOT NULL, "customerId" TEXT,
+  "toPhone" TEXT NOT NULL, "status" TEXT NOT NULL DEFAULT 'QUEUED',
+  "sentAt" TIMESTAMP(3), "deliveredAt" TIMESTAMP(3), "readAt" TIMESTAMP(3),
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS public."OrderItem" (
+  "id" TEXT PRIMARY KEY, "orderId" TEXT NOT NULL, "menuItemId" TEXT,
+  "itemName" TEXT NOT NULL, "quantity" INTEGER NOT NULL DEFAULT 1,
+  "unitPrice" NUMERIC(10,2) NOT NULL DEFAULT 0,
+  "lineTotal" NUMERIC(10,2) NOT NULL DEFAULT 0
+);
+
+-- Export helper reads are constrained to the requested tenant. Indirect tables
+-- are bound through their parent relation, never by caller-supplied IDs alone.
+DO $block$
+DECLARE
+  item RECORD;
+BEGIN
+  FOR item IN SELECT * FROM (VALUES
+    ('Business','"id" = NULLIF(current_setting(''app.admin_business_id'', TRUE), '''')'),
+    ('BusinessMember','"businessId" = NULLIF(current_setting(''app.admin_business_id'', TRUE), '''')'),
+    ('Location','"businessId" = NULLIF(current_setting(''app.admin_business_id'', TRUE), '''')'),
+    ('Review','"businessId" = NULLIF(current_setting(''app.admin_business_id'', TRUE), '''')'),
+    ('Menu','"businessId" = NULLIF(current_setting(''app.admin_business_id'', TRUE), '''')'),
+    ('SmartQr','"businessId" = NULLIF(current_setting(''app.admin_business_id'', TRUE), '''')'),
+    ('Customer','"businessId" = NULLIF(current_setting(''app.admin_business_id'', TRUE), '''')'),
+    ('Campaign','"businessId" = NULLIF(current_setting(''app.admin_business_id'', TRUE), '''')'),
+    ('Subscription','"businessId" = NULLIF(current_setting(''app.admin_business_id'', TRUE), '''')'),
+    ('PlanRequest','"businessId" = NULLIF(current_setting(''app.admin_business_id'', TRUE), '''')'),
+    ('GoogleConnection','"businessId" = NULLIF(current_setting(''app.admin_business_id'', TRUE), '''')'),
+    ('WhatsAppConnection','"businessId" = NULLIF(current_setting(''app.admin_business_id'', TRUE), '''')'),
+    ('Notification','"businessId" = NULLIF(current_setting(''app.admin_business_id'', TRUE), '''')'),
+    ('ReviewSyncLog','"businessId" = NULLIF(current_setting(''app.admin_business_id'', TRUE), '''')')
+  ) AS t(table_name, predicate)
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', item.table_name);
+    EXECUTE format('DROP POLICY IF EXISTS admin_tenant_export_owner_select ON public.%I', item.table_name);
+    EXECUTE format(
+      'CREATE POLICY admin_tenant_export_owner_select ON public.%I FOR SELECT TO rls_context_owner USING (private.current_admin_has_permission(''TENANTS_EXPORT'') AND %s)',
+      item.table_name, item.predicate
+    );
+  END LOOP;
+END
+$block$;
+
+ALTER TABLE public."MenuItem" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."QrScan" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."Consent" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."CampaignMessage" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."OrderItem" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY admin_tenant_export_menu_item_select ON public."MenuItem" FOR SELECT TO rls_context_owner
+  USING (private.current_admin_has_permission('TENANTS_EXPORT') AND EXISTS (
+    SELECT 1 FROM public."Menu" AS parent WHERE parent."id" = "MenuItem"."menuId"
+      AND parent."businessId" = NULLIF(current_setting('app.admin_business_id', TRUE), '')
+  ));
+CREATE POLICY admin_tenant_export_qr_scan_select ON public."QrScan" FOR SELECT TO rls_context_owner
+  USING (private.current_admin_has_permission('TENANTS_EXPORT') AND EXISTS (
+    SELECT 1 FROM public."SmartQr" AS parent WHERE parent."id" = "QrScan"."qrId"
+      AND parent."businessId" = NULLIF(current_setting('app.admin_business_id', TRUE), '')
+  ));
+CREATE POLICY admin_tenant_export_consent_select ON public."Consent" FOR SELECT TO rls_context_owner
+  USING (private.current_admin_has_permission('TENANTS_EXPORT') AND EXISTS (
+    SELECT 1 FROM public."Customer" AS parent WHERE parent."id" = "Consent"."customerId"
+      AND parent."businessId" = NULLIF(current_setting('app.admin_business_id', TRUE), '')
+  ));
+CREATE POLICY admin_tenant_export_campaign_message_select ON public."CampaignMessage" FOR SELECT TO rls_context_owner
+  USING (private.current_admin_has_permission('TENANTS_EXPORT') AND EXISTS (
+    SELECT 1 FROM public."Campaign" AS parent WHERE parent."id" = "CampaignMessage"."campaignId"
+      AND parent."businessId" = NULLIF(current_setting('app.admin_business_id', TRUE), '')
+  ));
+CREATE POLICY admin_tenant_export_order_item_select ON public."OrderItem" FOR SELECT TO rls_context_owner
+  USING (private.current_admin_has_permission('TENANTS_EXPORT') AND EXISTS (
+    SELECT 1 FROM public."Order" AS parent WHERE parent."id" = "OrderItem"."orderId"
+      AND parent."businessId" = NULLIF(current_setting('app.admin_business_id', TRUE), '')
+  ));
+
+GRANT SELECT ("id","name","type","slug","phone","website","isOpen","createdAt","aiTone","aiLanguage","aiAutoDraft","aiRequireApproval") ON public."Business" TO rls_context_owner;
+GRANT SELECT ("id","businessId","userId","role") ON public."BusinessMember" TO rls_context_owner;
+GRANT SELECT ("id","name","email","role","createdAt") ON public."User" TO rls_context_owner;
+GRANT SELECT ("id","businessId","name","address","googleLocationId","googleAccountId","lastReviewSyncAt") ON public."Location" TO rls_context_owner;
+GRANT SELECT ("id","businessId","locationId","authorName","rating","text","sentiment","replyStatus","source","createdAt","publishedAt") ON public."Review" TO rls_context_owner;
+GRANT SELECT ("id","businessId","name","isPublished","createdAt","updatedAt") ON public."Menu" TO rls_context_owner;
+GRANT SELECT ("id","menuId","name","description","price","available","category") ON public."MenuItem" TO rls_context_owner;
+GRANT SELECT ("id","businessId","name","slug","destination","scanCount","isActive") ON public."SmartQr" TO rls_context_owner;
+GRANT SELECT ("id","qrId","scannedAt","source","userAgent","referrer") ON public."QrScan" TO rls_context_owner;
+GRANT SELECT ("id","businessId","name","phone","email","notes","lastInteractionAt","createdAt") ON public."Customer" TO rls_context_owner;
+GRANT SELECT ("id","customerId","type","channel","createdAt") ON public."CustomerInteraction" TO rls_context_owner;
+GRANT SELECT ("id","customerId","type","granted","grantedAt","revokedAt") ON public."Consent" TO rls_context_owner;
+GRANT SELECT ("id","businessId","name","message","status","scheduledAt","sentCount","deliveredCount","failedCount") ON public."Campaign" TO rls_context_owner;
+GRANT SELECT ("id","campaignId","customerId","toPhone","status","sentAt","deliveredAt","readAt","createdAt") ON public."CampaignMessage" TO rls_context_owner;
+GRANT SELECT ("id","orderNumber","customerId","customerName","customerPhone","fulfilmentType","status","paymentStatus","paymentMethod","total","createdAt","updatedAt") ON public."Order" TO rls_context_owner;
+GRANT SELECT ("id","orderId","menuItemId","itemName","quantity","unitPrice","lineTotal") ON public."OrderItem" TO rls_context_owner;
+GRANT SELECT ("id","plan","status","monthlyPrice","billingInterval","provider","currentPeriodEnd","trialStartedAt","trialEndsAt","businessId") ON public."Subscription" TO rls_context_owner;
+GRANT SELECT ("id","businessId","planCode","planName","price","billingInterval","status","paymentStatus","createdAt","approvedAt","rejectedAt") ON public."PlanRequest" TO rls_context_owner;
+GRANT SELECT ("id","businessId","phoneNumberId","wabaId","displayPhone","tokenExpiresAt","connectedAt","status") ON public."WhatsAppConnection" TO rls_context_owner;
+GRANT SELECT ("id","userId","businessId","googleAccountId","expiresAt","scope","createdAt","updatedAt") ON public."GoogleConnection" TO rls_context_owner;
+GRANT SELECT ("id","businessId","userId","type","title","message","readAt","createdAt") ON public."Notification" TO rls_context_owner;
+GRANT SELECT ("id","businessId","locationId","status","provider","imported","updated","error","createdAt") ON public."ReviewSyncLog" TO rls_context_owner;
