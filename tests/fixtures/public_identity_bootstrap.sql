@@ -3,39 +3,39 @@
 CREATE ROLE public_identity_owner
   NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
 
-CREATE TABLE public."SmartQr" (
+CREATE TABLE public.rls_bootstrap_smart_qr (
   "id" TEXT PRIMARY KEY,
   "businessId" TEXT NOT NULL,
   "slug" TEXT NOT NULL UNIQUE,
   "isActive" BOOLEAN NOT NULL DEFAULT TRUE
 );
-CREATE TABLE public."Menu" (
+CREATE TABLE public.rls_bootstrap_menu (
   "id" TEXT PRIMARY KEY,
   "businessId" TEXT NOT NULL,
   "isPublished" BOOLEAN NOT NULL DEFAULT FALSE
 );
-CREATE TABLE public."MenuItem" (
+CREATE TABLE public.rls_bootstrap_menu_item (
   "id" TEXT PRIMARY KEY,
   "menuId" TEXT NOT NULL,
   "available" BOOLEAN NOT NULL DEFAULT TRUE
 );
 
-ALTER TABLE public."SmartQr" ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public."SmartQr" FORCE ROW LEVEL SECURITY;
-ALTER TABLE public."Menu" ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public."Menu" FORCE ROW LEVEL SECURITY;
-ALTER TABLE public."MenuItem" ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public."MenuItem" FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.rls_bootstrap_smart_qr ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.rls_bootstrap_smart_qr FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.rls_bootstrap_menu ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.rls_bootstrap_menu FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.rls_bootstrap_menu_item ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.rls_bootstrap_menu_item FORCE ROW LEVEL SECURITY;
 
-GRANT SELECT ("id", "businessId", "slug", "isActive") ON public."SmartQr" TO public_identity_owner;
-GRANT SELECT ("id", "businessId", "isPublished") ON public."Menu" TO public_identity_owner;
-GRANT SELECT ("id", "menuId", "available") ON public."MenuItem" TO public_identity_owner;
+GRANT SELECT ("id", "businessId", "slug", "isActive") ON public.rls_bootstrap_smart_qr TO public_identity_owner;
+GRANT SELECT ("id", "businessId", "isPublished") ON public.rls_bootstrap_menu TO public_identity_owner;
+GRANT SELECT ("id", "menuId", "available") ON public.rls_bootstrap_menu_item TO public_identity_owner;
 
-CREATE POLICY public_identity_owner_qr_read ON public."SmartQr"
+CREATE POLICY public_identity_owner_qr_read ON public.rls_bootstrap_smart_qr
   FOR SELECT TO public_identity_owner USING (current_user = 'public_identity_owner');
-CREATE POLICY public_identity_owner_menu_read ON public."Menu"
+CREATE POLICY public_identity_owner_menu_read ON public.rls_bootstrap_menu
   FOR SELECT TO public_identity_owner USING (current_user = 'public_identity_owner');
-CREATE POLICY public_identity_owner_item_read ON public."MenuItem"
+CREATE POLICY public_identity_owner_item_read ON public.rls_bootstrap_menu_item
   FOR SELECT TO public_identity_owner USING (current_user = 'public_identity_owner');
 
 CREATE OR REPLACE FUNCTION private.resolve_public_qr_identity(p_slug TEXT)
@@ -58,13 +58,13 @@ AS $function$
       ) FILTER (WHERE menu."id" IS NOT NULL),
       '[]'::jsonb
     ) AS menus
-  FROM public."SmartQr" AS qr
-  LEFT JOIN public."Menu" AS menu
+  FROM public.rls_bootstrap_smart_qr AS qr
+  LEFT JOIN public.rls_bootstrap_menu AS menu
     ON menu."businessId" = qr."businessId"
    AND menu."isPublished" = TRUE
   LEFT JOIN LATERAL (
     SELECT jsonb_agg(item."id" ORDER BY item."id") AS item_ids
-      FROM public."MenuItem" AS item
+      FROM public.rls_bootstrap_menu_item AS item
      WHERE item."menuId" = menu."id"
        AND item."available" = TRUE
   ) AS items ON TRUE
@@ -80,15 +80,15 @@ REVOKE ALL ON FUNCTION private.resolve_public_qr_identity(TEXT) FROM PUBLIC;
 GRANT USAGE ON SCHEMA private TO repute_app_runtime;
 GRANT EXECUTE ON FUNCTION private.resolve_public_qr_identity(TEXT) TO repute_app_runtime;
 
-INSERT INTO public."SmartQr" ("id", "businessId", "slug", "isActive") VALUES
+INSERT INTO public.rls_bootstrap_smart_qr ("id", "businessId", "slug", "isActive") VALUES
   ('qr-public-a', 'business-a', 'public-slug-a', TRUE),
   ('qr-public-inactive', 'business-a', 'inactive-slug', FALSE),
   ('qr-public-b', 'business-b', 'public-slug-b', TRUE);
-INSERT INTO public."Menu" ("id", "businessId", "isPublished") VALUES
+INSERT INTO public.rls_bootstrap_menu ("id", "businessId", "isPublished") VALUES
   ('menu-a-published', 'business-a', TRUE),
   ('menu-a-unpublished', 'business-a', FALSE),
   ('menu-b-published', 'business-b', TRUE);
-INSERT INTO public."MenuItem" ("id", "menuId", "available") VALUES
+INSERT INTO public.rls_bootstrap_menu_item ("id", "menuId", "available") VALUES
   ('item-a-available', 'menu-a-published', TRUE),
   ('item-a-unavailable', 'menu-a-published', FALSE),
   ('item-a-unpublished-menu', 'menu-a-unpublished', TRUE),
