@@ -179,3 +179,8 @@ test('push delivery recipients follow active separate AdminAccess grants', () =>
   assert.match(push, /access\."role" IN \('ADMIN','SUPER_ADMIN'\)/);
   assert.doesNotMatch(push, /account\."role"::text IN/);
 });
+
+
+test('Admin management module imports with its push and webhook worker dependencies', async () => {
+  await assert.doesNotReject(async () => import('../admin-management.js'));
+});
