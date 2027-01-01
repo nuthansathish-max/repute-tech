@@ -490,6 +490,31 @@ CREATE POLICY rls_test_worker_resource_insert
     AND private.worker_has_scope('TrialReminderDelivery')
   );
 GRANT SELECT, INSERT ON public.rls_test_worker_resource TO repute_app_runtime;
+ 
+-- Announcement publisher has a separate table/action proof, not just a scope
+-- claim check. Its policy is independent from the trial-reminder queue above.
+CREATE TABLE public.rls_test_announcement_resource (
+  id TEXT PRIMARY KEY,
+  worker_name TEXT NOT NULL,
+  body TEXT NOT NULL
+);
+ALTER TABLE public.rls_test_announcement_resource ENABLE ROW LEVEL SECURITY;
+CREATE POLICY rls_test_announcement_resource_select
+  ON public.rls_test_announcement_resource
+  FOR SELECT TO repute_app_runtime
+  USING (
+    worker_name = private.current_worker_name()
+    AND private.worker_has_scope('AdminAnnouncement')
+  );
+CREATE POLICY rls_test_announcement_resource_insert
+  ON public.rls_test_announcement_resource
+  FOR INSERT TO repute_app_runtime
+  WITH CHECK (
+    worker_name = private.current_worker_name()
+    AND private.worker_has_scope('AdminAnnouncement')
+  );
+GRANT SELECT, INSERT ON public.rls_test_announcement_resource TO repute_app_runtime;
+
 
 -- Public QR scan context is constrained to one active QR and its business.
 CREATE TABLE public.rls_test_public_qr (
