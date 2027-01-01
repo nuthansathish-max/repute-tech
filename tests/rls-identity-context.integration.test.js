@@ -287,8 +287,9 @@ test('signed request identity is verified and transaction-local under a restrict
       'encrypted-access-a', 'encrypted-refresh-a', new Date(Date.now() + 3600_000), 'reviews'
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO public."Location" ("id","businessId","name","googleLocationId","googleAccountId") VALUES ($1,$2,$3,$4,$5)',
-      'review-location-a', 'review-business-a', 'Cafe A', 'google-location-a', 'google-account-a'
+      'INSERT INTO public."Location" ("id","businessId","name","googleLocationId","googleAccountId") VALUES ($1,$2,$3,$4,$5), ($6,$7,$8,$9,$10)',
+      'review-location-a', 'review-business-a', 'Cafe A', 'google-location-a', 'google-account-a',
+      'review-location-unlinked', 'review-business-a', 'Cafe A - not linked', null, null
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."Review" ("id","businessId","locationId","googleReviewId","authorName","rating","text","source") VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
