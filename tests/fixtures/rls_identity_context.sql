@@ -1889,6 +1889,10 @@ CREATE POLICY rls_admin_access_invitation_bootstrap_update
          AND invitation."invitedByUserId" = public."AdminAccess"."grantedByUserId"
     )
   );
+CREATE POLICY rls_admin_permission_invitation_bootstrap_read
+  ON public."AdminPermission"
+  FOR SELECT TO rls_context_owner
+  USING (TRUE);
 CREATE POLICY rls_admin_permission_invitation_bootstrap_delete
   ON public."AdminPermission"
   FOR DELETE TO rls_context_owner
