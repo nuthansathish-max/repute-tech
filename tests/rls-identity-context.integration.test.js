@@ -807,6 +807,160 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(completedFirstClaim, firstClaimRows,
       'only one webhook worker session receives the delivery claim');
 
+    const reviewLocationRows = await requestDbContext.run({ assertion: reviewWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "id","businessId","name","googleLocationId","googleAccountId" FROM public."Location" WHERE "businessId" = $1',
+        'review-business-a'
+      )
+    );
+    assert.deepEqual(reviewLocationRows, [{
+      id: 'review-location-a',
+      businessId: 'review-business-a',
+      name: 'Cafe A',
+      googleLocationId: 'google-location-a',
+      googleAccountId: 'google-account-a'
+    }], 'review worker reads only the location mapping fields needed for sync');
+
+    const reviewConnectionRows = await requestDbContext.run({ assertion: reviewWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "id","accessTokenEnc","refreshTokenEnc","expiresAt" FROM public."GoogleConnection" WHERE "businessId" = $1 ORDER BY "createdAt" DESC',
+        'review-business-a'
+      )
+    );
+    assert.equal(reviewConnectionRows.length, 1);
+    assert.equal(reviewConnectionRows[0].id, 'review-connection-a');
+    assert.equal(reviewConnectionRows[0].accessTokenEnc, 'encrypted-access-a');
+
+    const reviewMemberRows = await requestDbContext.run({ assertion: reviewWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "userId" FROM public."BusinessMember" WHERE "businessId" = $1',
+        'review-business-a'
+      )
+    );
+    assert.deepEqual(reviewMemberRows, [{ userId: 'review-owner-a' }],
+      'review worker can read recipient user IDs only for businesses with linked Google locations');
+
+    await requestDbContext.run({ assertion: reviewWorkerToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'UPDATE public."GoogleConnection" SET "accessTokenEnc" = $1, "expiresAt" = $2, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = $3',
+        'refreshed-encrypted-access', new Date(Date.now() + 7200_000), 'review-connection-a'
+      )
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: reviewWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'UPDATE public."GoogleConnection" SET "userId" = $1 WHERE "id" = $2',
+          'forged-user', 'review-connection-a'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'review worker cannot move a Google connection to another user'
+    );
+    await requestDbContext.run({ assertion: reviewWorkerToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'UPDATE public."Location" SET "lastReviewSyncAt" = CURRENT_TIMESTAMP WHERE "id" = $1',
+        'review-location-a'
+      )
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: reviewWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'UPDATE public."Location" SET "businessId" = $1 WHERE "id" = $2',
+          'other-business', 'review-location-a'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'review worker cannot move a location between tenants'
+    );
+
+    const existingReviewRows = await requestDbContext.run({ assertion: reviewWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "id" FROM public."Review" WHERE "businessId" = $1 AND "locationId" = $2 AND "googleReviewId" = $3',
+        'review-business-a', 'review-location-a', 'google-review-existing'
+      )
+    );
+    assert.deepEqual(existingReviewRows, [{ id: 'review-existing-a' }],
+      'review worker can read only the review ID needed for deduplication');
+    await requestDbContext.run({ assertion: reviewWorkerToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'UPDATE public."Review" SET "text" = $1, "sentiment" = $2, "topics" = $3::TEXT[], "syncedAt" = CURRENT_TIMESTAMP WHERE "id" = $4',
+        'Updated review body', 'POSITIVE', ['service'], 'review-existing-a'
+      )
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: reviewWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'UPDATE public."Review" SET "replyStatus" = $1 WHERE "id" = $2',
+          'PUBLISHED', 'review-existing-a'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'review worker cannot publish or change reply workflow state'
+    );
+    await requestDbContext.run({ assertion: reviewWorkerToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'INSERT INTO public."Review" ("id","businessId","locationId","googleReviewId","authorName","rating","text","source","sentiment","topics") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::TEXT[])',
+        'review-new-a', 'review-business-a', 'review-location-a', 'google-review-new',
+        'Guest B', 4, 'New review', 'GOOGLE', 'NEUTRAL', ['food']
+      )
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: reviewWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."Review" ("id","businessId","locationId","googleReviewId","authorName","rating","text","source") VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+          'review-cross-tenant', 'other-business', 'review-location-a', 'google-review-cross',
+          'Guest C', 1, 'Cross-tenant review', 'GOOGLE'
+        )
+      ),
+      /row-level security|not authorized|P2010/i,
+      'review worker cannot attach a review to a location in another business'
+    );
+
+    await requestDbContext.run({ assertion: reviewWorkerToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'INSERT INTO public."ReviewSyncLog" ("id","businessId","locationId","status","imported","updated","error") VALUES ($1,$2,$3,$4,$5,$6,$7)',
+        'review-sync-log-valid', 'review-business-a', 'review-location-a', 'SUCCESS', 1, 0, null
+      )
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: reviewWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."ReviewSyncLog" ("id","businessId","locationId","status") VALUES ($1,$2,$3,$4)',
+          'review-sync-log-invalid', 'other-business', 'review-location-a', 'SUCCESS'
+        )
+      ),
+      /row-level security|not authorized|P2010/i,
+      'review sync logs must match the location business'
+    );
+    await requestDbContext.run({ assertion: reviewWorkerToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'INSERT INTO public."Notification" ("id","userId","businessId","type","title","message") VALUES ($1,$2,$3,$4,$5,$6)',
+        'review-notification-valid', 'review-owner-a', 'review-business-a', 'NEW_REVIEWS', 'New reviews', 'Cafe A was synced.'
+      )
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: reviewWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."Notification" ("id","userId","businessId","type","title","message") VALUES ($1,$2,$3,$4,$5,$6)',
+          'review-notification-invalid', 'unrelated-user', 'review-business-a', 'NEW_REVIEWS', 'New reviews', 'Not a member.'
+        )
+      ),
+      /row-level security|not authorized|P2010/i,
+      'review sync notifications can target only members of the matching business'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: reviewWorkerToken }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT "id","message" FROM public."Notification"')
+      ),
+      /permission denied|not authorized|P2010/i,
+      'review worker cannot read notification contents after insertion'
+    );
+    const platformCannotReadReviewConnections = await requestDbContext.run({ assertion: platformTrialWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT "id" FROM public."GoogleConnection"')
+    );
+    assert.deepEqual(platformCannotReadReviewConnections, [],
+      'platform trial alert worker cannot read Google connection credentials');
+
     const actualWebhookEndpointRows = await requestDbContext.run({ assertion: webhookWorkerToken }, () =>
       scopedPrisma.$queryRawUnsafe(
         'SELECT "id","url","secret","enabled","lastEventAt" FROM public."AdminWebhookEndpoint" WHERE "id" = $1',
