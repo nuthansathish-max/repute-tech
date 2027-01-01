@@ -26,7 +26,7 @@ async function webhookRequest(url,secret,payload){
  try{const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json','x-repute-webhook-signature':webhookSignature(secret,body),'x-repute-webhook-event':String(payload.event||'EVENT')},body,signal:controller.signal});const text=await response.text().catch(()=> '');return {ok:response.ok,status:response.status,error:response.ok?null:(text||('HTTP '+response.status)).slice(0,500)}}catch(e){return {ok:false,status:null,error:String(e?.message||e).slice(0,500)}}finally{clearTimeout(timer)}
 }
 startAdminPushDeliveryWorker({ prisma });
-startAdminWebhookWorker({ prisma });
+startAdminWebhookWorker({ prisma, enqueuePush: queueAdminPushEvent });
 
 function crc32(buf){
   let crc=0xffffffff;
