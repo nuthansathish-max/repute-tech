@@ -1114,3 +1114,13 @@ The production import-graph test now also verifies that the configured `producti
 The startup-chain and full security workflow passed on commit `6bd899272c9c72e1d3658b9dbd604e2ba693d2a7` (run `53095391124`, 2027-01-01).
 
 This is a static production import/order proof, not a live production-like HTTP boot against a restricted runtime role. The full live startup test still belongs after a disposable restricted-role migration is authored and reviewed. The separate legacy `bootstrap (1).js` path remains outside the configured production import graph and has not been deleted or modified.
+
+
+### Browser asset, dependency, headers, and recovery audit (2027-01-01)
+
+- The complete and production-only dependency audits in CI both reported zero vulnerabilities at the configured high-severity threshold. The workflow continues to run both checks on security changes.
+- All 14 explicitly allowlisted browser assets were scanned for server-side secret environment names, private-key material, common live/test provider-key formats, and hard-coded JWTs. No matches were found. A regression test now scans the allowlist in CI.
+- Helmet is enabled with its default security headers, but Content Security Policy remains explicitly disabled. The main HTML currently contains one inline script and 10 inline event handlers, and the startup enhancement layer injects additional same-origin scripts. A strict CSP cannot safely be switched on until those inline handlers/scripts are refactored or covered by a reviewed nonce/hash strategy. This remains an open hardening item; do not weaken CSP by simply adding broad unsafe-inline/unsafe-eval allowances.
+- No database backup artifact or restore drill was performed. The current Supabase Free plan does not provide automatic backups. Before production RLS changes, create an encrypted offsite logical database dump, separately back up Supabase Storage object contents (database dumps do not include object bytes), restore both into the testing project, and verify schema, critical row counts, and application read/write paths. Record the restore result and retention owner.
+
+The browser-asset audit and full Admin security workflow passed on commit `42bb6b76d691c3fd5f8c618b3005b2ba43b3c7cd` (run `53095625370`, 2027-01-01).
