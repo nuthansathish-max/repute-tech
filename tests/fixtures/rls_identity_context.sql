@@ -2163,10 +2163,13 @@ BEGIN
   IF NOT private.current_admin_has_permission('WEBHOOKS_MANAGE') THEN
     RAISE EXCEPTION 'webhook manage permission required' USING ERRCODE = '42501';
   END IF;
-  IF p_payload IS NULL
-     OR p_payload->>'event' <> 'WEBHOOK_TEST'
+  IF p_id IS NULL OR length(p_id) = 0
+     OR p_endpoint_id IS NULL OR length(p_endpoint_id) = 0
+     OR p_audit_id IS NULL OR length(p_audit_id) = 0
+     OR p_payload IS NULL
+     OR p_payload->>'event' IS DISTINCT FROM 'WEBHOOK_TEST'
      OR p_payload->>'id' IS DISTINCT FROM p_audit_id
-     OR p_status NOT IN ('DELIVERED','FAILED')
+     OR p_status IS NULL OR p_status NOT IN ('DELIVERED','FAILED')
      OR NOT EXISTS (
        SELECT 1 FROM public."AdminWebhookEndpoint" AS endpoint
         WHERE endpoint."id" = p_endpoint_id
