@@ -624,15 +624,15 @@ test('signed request identity is verified and transaction-local under a restrict
     );
 
     const wrongUserAcceptance = await scopedPrisma.$queryRawUnsafe(
-      'SELECT "id" FROM private.accept_admin_invitation($1,$2,$3)',
-      invitationTokenHash, wrongInviteUser, 'rls-wrong-invite-access'
+      'SELECT "id" FROM private.accept_admin_invitation($1,$2,$3,$4)',
+      invitationTokenHash, wrongInviteUser, 'rls-wrong-invite-access', 'rls-wrong-invite-audit'
     );
     assert.deepEqual(wrongUserAcceptance, [],
       'an invitation token cannot be accepted for a user whose email does not match the invitation');
 
     const acceptedInvitationRows = await scopedPrisma.$queryRawUnsafe(
-      'SELECT "id","invitedByUserId" FROM private.accept_admin_invitation($1,$2,$3)',
-      invitationTokenHash, inviteUser, 'rls-invite-access-new'
+      'SELECT "id","invitedByUserId" FROM private.accept_admin_invitation($1,$2,$3,$4)',
+      invitationTokenHash, inviteUser, 'rls-invite-access-new', 'rls-invite-audit-new'
     );
     assert.deepEqual(acceptedInvitationRows, [{
       id: 'invite-valid',
@@ -650,6 +650,17 @@ test('signed request identity is verified and transaction-local under a restrict
       isActive: false,
       grantedByUserId: userA
     }]);
+
+    const invitationAuditRows = await adminPrisma.$queryRawUnsafe(
+      'SELECT "actorUserId","action","entity","entityId" FROM public."AuditLog" WHERE "id" = $1',
+      'rls-invite-audit-new'
+    );
+    assert.deepEqual(invitationAuditRows, [{
+      actorUserId: inviteUser,
+      action: 'ADMIN_INVITATION_ACCEPTED_PENDING_APPROVAL',
+      entity: 'AdminInvitation',
+      entityId: 'invite-valid'
+    }], 'invitation acceptance writes its audit record through the scoped bootstrap function');
 
     const invitationSessionCreated = await scopedPrisma.$queryRawUnsafe(
       'SELECT private.create_invitation_session($1,$2,$3,$4,$5) AS created',
@@ -678,15 +689,15 @@ test('signed request identity is verified and transaction-local under a restrict
     }]);
 
     const replayedInvitation = await scopedPrisma.$queryRawUnsafe(
-      'SELECT "id" FROM private.accept_admin_invitation($1,$2,$3)',
-      invitationTokenHash, inviteUser, 'rls-invite-access-replay'
+      'SELECT "id" FROM private.accept_admin_invitation($1,$2,$3,$4)',
+      invitationTokenHash, inviteUser, 'rls-invite-access-replay', 'rls-invite-audit-replay'
     );
     assert.deepEqual(replayedInvitation, [],
       'an accepted invitation cannot be replayed');
 
     const existingInviteAccepted = await scopedPrisma.$queryRawUnsafe(
-      'SELECT "id","invitedByUserId" FROM private.accept_admin_invitation($1,$2,$3)',
-      existingInvitationTokenHash, existingInviteUser, 'rls-invite-access-replacement'
+      'SELECT "id","invitedByUserId" FROM private.accept_admin_invitation($1,$2,$3,$4)',
+      existingInvitationTokenHash, existingInviteUser, 'rls-invite-access-replacement', 'rls-invite-audit-existing'
     );
     assert.deepEqual(existingInviteAccepted, [{
       id: 'invite-existing',
@@ -2806,6 +2817,7 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_scan WHERE "id" LIKE $1', 'scan-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_qr WHERE "id" LIKE $1', 'qr-public-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminInvitation" WHERE "id" LIKE $1', 'invite-%').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AuditLog" WHERE "id" IN ($1,$2,$3,$4)', 'rls-invite-audit-new', 'rls-invite-audit-existing', 'rls-wrong-invite-audit', 'rls-invite-audit-replay').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."Session" WHERE "userId" IN ($1,$2,$3)', inviteUser, wrongInviteUser, existingInviteUser).catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPermission" WHERE "adminAccessId" IN ($1,$2)', 'rls-invite-access-new', 'rls-invite-existing-access').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminAccess" WHERE "userId" IN ($1,$2,$3)', inviteUser, wrongInviteUser, existingInviteUser).catch(() => {});
