@@ -32,7 +32,7 @@ export async function publishDueAnnouncements(prisma){
  const due=await prisma.$queryRawUnsafe(`SELECT "id" FROM "AdminAnnouncement" WHERE "status" IN ('SCHEDULED','PUBLISHED') AND ("publishAt" IS NULL OR "publishAt"<=CURRENT_TIMESTAMP) AND ("expiresAt" IS NULL OR "expiresAt">CURRENT_TIMESTAMP) ORDER BY "publishAt" ASC LIMIT 50`);
  for(const item of due){
   const created=await prisma.$transaction(async tx=>{
-   const rows=await tx.$queryRawUnsafe(`SELECT * FROM "AdminAnnouncement" WHERE "id"=$1 FOR UPDATE`,item.id),a=rows[0];
+   const rows=await tx.$queryRawUnsafe(`SELECT "id","status","expiresAt","audience","businessIds","title","message","publishedAt" FROM "AdminAnnouncement" WHERE "id"=$1 FOR UPDATE`,item.id),a=rows[0];
    if(!a||!['SCHEDULED','PUBLISHED'].includes(a.status)||(a.expiresAt&&new Date(a.expiresAt)<=new Date()))return 0;
    const ids=Array.isArray(a.businessIds)?a.businessIds:[];
    const businesses=await tx.business.findMany({where:audienceBusinessWhere(a.audience,ids,new Date()),select:{id:true,members:{where:{role:'OWNER'},select:{userId:true}}}});
