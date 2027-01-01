@@ -723,6 +723,171 @@ CREATE TABLE IF NOT EXISTS public."ReviewSyncLog" (
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+
+-- Review sync worker: tenant relationships and column-level capabilities.
+ALTER TABLE public."Location" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_sync_location_select
+  ON public."Location"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'review_sync'
+    AND private.worker_has_scope('ReviewSync')
+  );
+CREATE POLICY review_sync_location_update
+  ON public."Location"
+  FOR UPDATE TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'review_sync'
+    AND private.worker_has_scope('ReviewSync')
+  )
+  WITH CHECK (
+    private.current_worker_name() = 'review_sync'
+    AND private.worker_has_scope('ReviewSync')
+  );
+GRANT SELECT ("id","businessId","name","googleLocationId","googleAccountId"),
+      UPDATE ("lastReviewSyncAt")
+  ON public."Location" TO repute_app_runtime;
+
+ALTER TABLE public."BusinessMember" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_sync_business_member_select
+  ON public."BusinessMember"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'review_sync'
+    AND private.worker_has_scope('ReviewSync')
+    AND EXISTS (
+      SELECT 1 FROM public."Location" AS location
+       WHERE location."businessId" = public."BusinessMember"."businessId"
+         AND location."googleLocationId" IS NOT NULL
+         AND location."googleAccountId" IS NOT NULL
+    )
+  );
+GRANT SELECT ("userId","businessId") ON public."BusinessMember" TO repute_app_runtime;
+
+ALTER TABLE public."GoogleConnection" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_sync_google_connection_select
+  ON public."GoogleConnection"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'review_sync'
+    AND private.worker_has_scope('ReviewSync')
+    AND EXISTS (
+      SELECT 1 FROM public."Location" AS location
+       WHERE location."businessId" = public."GoogleConnection"."businessId"
+         AND location."googleLocationId" IS NOT NULL
+         AND location."googleAccountId" IS NOT NULL
+    )
+  );
+CREATE POLICY review_sync_google_connection_update
+  ON public."GoogleConnection"
+  FOR UPDATE TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'review_sync'
+    AND private.worker_has_scope('ReviewSync')
+    AND EXISTS (
+      SELECT 1 FROM public."Location" AS location
+       WHERE location."businessId" = public."GoogleConnection"."businessId"
+         AND location."googleLocationId" IS NOT NULL
+         AND location."googleAccountId" IS NOT NULL
+    )
+  )
+  WITH CHECK (
+    private.current_worker_name() = 'review_sync'
+    AND private.worker_has_scope('ReviewSync')
+  );
+GRANT SELECT ("id","userId","businessId","accessTokenEnc","refreshTokenEnc","expiresAt"),
+      UPDATE ("accessTokenEnc","expiresAt","updatedAt")
+  ON public."GoogleConnection" TO repute_app_runtime;
+
+ALTER TABLE public."Review" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_sync_review_select
+  ON public."Review"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'review_sync'
+    AND private.worker_has_scope('ReviewSync')
+    AND "locationId" IS NOT NULL
+    AND EXISTS (
+      SELECT 1 FROM public."Location" AS location
+       WHERE location."id" = public."Review"."locationId"
+         AND location."businessId" = public."Review"."businessId"
+    )
+  );
+CREATE POLICY review_sync_review_insert
+  ON public."Review"
+  FOR INSERT TO repute_app_runtime
+  WITH CHECK (
+    private.current_worker_name() = 'review_sync'
+    AND private.worker_has_scope('ReviewSync')
+    AND "locationId" IS NOT NULL
+    AND EXISTS (
+      SELECT 1 FROM public."Location" AS location
+       WHERE location."id" = public."Review"."locationId"
+         AND location."businessId" = public."Review"."businessId"
+    )
+  );
+CREATE POLICY review_sync_review_update
+  ON public."Review"
+  FOR UPDATE TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'review_sync'
+    AND private.worker_has_scope('ReviewSync')
+    AND "locationId" IS NOT NULL
+    AND EXISTS (
+      SELECT 1 FROM public."Location" AS location
+       WHERE location."id" = public."Review"."locationId"
+         AND location."businessId" = public."Review"."businessId"
+    )
+  )
+  WITH CHECK (
+    private.current_worker_name() = 'review_sync'
+    AND private.worker_has_scope('ReviewSync')
+    AND "locationId" IS NOT NULL
+    AND EXISTS (
+      SELECT 1 FROM public."Location" AS location
+       WHERE location."id" = public."Review"."locationId"
+         AND location."businessId" = public."Review"."businessId"
+    )
+  );
+GRANT SELECT ("id","businessId","locationId","googleReviewId"),
+      INSERT ("id","businessId","locationId","googleReviewId","authorName","rating","text","source","sentiment","topics","replyState","policyViolation","reviewReplyUrl","googleUpdatedAt","syncedAt"),
+      UPDATE ("businessId","locationId","googleReviewId","authorName","rating","text","source","sentiment","topics","replyState","policyViolation","reviewReplyUrl","googleUpdatedAt","syncedAt")
+  ON public."Review" TO repute_app_runtime;
+
+ALTER TABLE public."ReviewSyncLog" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_sync_log_insert
+  ON public."ReviewSyncLog"
+  FOR INSERT TO repute_app_runtime
+  WITH CHECK (
+    private.current_worker_name() = 'review_sync'
+    AND private.worker_has_scope('ReviewSync')
+    AND "locationId" IS NOT NULL
+    AND EXISTS (
+      SELECT 1 FROM public."Location" AS location
+       WHERE location."id" = public."ReviewSyncLog"."locationId"
+         AND location."businessId" = public."ReviewSyncLog"."businessId"
+    )
+  );
+GRANT INSERT ("id","businessId","locationId","status","provider","imported","updated","error","createdAt")
+  ON public."ReviewSyncLog" TO repute_app_runtime;
+
+ALTER TABLE public."Notification" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_sync_notification_insert
+  ON public."Notification"
+  FOR INSERT TO repute_app_runtime
+  WITH CHECK (
+    private.current_worker_name() = 'review_sync'
+    AND private.worker_has_scope('ReviewSync')
+    AND "businessId" IS NOT NULL
+    AND EXISTS (
+      SELECT 1 FROM public."BusinessMember" AS member
+       WHERE member."businessId" = public."Notification"."businessId"
+         AND member."userId" = public."Notification"."userId"
+    )
+  );
+GRANT INSERT ("id","userId","businessId","type","title","message","createdAt")
+  ON public."Notification" TO repute_app_runtime;
+
 -- Production-shaped Admin webhook worker policies and column grants.
 ALTER TABLE public."AdminWebhookEndpoint" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY admin_webhook_endpoint_select
