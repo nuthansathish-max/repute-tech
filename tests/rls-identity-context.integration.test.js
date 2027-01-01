@@ -404,7 +404,7 @@ test('signed request identity is verified and transaction-local under a restrict
     });
     const adminPushWorkerToken = signWorkerAssertion({
       workerName: 'admin_push_delivery',
-      scopes: ['AdminPushDelivery'],
+      scopes: ['AdminPushDelivery', 'AdminPushSubscriptionCleanup'],
       secret: adminPushWorkerSecret,
       keyId: 'rls-admin-push-worker-key',
       issuedAt: now,
