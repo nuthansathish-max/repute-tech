@@ -178,7 +178,9 @@ BEGIN
                OR menu_id.value #>> '{}' = ''
          )
          OR jsonb_typeof(v_payload->'customer_phone_hash') IS DISTINCT FROM 'string'
-         OR v_payload->>'customer_phone_hash' !~ '^[a-fA-F0-9]{64}
+         OR v_payload->>'customer_phone_hash' !~ '^[a-fA-F0-9]{64}$'
+         OR jsonb_typeof(v_payload->'customer_phone_hash_version') IS DISTINCT FROM 'string'
+         OR v_payload->>'customer_phone_hash_version' !~ '^[a-zA-Z0-9][a-zA-Z0-9._-]{0,31}$'
          OR COALESCE(v_payload->>'order_id', '') = ''
          OR jsonb_typeof(v_payload->'interaction_id') IS DISTINCT FROM 'string'
          OR COALESCE(v_payload->>'interaction_id', '') = ''
