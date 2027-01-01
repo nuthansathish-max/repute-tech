@@ -263,3 +263,16 @@ The export route is **not yet RLS-ready**. Its current application permission ga
 ### Export query field allowlists (2027-01-01)
 
 The Prisma fallback now selects only fields rendered in the workbook for all 18 related model queries, in addition to the Business lookup. Credential-bearing fields remain excluded from GoogleConnection and WhatsAppConnection. The export still contains the same 21 workbook sheets and retains the current audit event and XLSX response behavior. This is a data-minimization improvement only; it is not an RLS boundary and the runtime export flag has not been added or enabled.
+
+### Tenant export helper implementation (2027-01-01)
+
+- Added the disposable fixture's missing export relations and required columns, including Menu/MenuItem, SmartQr/QrScan, Consent, Campaign/CampaignMessage, WhatsAppConnection, and OrderItem.
+- Added tenant-bound SELECT policies for direct Business-owned tables and indirect child tables. Indirect relations are scoped through their parent Customer, Menu, SmartQr, Campaign, or Order.
+- Added `private.get_admin_business_export(p_business_id TEXT)`, a SECURITY DEFINER helper owned by the restricted `rls_context_owner`. It independently checks `TENANTS_EXPORT`, sets transaction-local tenant context, builds only the allowlisted export fields, clears context on success/error, and excludes password hashes and provider credentials.
+- The export route now uses this helper only when `RLS_ADMIN_TENANT_EXPORT_ENABLED === 'true'`; otherwise it retains the existing Prisma fallback with narrowed field selects. The flag is not set or enabled by this change.
+- Added integration coverage for tenant A/B marker separation across direct and indirect relations, missing tenant, view-only delegated Admin denial, inactive Admin denial, credential-field absence, and direct runtime Customer read denial.
+- Existing XLSX sheet generation, audit event and response headers remain in the route after the data-source selection.
+
+### Validation caveat
+
+The helper and fixture changes require disposable PostgreSQL CI to validate exact column compatibility and RLS policy composition. The implementation is not considered ready for runtime activation until that run passes and any migration/test failures are fixed. No production schema or permissions were changed.
