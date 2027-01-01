@@ -952,3 +952,19 @@ A disposable PostgreSQL integration case now runs two separate interactive trans
 The full Admin security workflow passed this case on commit `e93fc8b79f3626957e18baf25e851f53246e1143` (run `53090077578`, 2027-01-01). The follow-up commit adds guaranteed lock release in the test's `finally` block and is being rechecked.
 
 This proves the PostgreSQL row-lock behavior in the disposable fixture; it does not yet prove the complete production `AdminWebhookDelivery` and `AdminWebhookEndpoint` policy set or the production worker's exact SQL privileges.
+
+
+### Production Supabase recheck (2027-01-01)
+
+Read-only inspection of production project `isfgwajauzsosgzovuew` reconfirmed:
+
+- 46 public tables; all 46 have RLS enabled.
+- 0 policies exist across those 46 tables; 0 tables have FORCE ROW LEVEL SECURITY.
+- The role `repute_app_runtime` does not exist in the production database.
+- `service_role` has SELECT/INSERT/UPDATE/DELETE and other table privileges on all 46 public tables and has `BYPASSRLS`; `anon` and `authenticated` have no direct public-table grants in the inspected grant summary.
+- The inspection connection reports `current_user=postgres` with `rolbypassrls=true`; this does not establish which database role the Render app uses. No active Render application connection was observed in the earlier session inspection.
+- The separate Supabase testing project `kteoyixrmhdbjepixeyp` is currently `INACTIVE`; its security/performance/health checks are unavailable while paused.
+
+These facts block safe production RLS activation. Before any production policy or worker assertion can be enabled, the actual Render connection role must be established, a dedicated restricted runtime role and least-privilege grants must be designed and validated in an active isolated environment, and the existing service-role connection path must be replaced or otherwise proven not to bypass the intended policies. Do not create the runtime role, change grants, wake the test project, apply policies, or modify production settings as part of this read-only check.
+
+Supabase's current production issue report also shows eight unindexed foreign keys and eight unused indexes at informational severity. These are recorded as a separate performance review, not mixed into the security rollout.
