@@ -120,6 +120,8 @@ Integration tests verify Super Admin access, allowlisted keys only, and denial f
 
 Source reviewed: `GET /api/admin/businesses/:businessId` in `admin-management.js`.
 
+Tenant export review: `GET /api/admin/businesses/:businessId/export` requires `TENANTS_EXPORT` and currently reads the tenant and its related records through Prisma. The export includes customer contact/notes, order and order-item details, campaign content and delivery records, notifications, Google connection metadata, and other tenant records. The export route therefore remains a separate RLS tranche: every direct and indirect relation must be scoped to the same requested business, sensitive fields and credentials must be excluded or explicitly justified, and export audit logging must remain intact. Do not enable an RLS export path until cross-tenant fixtures verify every sheet and relation, including null/missing parent cases.
+
 The primary Business query now uses an explicit Prisma `select` instead of loading every Business, Subscription, Location and BusinessMember column:
 
 - Business: `id,name,type,slug,logoUrl,phone,website,isOpen,createdAt`.
