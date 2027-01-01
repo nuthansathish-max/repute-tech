@@ -106,3 +106,10 @@ The route uses `RLS_ADMIN_PLAN_CATALOG_ENABLED`, which remains off until its pro
 `GET /api/admin/alert-actions` now supports a guarded RLS-backed read through `private.get_admin_alert_actions()`. The helper requires `NOTIFICATIONS_VIEW`, returns only alert key/status/assignee/notes/update metadata plus a resolved actor display label, and runs under the restricted non-login helper owner. The route keeps its existing response shape and active-admin roster lookup. Runtime activation is separately gated by `RLS_ADMIN_ALERT_ACTIONS_ENABLED`; do not enable it until the matching production migration, restricted DB role, and request assertion configuration are reviewed and approved.
 
 Disposable integration coverage verifies a notification-view Admin can read the helper result and an inactive Admin is denied. The existing `upsert_admin_alert_action` write helper and audit insert boundary remain separately tested. The helper SQL/policy is in the disposable fixture only; no production migration or database change was made.
+
+
+## Platform settings read path — disposable RLS tranche (2027-01-01)
+
+`GET /api/admin/platform-settings` now has an optional guarded path through `private.get_admin_platform_settings()`. The helper independently requires `PLATFORM_SETTINGS_MANAGE` and returns only the allowlisted `platformName` and `platformTagline` keys. The route keeps its existing default values and `canEdit` response field. Runtime activation is isolated behind `RLS_ADMIN_PLATFORM_SETTINGS_READ_ENABLED`; leave it off until the matching production migration, restricted DB role and request-signing setup are reviewed and approved.
+
+Integration tests verify Super Admin access, allowlisted keys only, and denial for an ordinary Admin without platform-settings permission. This helper is currently in the disposable SQL fixture only; no production migration or database change was made.
