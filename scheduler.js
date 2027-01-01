@@ -7,25 +7,7 @@ export function startReviewSyncScheduler({ prisma }) {
   const intervalMs = minutes * 60 * 1000;
   let running = false;
 
-  const notifyPlatformHealth = async () => {
-    const now = new Date();
-    const soon = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-    const trials = await prisma.subscription.findMany({
-      where: { status: 'TRIAL', trialEndsAt: { gt: now, lte: soon } },
-      select: { businessId: true, trialEndsAt: true, business: { select: { name: true } } }
-    });
-    for (const trial of trials) {
-      if (!trial.trialEndsAt) continue;
-      const day = new Date(trial.trialEndsAt).toISOString().slice(0, 10);
-      await queueAdminPushEvent(prisma, {
-        eventKey: 'TRIAL_ENDING_24H:' + trial.businessId + ':' + day,
-        title: 'Business trial ends within 24 hours',
-        body: (trial.business?.name || 'A business') + ' has a free trial ending within the next 24 hours.',
-        category: 'BUSINESS',
-        url: '/admin-panel'
-      }).catch(error => console.error('Trial alert push queue failed:', error?.message || error));
-    }
-  };
+
 
   const run = async () => {
     // Prevent overlapping sync jobs when a previous run takes longer than the interval.
@@ -33,7 +15,6 @@ export function startReviewSyncScheduler({ prisma }) {
     running = true;
 
     try {
-      await notifyPlatformHealth().catch(error => console.error('Platform health push scan failed:', error?.message || error));
       const locations = await prisma.location.findMany({
         where: { googleLocationId: { not: null }, googleAccountId: { not: null } },
         include: { business: true }
