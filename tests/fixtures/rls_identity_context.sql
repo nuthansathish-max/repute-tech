@@ -816,6 +816,110 @@ CREATE POLICY trial_reminder_notification_insert
 GRANT INSERT ("id","userId","businessId","type","title","message","createdAt")
   ON public."Notification" TO repute_app_runtime;
 
+
+-- Announcement publisher audience lookup columns and PlanRequest fixture.
+ALTER TABLE public."Business"
+  ADD COLUMN IF NOT EXISTS "type" TEXT;
+ALTER TABLE public."Subscription"
+  ADD COLUMN IF NOT EXISTS "currentPeriodEnd" TIMESTAMP(3);
+CREATE TABLE IF NOT EXISTS public."PlanRequest" (
+  "id" TEXT PRIMARY KEY,
+  "businessId" TEXT NOT NULL,
+  "isCustom" BOOLEAN NOT NULL DEFAULT FALSE,
+  "status" TEXT NOT NULL DEFAULT 'PENDING'
+);
+
+-- Announcement publisher may read due announcements and update publication state only.
+ALTER TABLE public."AdminAnnouncement" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY announcement_publisher_select
+  ON public."AdminAnnouncement"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'announcement_publisher'
+    AND private.worker_has_scope('AdminAnnouncement')
+  );
+CREATE POLICY announcement_publisher_update
+  ON public."AdminAnnouncement"
+  FOR UPDATE TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'announcement_publisher'
+    AND private.worker_has_scope('AdminAnnouncement')
+  )
+  WITH CHECK (
+    private.current_worker_name() = 'announcement_publisher'
+    AND private.worker_has_scope('AdminAnnouncement')
+  );
+GRANT SELECT ("id","status","publishAt","expiresAt","audience","businessIds","title","message","publishedAt"),
+      UPDATE ("status","publishedAt","updatedAt")
+  ON public."AdminAnnouncement" TO repute_app_runtime;
+
+ALTER TABLE public."Business" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY announcement_publisher_business_select
+  ON public."Business"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'announcement_publisher'
+    AND private.worker_has_scope('AdminAnnouncement')
+  );
+GRANT SELECT ("id","type") ON public."Business" TO repute_app_runtime;
+
+CREATE POLICY announcement_publisher_subscription_select
+  ON public."Subscription"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'announcement_publisher'
+    AND private.worker_has_scope('AdminAnnouncement')
+  );
+GRANT SELECT ("businessId","status","trialEndsAt","currentPeriodEnd")
+  ON public."Subscription" TO repute_app_runtime;
+
+ALTER TABLE public."PlanRequest" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY announcement_publisher_plan_request_select
+  ON public."PlanRequest"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'announcement_publisher'
+    AND private.worker_has_scope('AdminAnnouncement')
+  );
+GRANT SELECT ("businessId","isCustom","status")
+  ON public."PlanRequest" TO repute_app_runtime;
+
+CREATE POLICY announcement_publisher_business_member_select
+  ON public."BusinessMember"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'announcement_publisher'
+    AND private.worker_has_scope('AdminAnnouncement')
+    AND "role" = 'OWNER'
+  );
+
+CREATE POLICY announcement_publisher_notification_select
+  ON public."Notification"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'announcement_publisher'
+    AND private.worker_has_scope('AdminAnnouncement')
+    AND "type" LIKE 'ANNOUNCEMENT:%'
+  );
+CREATE POLICY announcement_publisher_notification_insert
+  ON public."Notification"
+  FOR INSERT TO repute_app_runtime
+  WITH CHECK (
+    private.current_worker_name() = 'announcement_publisher'
+    AND private.worker_has_scope('AdminAnnouncement')
+    AND "type" LIKE 'ANNOUNCEMENT:%'
+    AND "businessId" IS NOT NULL
+    AND EXISTS (
+      SELECT 1 FROM public."BusinessMember" AS member
+       WHERE member."businessId" = public."Notification"."businessId"
+         AND member."userId" = public."Notification"."userId"
+         AND member."role" = 'OWNER'
+    )
+  );
+GRANT SELECT ("type","userId","businessId"),
+      INSERT ("id","userId","businessId","type","title","message","createdAt")
+  ON public."Notification" TO repute_app_runtime;
+
 -- Review sync worker: tenant relationships and column-level capabilities.
 ALTER TABLE public."Location" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY review_sync_location_select
