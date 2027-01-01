@@ -206,6 +206,14 @@ test('every active Admin API route has a server-side role or permission gate', a
   }
 });
 
+test('platform settings route keeps the legacy path until request RLS is enabled', async () => {
+  const source = await readFile(new URL('../admin-management.js', import.meta.url), 'utf8');
+  assert.match(
+    source,
+    /if\(process\.env\.RLS_REQUEST_CONTEXT_ENABLED==='true'\)\s*\{\s*await prisma\.\$queryRawUnsafe\('SELECT private\.set_admin_platform_setting\(\$1,\$2\)'[\s\S]*?\}\s*else\s*\{\s*await prisma\.\$executeRawUnsafe\('INSERT INTO "AdminPlatformSetting"/
+  );
+});
+
 test('manage and export grants also allow the matching dashboard to be viewed', () => {
   const access = resolveAdminAccess(
     { id: 'a', userId: 'u', role: 'ADMIN', isActive: true },
