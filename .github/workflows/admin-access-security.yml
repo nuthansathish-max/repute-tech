@@ -40,6 +40,11 @@ on:
       - 'db-pool.js'
       - 'db.js'
       - 'db-request-context.js'
+      - 'scheduler.js'
+      - 'reviewPipeline.js'
+      - 'trial-reminder-scheduler.js'
+      - 'announcement-service.js'
+      - 'admin-push.js'
       - 'request-identity-middleware.js'
       - 'admin-auth.js'
       - 'admin-invitations.js'
@@ -51,6 +56,8 @@ on:
       - 'tests/fixtures/migration_base_schema.sql'
       - 'tests/fixtures/rls_identity_context.sql'
       - 'tests/rls-identity-context.integration.test.js'
+      - 'tests/trial-reminders.test.js'
+      - 'tests/admin-notifications.test.js'
       - 'tests/public-order-route-registration.test.js'
       - 'admin-management.js'
       - 'admin-two-factor.js'
@@ -109,6 +116,13 @@ jobs:
         run: |
           node --check business-permissions.js
           node --check db-request-context.js
+          node --check scheduler.js
+          node --check reviewPipeline.js
+          node --check trial-reminder-scheduler.js
+          node --check announcement-service.js
+          node --check admin-push.js
+          node --check tests/trial-reminders.test.js
+          node --check tests/admin-notifications.test.js
           node --check tests/db-worker-assertion.test.js
           node --check request-identity-middleware.js
           node --check notification-preload.js
@@ -204,6 +218,10 @@ jobs:
         run: |
           node --test tests/tenant-isolation-db.integration.test.js
           node --test tests/active-business-permissions.integration.test.js
+      - name: Run trial reminder delivery tests
+        run: npm run test:trial-reminders
+      - name: Run Admin push notification tests
+        run: npm run test:notifications
       - name: Run Admin access tests
         run: npm run test:admin-access
       - name: Verify active Prisma singleton usage
