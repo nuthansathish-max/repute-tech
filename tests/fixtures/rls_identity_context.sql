@@ -848,10 +848,12 @@ CREATE POLICY announcement_publisher_update
   USING (
     private.current_worker_name() = 'announcement_publisher'
     AND private.worker_has_scope('AdminAnnouncement')
+    AND "status" IN ('SCHEDULED','PUBLISHED')
   )
   WITH CHECK (
     private.current_worker_name() = 'announcement_publisher'
     AND private.worker_has_scope('AdminAnnouncement')
+    AND "status" IN ('PUBLISHED','EXPIRED')
   );
 GRANT SELECT ("id","status","publishAt","expiresAt","audience","businessIds","title","message","publishedAt"),
       UPDATE ("status","publishedAt","updatedAt")
