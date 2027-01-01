@@ -2200,8 +2200,7 @@ CREATE POLICY rls_admin_permission_invitation_bootstrap_delete
   ON public."AdminPermission"
   FOR DELETE TO rls_context_owner
   USING (
-    current_user = 'rls_context_owner'
-    AND public."AdminPermission"."adminAccessId" =
+    public."AdminPermission"."adminAccessId" =
       NULLIF(current_setting('app.admin_invitation_access_id', TRUE), '')
   );
 CREATE POLICY rls_audit_invitation_bootstrap_insert
