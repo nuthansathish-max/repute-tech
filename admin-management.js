@@ -1887,7 +1887,7 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  originalGet.call(app,'/api/admin/businesses/:businessId/export',async(req,res,next)=>{try{
   const user=await requireAdminPermission(req,res,'TENANTS_EXPORT');if(!user)return;
   const businessId=String(req.params.businessId||'');
-  const b=await prisma.business.findUnique({where:{id:businessId}});
+  const b=await prisma.business.findUnique({where:{id:businessId},select:{id:true,name:true,type:true,slug:true,phone:true,website:true,isOpen:true,createdAt:true,aiTone:true,aiLanguage:true,aiAutoDraft:true,aiRequireApproval:true}});
   if(!b)return res.status(404).json({error:'Business not found'});
   const [members,locations,reviews,menus,menuItems,qrCodes,qrScans,customers,customerInteractions,consents,campaigns,whatsappConnection,campaignMessages,planRequests,subscription,notifications,reviewSyncLogs,orders,orderItems,googleConnections]=await Promise.all([
    prisma.businessMember.findMany({where:{businessId},include:{user:{select:{id:true,name:true,email:true,role:true,createdAt:true}}}}),
