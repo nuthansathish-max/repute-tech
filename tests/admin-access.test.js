@@ -81,6 +81,69 @@ test('Admin API route mapping is explicit and unknown routes fail closed', () =>
   assert.equal(getAdminRoutePermission('/api/admin/unmapped-secret-route', 'GET'), null);
 });
 
+test('Admin route permission map covers delegated endpoints and keeps financial overrides Super Admin-only', () => {
+  const cases = [
+    ['/api/admin/push-config', 'GET', 'NOTIFICATIONS_VIEW'],
+    ['/api/admin/push-subscriptions', 'POST', 'NOTIFICATIONS_MANAGE'],
+    ['/api/admin/push-unsubscribe', 'POST', 'NOTIFICATIONS_MANAGE'],
+    ['/api/admin/push-test', 'POST', 'NOTIFICATIONS_MANAGE'],
+    ['/api/admin/new-businesses', 'GET', 'TENANTS_VIEW'],
+    ['/api/admin/businesses', 'GET', 'TENANTS_VIEW'],
+    ['/api/admin/businesses/business-1', 'GET', 'TENANTS_VIEW'],
+    ['/api/admin/businesses/business-1/export', 'GET', 'TENANTS_EXPORT'],
+    ['/api/admin/businesses/business-1/status', 'POST', 'TENANTS_MANAGE'],
+    ['/api/admin/businesses/business-1/reset-password', 'POST', 'TENANTS_MANAGE'],
+    ['/api/admin/businesses/business-1/features', 'POST', 'FEATURE_FLAGS_MANAGE'],
+    ['/api/admin/users', 'GET', 'USERS_VIEW'],
+    ['/api/admin/plans', 'GET', 'BILLING_TIERS_VIEW'],
+    ['/api/admin/plans/plan-1', 'PATCH', 'BILLING_TIERS_MANAGE'],
+    ['/api/admin/plans/plan-1/features', 'POST', 'BILLING_TIERS_MANAGE'],
+    ['/api/admin/plans/plan-1/delete', 'POST', 'BILLING_TIERS_MANAGE'],
+    ['/api/admin/analytics', 'GET', 'PLATFORM_ANALYTICS_VIEW'],
+    ['/api/admin/orders', 'GET', 'ORDERS_VIEW'],
+    ['/api/admin/reviews', 'GET', 'REVIEWS_VIEW'],
+    ['/api/admin/ai-usage', 'GET', 'AI_USAGE_VIEW'],
+    ['/api/admin/business-health', 'GET', 'BUSINESS_HEALTH_VIEW'],
+    ['/api/admin/platform-settings', 'GET', 'PLATFORM_SETTINGS_MANAGE'],
+    ['/api/admin/google-review-sync', 'GET', 'GOOGLE_API_VIEW'],
+    ['/api/admin/google-review-sync', 'POST', 'GOOGLE_API_MANAGE'],
+    ['/api/admin/menus', 'GET', 'MENU_QR_VIEW'],
+    ['/api/admin/webhooks-event-bus', 'GET', 'WEBHOOKS_VIEW'],
+    ['/api/admin/webhooks-event-bus/config', 'POST', 'WEBHOOKS_MANAGE'],
+    ['/api/admin/webhooks-event-bus/disable', 'POST', 'WEBHOOKS_MANAGE'],
+    ['/api/admin/webhooks-event-bus/test', 'POST', 'WEBHOOKS_MANAGE'],
+    ['/api/admin/audit', 'GET', 'AUDIT_LOGS_VIEW'],
+    ['/api/admin/alert-actions', 'GET', 'NOTIFICATIONS_VIEW'],
+    ['/api/admin/alert-actions', 'POST', 'NOTIFICATIONS_MANAGE'],
+    ['/api/admin/system', 'GET', 'MASTER_OVERVIEW_VIEW'],
+    ['/api/admin/announcements', 'GET', 'ANNOUNCEMENTS_VIEW'],
+    ['/api/admin/announcements', 'POST', 'ANNOUNCEMENTS_MANAGE'],
+    ['/api/admin/announcements/announcement-1', 'PATCH', 'ANNOUNCEMENTS_MANAGE'],
+    ['/api/admin/announcements/announcement-1/publish', 'POST', 'ANNOUNCEMENTS_MANAGE'],
+    ['/api/admin/announcements/announcement-1/delivery-history', 'GET', 'ANNOUNCEMENTS_VIEW'],
+    ['/api/admin/announcements/announcement-1', 'DELETE', 'ANNOUNCEMENTS_MANAGE']
+  ];
+  for (const [path, method, expected] of cases) {
+    assert.equal(getAdminRoutePermission(path, method), expected, path + ' ' + method);
+  }
+  for (const [path, method] of [
+    ['/api/admin/subscription-payment-ledger', 'GET'],
+    ['/api/admin/plan-requests/request-1/refunds', 'POST'],
+    ['/api/admin/plan-requests/request-1/payment-status', 'POST'],
+    ['/api/admin/pending-plan-requests/request-1/reject', 'POST'],
+    ['/api/admin/trials', 'GET'],
+    ['/api/admin/pending-plan-requests', 'GET'],
+    ['/api/admin/custom-plan-requests/request-1/quote', 'POST'],
+    ['/api/admin/custom-plan-requests', 'GET'],
+    ['/api/admin/active-subscriptions', 'GET'],
+    ['/api/admin/unpaid-bills', 'GET'],
+    ['/api/admin/pending-plan-requests/request-1/approve', 'POST']
+  ]) {
+    assert.equal(getAdminRoutePermission(path, method), null,
+      path + ' remains Super Admin-only until explicitly delegated');
+  }
+});
+
 test('manage and export grants also allow the matching dashboard to be viewed', () => {
   const access = resolveAdminAccess(
     { id: 'a', userId: 'u', role: 'ADMIN', isActive: true },
