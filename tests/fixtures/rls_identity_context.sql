@@ -714,6 +714,15 @@ GRANT SELECT ("id","endpointId","auditId","eventType","payload","status","attemp
       UPDATE ("status","attempts","responseCode","error","nextAttemptAt","deliveredAt","updatedAt")
   ON public."AdminWebhookDelivery" TO repute_app_runtime;
 
+CREATE TABLE IF NOT EXISTS public."AuditLog" (
+  "id" TEXT PRIMARY KEY,
+  "actorUserId" TEXT,
+  "action" TEXT NOT NULL,
+  "entity" TEXT NOT NULL,
+  "entityId" TEXT,
+  "metadata" JSONB,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 ALTER TABLE public."AuditLog" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY admin_webhook_audit_select
   ON public."AuditLog"
