@@ -2484,7 +2484,7 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  });
  originalGet.call(app,'/api/admin/webhooks-event-bus',async(req,res,next)=>{try{
  const user=await requireAdmin(req,res);if(!user)return;await ensureWebhookTables();
- if(process.env.RLS_REQUEST_CONTEXT_ENABLED==='true'){
+ if(process.env.RLS_WEBHOOK_SUMMARY_ENABLED==='true'){
   const summaryRows=await prisma.$queryRawUnsafe('SELECT private.get_admin_webhook_event_bus_summary() AS "data"');
   if(!summaryRows[0]?.data)throw new Error('Webhook event-bus summary unavailable');
   return res.json(summaryRows[0].data);
