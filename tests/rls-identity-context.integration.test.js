@@ -1441,7 +1441,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'https://push.example.test/endpoint', 'p256dh', 'auth', '{}'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'webhook worker cannot bypass the separate push enqueue and delivery boundary'
     );
     const pushWorkerCannotInspectWebhookEndpoints = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
