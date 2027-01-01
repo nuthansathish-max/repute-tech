@@ -1499,7 +1499,7 @@ test('signed request identity is verified and transaction-local under a restrict
         'each push recipient must satisfy the exact INSERT policy relationship check');
       await requestDbContext.run({ assertion: adminPushEnqueueWorkerToken }, () =>
         scopedPrisma.$executeRawUnsafe(
-          'INSERT INTO public."AdminPushDelivery" ("id","eventKey","userId","endpoint","p256dh","auth","payload") VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT ("eventKey","endpoint") DO NOTHING',
+          'INSERT INTO public."AdminPushDelivery" ("id","eventKey","userId","endpoint","p256dh","auth","payload") VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)',
           'worker-enqueue-delivery-' + index, 'WORKER_ENQUEUE_TEST',
           recipient.userId, recipient.endpoint, recipient.p256dh, recipient.auth,
           JSON.stringify({ title: 'Worker enqueue test' })
