@@ -514,6 +514,14 @@ test('signed request identity is verified and transaction-local under a restrict
       issuedAt: now,
       ttlSeconds: 45
     });
+    const adminPushEnqueueWorkerToken = signWorkerAssertion({
+      workerName: 'admin_push_enqueue',
+      scopes: ['AdminPushEnqueue'],
+      secret: adminPushEnqueueSecret,
+      keyId: 'rls-admin-push-enqueue-key',
+      issuedAt: now,
+      ttlSeconds: 45
+    });
     const webhookWorkerToken = signWorkerAssertion({
       workerName: 'admin_webhook',
       scopes: ['AdminWebhookDelivery'],
