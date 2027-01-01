@@ -1331,6 +1331,53 @@ test('signed request identity is verified and transaction-local under a restrict
     }
     await firstActualWebhookClaim;
 
+    await assert.rejects(
+      requestDbContext.run({ assertion: webhookWorkerToken }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT "id" FROM public."AdminAccess"')
+      ),
+      /permission denied|not authorized|P2010/i,
+      'webhook worker cannot inspect Admin access and recipient permissions'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: webhookWorkerToken }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT "id","endpoint" FROM public."AdminPushSubscription"')
+      ),
+      /permission denied|not authorized|P2010/i,
+      'webhook worker cannot enumerate Admin push subscriptions'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: webhookWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."AdminPushDelivery" ("id","eventKey","userId","endpoint","p256dh","auth","payload") VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)',
+          'webhook-forged-push', 'WEBHOOK_FAILED:forged', 'admin-user-a',
+          'https://push.example.test/endpoint', 'p256dh', 'auth', '{}'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'webhook worker cannot bypass the separate push enqueue and delivery boundary'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT "id" FROM public."AdminWebhookEndpoint"')
+      ),
+      /permission denied|not authorized|P2010/i,
+      'push delivery worker cannot inspect webhook endpoints or signing secrets'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT "id" FROM public."AdminWebhookDelivery"')
+      ),
+      /permission denied|not authorized|P2010/i,
+      'push delivery worker cannot inspect webhook delivery history'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT "id" FROM public."AuditLog"')
+      ),
+      /permission denied|not authorized|P2010/i,
+      'push delivery worker cannot read platform audit events'
+    );
+
     const actualPushRows = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
       scopedPrisma.$queryRawUnsafe(
         'SELECT "id","userId","endpoint","status","attempts" FROM public."AdminPushDelivery" WHERE "id" = $1',
