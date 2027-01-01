@@ -528,16 +528,31 @@ test('signed request identity is verified and transaction-local under a restrict
       /row-level security|not authorized|P2010/i,
       'an Admin cannot grant themselves additional permissions'
     );
-    await assert.rejects(
-      requestDbContext.run({ assertion: validB }, () =>
-        scopedPrisma.$executeRawUnsafe(
-          'DELETE FROM public."AdminPermission" WHERE "adminAccessId" = $1',
-          'rls-admin-b'
-        )
-      ),
-      /row-level security|not authorized|P2010/i,
-      'an Admin cannot remove their own permission grants'
+    const adminPermissionDeleteCount = await requestDbContext.run({ assertion: validB }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'DELETE FROM public."AdminPermission" WHERE "adminAccessId" = $1',
+        'rls-admin-b'
+      )
     );
+    assert.equal(adminPermissionDeleteCount, 0,
+      'an Admin cannot remove their own permission grants');
+
+    const superAdminInsertedPermission = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'INSERT INTO public."AdminPermission" ("id","adminAccessId","permission","grantedByUserId") VALUES ($1,$2,$3,$4)',
+        'rls-super-admin-created-permission', 'rls-admin-b', 'USERS_VIEW', userA
+      )
+    );
+    assert.equal(superAdminInsertedPermission, 1,
+      'Super Admin can grant a permission to another Admin');
+    const superAdminDeletedPermission = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'DELETE FROM public."AdminPermission" WHERE "id" = $1',
+        'rls-super-admin-created-permission'
+      )
+    );
+    assert.equal(superAdminDeletedPermission, 1,
+      'Super Admin can revoke an Admin permission grant');
 
     const ownerAdminRows = await contextOwnerRows({
       assertion: validA,
