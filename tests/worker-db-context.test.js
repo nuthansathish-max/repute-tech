@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runWithWorkerDbContext, getWorkerDbContextConfig } from '../worker-db-context.js';
+import { requestDbContext } from '../db-request-context.js';
 
 function decodeAssertion(assertion) {
   const [payload] = assertion.split('.');
@@ -23,7 +24,6 @@ test('worker database context is a no-op while the opt-in flag is disabled', asy
 });
 
 test('worker database context installs a short-lived assertion for only the configured worker scope', async () => {
-  let captured;
   const result = await runWithWorkerDbContext({
     workerName: 'review_sync',
     enabled: true,
@@ -32,13 +32,19 @@ test('worker database context installs a short-lived assertion for only the conf
       RLS_WORKER_REVIEW_SYNC_KEY_ID: 'review-worker-test-key'
     },
     callback: () => {
-      captured = this;
+      const context = requestDbContext.getStore();
+      assert.equal(context.workerName, 'review_sync');
+      const claims = decodeAssertion(context.assertion);
+      assert.equal(claims.actor_type, 'worker');
+      assert.equal(claims.worker, 'review_sync');
+      assert.deepEqual(claims.scopes, ['ReviewSync']);
+      assert.equal(claims.kid, 'review-worker-test-key');
+      assert.ok(claims.exp - claims.iat <= 45);
       return 'scoped-result';
     }
   });
 
   assert.equal(result, 'scoped-result');
-  assert.ok(captured === undefined || captured === globalThis || captured === undefined);
 });
 
 test('worker context assertion contains the pinned worker name, scope, key ID and short expiry', async () => {
