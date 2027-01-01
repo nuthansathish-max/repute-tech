@@ -1916,9 +1916,38 @@ CREATE POLICY admin_webhook_audit_owner_summary_select
     private.current_admin_has_permission('WEBHOOKS_VIEW')
     OR private.current_admin_has_permission('WEBHOOKS_MANAGE')
   );
-GRANT SELECT ("id","url","enabled","createdAt")
+CREATE POLICY admin_webhook_endpoint_owner_manage_insert
+  ON public."AdminWebhookEndpoint"
+  FOR INSERT TO rls_context_owner
+  WITH CHECK (private.current_admin_has_permission('WEBHOOKS_MANAGE'));
+CREATE POLICY admin_webhook_endpoint_owner_manage_update
+  ON public."AdminWebhookEndpoint"
+  FOR UPDATE TO rls_context_owner
+  USING (private.current_admin_has_permission('WEBHOOKS_MANAGE'))
+  WITH CHECK (private.current_admin_has_permission('WEBHOOKS_MANAGE'));
+CREATE POLICY admin_webhook_delivery_owner_test_insert
+  ON public."AdminWebhookDelivery"
+  FOR INSERT TO rls_context_owner
+  WITH CHECK (
+    private.current_admin_has_permission('WEBHOOKS_MANAGE')
+    AND "eventType" = 'WEBHOOK_TEST'
+    AND "attempts" = 1
+    AND "auditId" = "payload"->>'id'
+    AND "payload"->>'event' = 'WEBHOOK_TEST'
+    AND EXISTS (
+      SELECT 1 FROM public."AdminWebhookEndpoint" AS endpoint
+       WHERE endpoint."id" = public."AdminWebhookDelivery"."endpointId"
+    )
+  );
+GRANT SELECT ("id","url","secret","enabled","createdAt")
+  ON public."AdminWebhookEndpoint" TO rls_context_owner;
+GRANT INSERT ("id","url","secret","enabled","lastEventAt")
+  ON public."AdminWebhookEndpoint" TO rls_context_owner;
+GRANT UPDATE ("url","secret","enabled","updatedAt")
   ON public."AdminWebhookEndpoint" TO rls_context_owner;
 GRANT SELECT ("endpointId","eventType","status","attempts","responseCode","error","createdAt","nextAttemptAt")
+  ON public."AdminWebhookDelivery" TO rls_context_owner;
+GRANT INSERT ("id","endpointId","auditId","eventType","payload","status","attempts","responseCode","error","deliveredAt")
   ON public."AdminWebhookDelivery" TO rls_context_owner;
 GRANT SELECT ("action","entity","entityId","actorUserId","createdAt")
   ON public."AuditLog" TO rls_context_owner;
@@ -2014,6 +2043,146 @@ $function$;
 ALTER FUNCTION private.get_admin_webhook_event_bus_summary() OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.get_admin_webhook_event_bus_summary() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.get_admin_webhook_event_bus_summary() TO repute_app_runtime;
+
+CREATE OR REPLACE FUNCTION private.configure_admin_webhook_endpoint(
+  p_id TEXT,
+  p_url TEXT,
+  p_secret TEXT,
+  p_generated_secret TEXT
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+DECLARE
+  existing_endpoint RECORD;
+  selected_secret TEXT;
+BEGIN
+  IF NOT private.current_admin_has_permission('WEBHOOKS_MANAGE') THEN
+    RAISE EXCEPTION 'webhook manage permission required' USING ERRCODE = '42501';
+  END IF;
+  IF p_url IS NULL OR left(lower(btrim(p_url)), 8) <> 'https://' THEN
+    RAISE EXCEPTION 'valid HTTPS webhook URL required' USING ERRCODE = '22023';
+  END IF;
+  SELECT endpoint."id", endpoint."secret"
+    INTO existing_endpoint
+    FROM public."AdminWebhookEndpoint" AS endpoint
+   ORDER BY endpoint."createdAt" DESC
+   LIMIT 1
+   FOR UPDATE;
+  IF existing_endpoint."id" IS NULL THEN
+    selected_secret := COALESCE(NULLIF(btrim(p_secret), ''), NULLIF(p_generated_secret, ''));
+    IF selected_secret IS NULL OR p_id IS NULL OR length(p_id) = 0 THEN
+      RAISE EXCEPTION 'webhook endpoint id and secret required' USING ERRCODE = '22023';
+    END IF;
+    INSERT INTO public."AdminWebhookEndpoint"
+      ("id","url","secret","enabled","lastEventAt")
+    VALUES (p_id, btrim(p_url), selected_secret, TRUE, CURRENT_TIMESTAMP);
+  ELSE
+    selected_secret := COALESCE(NULLIF(btrim(p_secret), ''), existing_endpoint."secret");
+    UPDATE public."AdminWebhookEndpoint"
+       SET "url" = btrim(p_url),
+           "secret" = selected_secret,
+           "enabled" = TRUE,
+           "updatedAt" = CURRENT_TIMESTAMP
+     WHERE "id" = existing_endpoint."id";
+  END IF;
+  RETURN TRUE;
+END;
+$function$;
+ALTER FUNCTION private.configure_admin_webhook_endpoint(TEXT,TEXT,TEXT,TEXT) OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.configure_admin_webhook_endpoint(TEXT,TEXT,TEXT,TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.configure_admin_webhook_endpoint(TEXT,TEXT,TEXT,TEXT) TO repute_app_runtime;
+
+CREATE OR REPLACE FUNCTION private.disable_admin_webhook_endpoint()
+RETURNS INTEGER
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+DECLARE
+  affected_count INTEGER;
+BEGIN
+  IF NOT private.current_admin_has_permission('WEBHOOKS_MANAGE') THEN
+    RAISE EXCEPTION 'webhook manage permission required' USING ERRCODE = '42501';
+  END IF;
+  UPDATE public."AdminWebhookEndpoint"
+     SET "enabled" = FALSE, "updatedAt" = CURRENT_TIMESTAMP
+   WHERE "enabled" = TRUE;
+  GET DIAGNOSTICS affected_count = ROW_COUNT;
+  RETURN affected_count;
+END;
+$function$;
+ALTER FUNCTION private.disable_admin_webhook_endpoint() OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.disable_admin_webhook_endpoint() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.disable_admin_webhook_endpoint() TO repute_app_runtime;
+
+CREATE OR REPLACE FUNCTION private.get_admin_webhook_test_credentials()
+RETURNS TABLE ("id" TEXT, "url" TEXT, "secret" TEXT)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+BEGIN
+  IF NOT private.current_admin_has_permission('WEBHOOKS_MANAGE') THEN
+    RAISE EXCEPTION 'webhook manage permission required' USING ERRCODE = '42501';
+  END IF;
+  RETURN QUERY
+    SELECT endpoint."id", endpoint."url", endpoint."secret"
+      FROM public."AdminWebhookEndpoint" AS endpoint
+     WHERE endpoint."enabled" = TRUE
+     ORDER BY endpoint."createdAt" DESC
+     LIMIT 1;
+END;
+$function$;
+ALTER FUNCTION private.get_admin_webhook_test_credentials() OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.get_admin_webhook_test_credentials() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.get_admin_webhook_test_credentials() TO repute_app_runtime;
+
+CREATE OR REPLACE FUNCTION private.record_admin_webhook_test_delivery(
+  p_id TEXT,
+  p_endpoint_id TEXT,
+  p_audit_id TEXT,
+  p_payload JSONB,
+  p_status TEXT,
+  p_response_code INTEGER,
+  p_error TEXT,
+  p_delivered_at TIMESTAMPTZ
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+BEGIN
+  IF NOT private.current_admin_has_permission('WEBHOOKS_MANAGE') THEN
+    RAISE EXCEPTION 'webhook manage permission required' USING ERRCODE = '42501';
+  END IF;
+  IF p_payload IS NULL
+     OR p_payload->>'event' <> 'WEBHOOK_TEST'
+     OR p_payload->>'id' IS DISTINCT FROM p_audit_id
+     OR p_status NOT IN ('DELIVERED','FAILED')
+     OR NOT EXISTS (
+       SELECT 1 FROM public."AdminWebhookEndpoint" AS endpoint
+        WHERE endpoint."id" = p_endpoint_id
+     ) THEN
+    RAISE EXCEPTION 'invalid webhook test delivery' USING ERRCODE = '22023';
+  END IF;
+  INSERT INTO public."AdminWebhookDelivery"
+    ("id","endpointId","auditId","eventType","payload","status","attempts","responseCode","error","deliveredAt")
+  VALUES
+    (p_id,p_endpoint_id,p_audit_id,'WEBHOOK_TEST',p_payload,p_status,1,p_response_code,p_error,p_delivered_at);
+  RETURN TRUE;
+END;
+$function$;
+ALTER FUNCTION private.record_admin_webhook_test_delivery(TEXT,TEXT,TEXT,JSONB,TEXT,INTEGER,TEXT,TIMESTAMPTZ) OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.record_admin_webhook_test_delivery(TEXT,TEXT,TEXT,JSONB,TEXT,INTEGER,TEXT,TIMESTAMPTZ) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.record_admin_webhook_test_delivery(TEXT,TEXT,TEXT,JSONB,TEXT,INTEGER,TEXT,TIMESTAMPTZ) TO repute_app_runtime;
 
 -- Platform settings are readable only by an active Super Admin. Writes
 -- are performed through a narrow SECURITY DEFINER helper, not table grants.
