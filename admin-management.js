@@ -2260,6 +2260,11 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  }catch(e){next(e)}});
  originalGet.call(app,'/api/admin/plans',async(req,res,next)=>{try{
   const user=await requireAdminPermission(req,res,'BILLING_TIERS_VIEW');if(!user)return;
+  if(process.env.RLS_ADMIN_PLAN_CATALOG_ENABLED==='true'){
+   const rows=await prisma.$queryRawUnsafe('SELECT private.get_admin_plan_catalog() AS "data"');
+   if(!rows[0]?.data)throw new Error('Admin plan catalogue unavailable');
+   return res.json(rows[0].data);
+  }
   const plans=await prisma.planCatalog.findMany({orderBy:{price:'asc'}});
   const pending=await prisma.planRequest.count({where:{status:'PENDING'}});
   res.json({plans,pending});
