@@ -1986,23 +1986,16 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
   const body=await readAdminJsonBody(req);
   const password=typeof body?.password==='string'?body.password:'';
   if(password.length<8||password.length>200)return res.status(400).json({error:'Password must be between 8 and 200 characters'});
-  const business=await prisma.business.findUnique({where:{id:req.params.businessId},include:{members:{where:{role:'OWNER'},select:{userId:true}}}});
-  if(!business)return res.status(404).json({error:'Business not found'});
-  const ownerIds=business.members.map(m=>m.userId).filter(Boolean);
-  if(!ownerIds.length)return res.status(400).json({error:'No business owner account found'});
   const passwordHash=hashPassword(password);
   const adminToken=getCookie(req,'rp_admin_session');
   const adminTokenHash=adminToken?tokenHash(adminToken):null;
-  await prisma.$transaction(async tx=>{
-    await tx.user.updateMany({where:{id:{in:ownerIds}},data:{passwordHash}});
-    await tx.session.deleteMany({
-      where:{
-        userId:{in:ownerIds},
-        ...(adminTokenHash?{tokenHash:{not:adminTokenHash}}:{})
-      }
-    });
-    await tx.auditLog.create({data:{actorUserId:user.id,action:'ADMIN_OWNER_PASSWORD_CHANGED',entity:'Business',entityId:business.id,metadata:{ownerCount:ownerIds.length}}});
-  });
+  const rows=await prisma.$queryRawUnsafe(
+    'SELECT private.reset_admin_business_owner_password($1,$2,$3,$4) AS "data"',
+    req.params.businessId,passwordHash,adminTokenHash,crypto.randomUUID()
+  );
+  const result=rows?.[0]?.data||null;
+  if(!result)return res.status(404).json({error:'Business not found'});
+  if(!Number(result.ownerCount||0))return res.status(400).json({error:'No business owner account found'});
   res.json({ok:true});
 }catch(e){next(e)}});
 
