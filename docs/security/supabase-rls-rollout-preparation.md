@@ -1217,3 +1217,10 @@ The full Admin security workflow passed on commit `464eb3fe49245412ca360eae87907
 The Admin Businesses list now has a guarded request-RLS path through `private.get_admin_businesses_overview()`. It checks `TENANTS_VIEW`/`TENANTS_MANAGE`, returns the dashboard's tenant list fields, and uses column-limited helper-owner reads across Business, BusinessMember, Subscription and PlanRequest. Existing business-member tenant policies remain separate; direct Admin request-role reads of Business are still denied. Runtime activation is gated by `RLS_ADMIN_TENANTS_LIST_ENABLED` and remains off until the matching production migration and restricted runtime identity are ready.
 
 The full Admin security workflow passed on commit `e3cc0afaba7600981ce5165037ca417725beec54` (run `53107671742`, 2027-01-01), including tenant overview and existing trial/announcement worker isolation tests. No production migration, grant, policy, key, Render environment change, merge or deployment occurred.
+
+
+### Admin plan catalogue request-RLS checkpoint (2027-01-01)
+
+The Admin plan list now has a guarded path through `private.get_admin_plan_catalog()`. It rechecks `BILLING_TIERS_VIEW`/`BILLING_TIERS_MANAGE`, returns the existing `{plans,pending}` response shape, and uses column-limited helper-owner reads. The catalogue remains shared with business-side reads; those paths were not changed. Runtime activation is gated by `RLS_ADMIN_PLAN_CATALOG_ENABLED` and remains off until the matching migration bundle and restricted runtime identity are ready.
+
+The full Admin security workflow passed on commit `dec6214451640108415378ca799d8cb756f62295` (run `53108083502`, 2027-01-01), including the Admin plan catalogue helper, tenant overview, audit, webhook, worker and existing Admin access tests. No production migration, grant, policy, key, Render environment change, merge or deployment occurred.
