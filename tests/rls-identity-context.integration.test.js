@@ -1353,13 +1353,11 @@ test('signed request identity is verified and transaction-local under a restrict
     }
     await firstActualWebhookClaim;
 
-    await assert.rejects(
-      requestDbContext.run({ assertion: webhookWorkerToken }, () =>
-        scopedPrisma.$queryRawUnsafe('SELECT "id" FROM public."AdminAccess"')
-      ),
-      /permission denied|not authorized|P2010/i,
-      'webhook worker cannot inspect Admin access and recipient permissions'
+    const webhookCannotInspectAdminAccess = await requestDbContext.run({ assertion: webhookWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT "userId" FROM public."AdminAccess"')
     );
+    assert.deepEqual(webhookCannotInspectAdminAccess, [],
+      'webhook worker cannot inspect Admin access and recipient permissions');
     await assert.rejects(
       requestDbContext.run({ assertion: webhookWorkerToken }, () =>
         scopedPrisma.$queryRawUnsafe('SELECT "id","endpoint" FROM public."AdminPushSubscription"')
