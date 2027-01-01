@@ -61,21 +61,32 @@ The permission catalog is defined in `admin-access.js`. The browser dashboard's 
 | `/api/admin/announcements/*` | GET | `ANNOUNCEMENTS_VIEW` | Includes delivery history. |
 | `/api/admin/announcements/*` | non-GET | `ANNOUNCEMENTS_MANAGE` | Includes edit, publish and delete. |
 
-## Super Admin-only fallback routes
+## Explicit action-level permission routes
 
-These routes are registered in Admin management but do not have an entry in `getAdminRoutePermission`. The shared gate therefore rejects ordinary Admin accounts and permits only Super Admin accounts. This is the current behavior; do not add delegated permissions without checking the business approval and financial-risk model.
+Several finance/subscription routes do not use the generic `getAdminRoutePermission` lookup. Their handlers call `requireAdminPermission` directly, which is the authoritative gate for these routes.
 
-- `GET /api/admin/subscription-payment-ledger`
-- `POST /api/admin/plan-requests/:requestId/refunds`
-- `POST /api/admin/plan-requests/:requestId/payment-status`
-- `POST /api/admin/pending-plan-requests/:requestId/reject`
-- `GET /api/admin/trials`
-- `GET /api/admin/pending-plan-requests`
-- `POST /api/admin/custom-plan-requests/:requestId/quote`
-- `GET /api/admin/custom-plan-requests`
-- `GET /api/admin/active-subscriptions`
-- `GET /api/admin/unpaid-bills`
-- `POST /api/admin/pending-plan-requests/:requestId/approve`
+| Route pattern | Method | Required permission | Additional condition |
+|---|---|---|---|
+| `/api/admin/businesses/:businessId/export` | GET | `TENANTS_EXPORT` | Business export is audited. |
+| `/api/admin/subscription-payment-ledger` | GET | `PAYMENTS_VIEW` | Reads PlanRequest and payment/refund audit metadata. |
+| `/api/admin/plan-requests/:requestId/refunds` | POST | `PAYMENTS_REFUND` | Refund amount is checked against the remaining recorded balance. |
+| `/api/admin/plan-requests/:requestId/payment-status` | POST | `PAYMENTS_VERIFY` | Also requires `PAYMENTS_APPROVE` when marking a payment PAID. |
+| `/api/admin/pending-plan-requests/:requestId/reject` | POST | `SUBSCRIPTIONS_ACTIVATE` | Requires a rejection reason and a still-pending request. |
+| `/api/admin/trials` | GET | `SUBSCRIPTIONS_VIEW` | Trial overview. |
+| `/api/admin/pending-plan-requests` | GET | `SUBSCRIPTIONS_VIEW` | Pending standard plan requests. |
+| `/api/admin/custom-plan-requests/:requestId/quote` | POST | `SUBSCRIPTIONS_MANAGE` | Quote only a pending custom request. |
+| `/api/admin/custom-plan-requests` | GET | `SUBSCRIPTIONS_VIEW` | Custom plan request list. |
+| `/api/admin/active-subscriptions` | GET | `SUBSCRIPTIONS_VIEW` | Active subscription and owner summary. |
+| `/api/admin/unpaid-bills` | GET | `BILLING_VIEW` | Approved unpaid requests. |
+| `/api/admin/pending-plan-requests/:requestId/approve` | POST | `SUBSCRIPTIONS_ACTIVATE` | Activates the subscription and records approval. |
+| `/api/admin/plans/:planId` | PATCH | `BILLING_TIERS_MANAGE` | Plan catalogue update. |
+| `/api/admin/plans/:planId/delete` | POST | `BILLING_TIERS_MANAGE` | Safely deactivates rather than physically deleting history. |
+| `/api/admin/plans` | GET | `BILLING_TIERS_VIEW` | Plan catalogue read. |
+| `/api/admin/analytics` | GET | `PLATFORM_ANALYTICS_VIEW` | Aggregate platform analytics. |
+
+These explicit handler checks are separate from the generic route map and must be preserved in any route refactor. The generic map returning `null` for one of these paths does not mean that the route is Super Admin-only.
+
+No active Admin-management API route reviewed here relies on the generic unmapped-route fallback. A newly added route that uses only `requireAdmin` and has no generic mapping is rejected for ordinary Admins and remains Super Admin-only until explicitly mapped.
 
 `POST /api/admin/businesses/:businessId/delete` is a deliberate HTTP 410 tombstone. Direct deletion is disabled; the dual-approval Dangerous Actions workflow is the only supported path.
 
