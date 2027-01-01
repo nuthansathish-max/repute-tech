@@ -294,6 +294,24 @@ test('signed request identity is verified and transaction-local under a restrict
       'trial-subscription-review-business', 'review-business-a', 'TRIAL', new Date(Date.now() + 2 * 86400_000)
     );
     await adminPrisma.$executeRawUnsafe(
+      'UPDATE public."Business" SET "type" = $1 WHERE "id" = $2',
+      'RESTAURANT', 'review-business-a'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."PlanRequest" ("id","businessId","isCustom","status") VALUES ($1,$2,TRUE,$3)',
+      'review-plan-request-a', 'review-business-a', 'PUBLISHED'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."AdminAnnouncement" ("id","title","message","audience","businessIds","status","publishAt","expiresAt") VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8)',
+      'actual-announcement-a', 'Scheduled notice', 'Maintenance notice', 'ALL', '[]', 'SCHEDULED',
+      new Date(Date.now() - 60_000), new Date(Date.now() + 86400_000)
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."Notification" ("id","userId","businessId","type","title","message") VALUES ($1,$2,$3,$4,$5,$6), ($7,$8,$9,$10,$11,$12)',
+      'announcement-existing', 'review-owner-a', 'review-business-a', 'ANNOUNCEMENT:actual-announcement-a', 'Scheduled notice', 'Maintenance notice',
+      'announcement-unrelated', 'review-owner-a', 'review-business-a', 'TRIAL_REMINDER', 'Trial reminder', 'Not an announcement'
+    );
+    await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."GoogleConnection" ("id","userId","businessId","googleAccountId","accessTokenEnc","refreshTokenEnc","expiresAt","scope") VALUES ($1,$2,$3,$4,$5,$6,$7,$8), ($9,$10,$11,$12,$13,$14,$15,$16)',
       'review-connection-a', 'review-owner-a', 'review-business-a', 'google-account-a',
       'encrypted-access-a', 'encrypted-refresh-a', new Date(Date.now() + 3600_000), 'reviews',
@@ -2183,6 +2201,8 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."GoogleConnection" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."GoogleConnection" WHERE "id" = $1', 'review-connection-user-level').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."TrialReminderDelivery" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminAnnouncement" WHERE "id" = $1', 'actual-announcement-a').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."PlanRequest" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."Subscription" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."BusinessMember" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."Business" WHERE "id" = $1', 'review-business-a').catch(() => {});
