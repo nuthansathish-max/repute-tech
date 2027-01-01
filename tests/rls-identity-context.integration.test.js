@@ -195,14 +195,21 @@ test('signed request identity is verified and transaction-local under a restrict
       'rls-invite-existing-permission', 'rls-invite-existing-access', 'TENANTS_VIEW', userA
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO public."AdminPermission" ("id","adminAccessId","permission","grantedByUserId") VALUES ($1,$2,$3,$4),($5,$6,$7,$8)',
+      'INSERT INTO public."AdminPermission" ("id","adminAccessId","permission","grantedByUserId") VALUES ($1,$2,$3,$4),($5,$6,$7,$8),($9,$10,$11,$12),($13,$14,$15,$16)',
       'rls-permission-a', 'rls-admin-a', 'MASTER_OVERVIEW_VIEW', userA,
-      'rls-permission-b', 'rls-admin-b', 'TENANTS_VIEW', userA
+      'rls-permission-b', 'rls-admin-b', 'TENANTS_VIEW', userA,
+      'rls-permission-b-notifications-view', 'rls-admin-b', 'NOTIFICATIONS_VIEW', userA,
+      'rls-permission-b-notifications-manage', 'rls-admin-b', 'NOTIFICATIONS_MANAGE', userA
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."AdminPlatformSetting" ("key","value","updatedByUserId") VALUES ($1,$2,$3),($4,$5,$6) ON CONFLICT ("key") DO UPDATE SET "value"=EXCLUDED."value","updatedByUserId"=EXCLUDED."updatedByUserId"',
       'platformName', 'reputetechs.in', userA,
       'platformTagline', 'Platform test tagline', userA
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."AdminAlertAction" ("alertKey","status","assignedToUserId","notes","updatedByUserId") VALUES ($1,$2,$3,$4,$5),($6,$7,$8,$9,$10) ON CONFLICT ("alertKey") DO UPDATE SET "status"=EXCLUDED."status","assignedToUserId"=EXCLUDED."assignedToUserId","notes"=EXCLUDED."notes","updatedByUserId"=EXCLUDED."updatedByUserId"',
+      'NEW_BUSINESS:business-1', 'OPEN', userB, 'new business needs review', userA,
+      'HISTORICAL_ALERT', 'RESOLVED', null, 'historical actor', existingInviteUser
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."Session" ("id", "userId", "tokenHash", "expiresAt") VALUES ($1, $2, $3, $4), ($5, $6, $7, $8), ($9, $10, $11, $12), ($13,$14,$15,$16)',
