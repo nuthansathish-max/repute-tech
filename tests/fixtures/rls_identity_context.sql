@@ -1723,6 +1723,48 @@ CREATE POLICY rls_admin_access_manage
   ON public."AdminAccess"
   FOR INSERT TO repute_app_runtime
   WITH CHECK (private.current_admin_role() = 'SUPER_ADMIN');
+CREATE POLICY rls_admin_access_invitation_bootstrap_insert
+  ON public."AdminAccess"
+  FOR INSERT TO rls_context_owner
+  WITH CHECK (
+    current_user = 'rls_context_owner'
+    AND "role" = 'ADMIN'
+    AND "isActive" = FALSE
+    AND EXISTS (
+      SELECT 1 FROM public."AdminInvitation" AS invitation
+       WHERE invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
+         AND invitation."status" = 'ACCEPTED'
+         AND invitation."acceptedUserId" = public."AdminAccess"."userId"
+         AND invitation."invitedByUserId" = public."AdminAccess"."grantedByUserId"
+    )
+  );
+CREATE POLICY rls_admin_access_invitation_bootstrap_update
+  ON public."AdminAccess"
+  FOR UPDATE TO rls_context_owner
+  USING (
+    current_user = 'rls_context_owner'
+    AND "role" = 'ADMIN'
+    AND "isActive" = FALSE
+    AND EXISTS (
+      SELECT 1 FROM public."AdminInvitation" AS invitation
+       WHERE invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
+         AND invitation."status" = 'ACCEPTED'
+         AND invitation."acceptedUserId" = public."AdminAccess"."userId"
+         AND invitation."invitedByUserId" = public."AdminAccess"."grantedByUserId"
+    )
+  )
+  WITH CHECK (
+    current_user = 'rls_context_owner'
+    AND "role" = 'ADMIN'
+    AND "isActive" = FALSE
+    AND EXISTS (
+      SELECT 1 FROM public."AdminInvitation" AS invitation
+       WHERE invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
+         AND invitation."status" = 'ACCEPTED'
+         AND invitation."acceptedUserId" = public."AdminAccess"."userId"
+         AND invitation."invitedByUserId" = public."AdminAccess"."grantedByUserId"
+    )
+  );
 CREATE POLICY rls_admin_access_update
   ON public."AdminAccess"
   FOR UPDATE TO repute_app_runtime
@@ -1730,6 +1772,9 @@ CREATE POLICY rls_admin_access_update
   WITH CHECK (private.current_admin_role() = 'SUPER_ADMIN');
 GRANT SELECT, INSERT, UPDATE ON public."AdminAccess" TO repute_app_runtime;
 GRANT SELECT ON public."AdminAccess" TO rls_context_owner;
+GRANT INSERT, UPDATE ON public."AdminAccess" TO rls_context_owner;
+GRANT SELECT ("id","email") ON public."User" TO rls_context_owner;
+GRANT SELECT, DELETE ON public."AdminPermission" TO rls_context_owner;
 
 ALTER FUNCTION private.current_admin_role() OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.current_admin_role() FROM PUBLIC;
@@ -1775,6 +1820,21 @@ CREATE POLICY rls_admin_permission_super_admin_delete
   ON public."AdminPermission"
   FOR DELETE TO repute_app_runtime
   USING (private.current_admin_role() = 'SUPER_ADMIN');
+CREATE POLICY rls_admin_permission_invitation_bootstrap_delete
+  ON public."AdminPermission"
+  FOR DELETE TO rls_context_owner
+  USING (
+    current_user = 'rls_context_owner'
+    AND EXISTS (
+      SELECT 1
+        FROM public."AdminAccess" AS access
+        JOIN public."AdminInvitation" AS invitation
+          ON invitation."acceptedUserId" = access."userId"
+       WHERE access."id" = public."AdminPermission"."adminAccessId"
+         AND invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
+         AND invitation."status" = 'ACCEPTED'
+    )
+  );
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."AdminPermission" TO repute_app_runtime;
 
 -- Admin invitation acceptance uses a token-hash-only bootstrap surface.
@@ -1840,36 +1900,76 @@ BEGIN
 END;
 $function$;
 
-CREATE OR REPLACE FUNCTION private.accept_admin_invitation(p_token_hash TEXT, p_user_id TEXT)
+CREATE OR REPLACE FUNCTION private.accept_admin_invitation(
+  p_token_hash TEXT,
+  p_user_id TEXT,
+  p_access_id TEXT
+)
 RETURNS TABLE ("id" TEXT, "invitedByUserId" TEXT)
 LANGUAGE plpgsql
 VOLATILE
 SECURITY DEFINER
 SET search_path = pg_catalog, private, public
 AS $function$
+DECLARE
+  invitation_row RECORD;
+  access_id TEXT;
 BEGIN
   PERFORM set_config('app.admin_invitation_token_hash', p_token_hash, TRUE);
-  RETURN QUERY
-    UPDATE public."AdminInvitation" i
-       SET "status" = 'ACCEPTED',
-           "acceptedUserId" = p_user_id,
-           "acceptedAt" = CURRENT_TIMESTAMP,
-           "updatedAt" = CURRENT_TIMESTAMP
-     WHERE i."tokenHash" = p_token_hash
-       AND i."status" = 'PENDING'
-       AND i."expiresAt" > CURRENT_TIMESTAMP
-       AND p_user_id IS NOT NULL
-       AND length(p_user_id) > 0
-       AND p_user_id = private.current_request_user_id()
-    RETURNING i."id", i."invitedByUserId";
+  SELECT i."id", i."email", i."invitedByUserId"
+    INTO invitation_row
+    FROM public."AdminInvitation" AS i
+   WHERE i."tokenHash" = p_token_hash
+     AND i."status" = 'PENDING'
+     AND i."expiresAt" > CURRENT_TIMESTAMP
+   FOR UPDATE;
+  IF NOT FOUND OR p_user_id IS NULL OR length(p_user_id) = 0 OR p_access_id IS NULL OR length(p_access_id) = 0 THEN
+    RETURN;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public."User" AS account
+     WHERE account."id" = p_user_id
+       AND lower(account."email") = lower(invitation_row."email")
+  ) THEN
+    RETURN;
+  END IF;
+
+  UPDATE public."AdminInvitation" AS i
+     SET "status" = 'ACCEPTED',
+         "acceptedUserId" = p_user_id,
+         "acceptedAt" = CURRENT_TIMESTAMP,
+         "updatedAt" = CURRENT_TIMESTAMP
+   WHERE i."id" = invitation_row."id"
+     AND i."tokenHash" = p_token_hash
+     AND i."status" = 'PENDING'
+     AND i."expiresAt" > CURRENT_TIMESTAMP;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  INSERT INTO public."AdminAccess" ("id","userId","role","isActive","grantedByUserId")
+  VALUES (p_access_id,p_user_id,'ADMIN',FALSE,invitation_row."invitedByUserId")
+  ON CONFLICT ("userId") DO UPDATE
+    SET "role" = 'ADMIN',
+        "isActive" = FALSE,
+        "grantedByUserId" = EXCLUDED."grantedByUserId",
+        "updatedAt" = CURRENT_TIMESTAMP
+    WHERE public."AdminAccess"."role" = 'ADMIN'
+  RETURNING "id" INTO access_id;
+  IF access_id IS NULL THEN
+    RAISE EXCEPTION 'Pending Admin access could not be created.';
+  END IF;
+
+  DELETE FROM public."AdminPermission" WHERE "adminAccessId" = access_id;
+  RETURN QUERY SELECT invitation_row."id", invitation_row."invitedByUserId";
 END;
 $function$;
 
 ALTER FUNCTION private.lookup_admin_invitation(TEXT) OWNER TO rls_context_owner;
-ALTER FUNCTION private.accept_admin_invitation(TEXT, TEXT) OWNER TO rls_context_owner;
+ALTER FUNCTION private.accept_admin_invitation(TEXT, TEXT, TEXT) OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.lookup_admin_invitation(TEXT) FROM PUBLIC;
-REVOKE ALL ON FUNCTION private.accept_admin_invitation(TEXT, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION private.accept_admin_invitation(TEXT, TEXT, TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.lookup_admin_invitation(TEXT) TO repute_app_runtime;
-GRANT EXECUTE ON FUNCTION private.accept_admin_invitation(TEXT, TEXT) TO repute_app_runtime;
+GRANT EXECUTE ON FUNCTION private.accept_admin_invitation(TEXT, TEXT, TEXT) TO repute_app_runtime;
 
 
