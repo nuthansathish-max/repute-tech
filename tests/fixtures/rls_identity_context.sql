@@ -801,6 +801,7 @@ CREATE POLICY trial_reminder_notification_insert
   WITH CHECK (
     private.current_worker_name() = 'trial_reminder'
     AND private.worker_has_scope('TrialReminderDelivery')
+    AND "type" = 'TRIAL_REMINDER'
     AND "businessId" IS NOT NULL
     AND EXISTS (
       SELECT 1 FROM public."BusinessMember" AS member
@@ -1116,6 +1117,7 @@ CREATE POLICY review_sync_notification_insert
   WITH CHECK (
     private.current_worker_name() = 'review_sync'
     AND private.worker_has_scope('ReviewSync')
+    AND "type" = 'NEW_REVIEWS'
     AND "businessId" IS NOT NULL
     AND EXISTS (
       SELECT 1 FROM public."BusinessMember" AS member
