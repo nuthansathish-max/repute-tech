@@ -60,6 +60,9 @@ on:
       - 'migrations/**'
       - 'tests/fixtures/migration_base_schema.sql'
       - 'tests/customer-phone-digest-migration.test.js'
+      - 'runtime-db-role-diagnostic.js'
+      - 'scripts/check-runtime-db-role.js'
+      - 'tests/runtime-db-role-diagnostic.test.js'
       - 'tests/fixtures/rls_identity_context.sql'
       - 'tests/rls-identity-context.integration.test.js'
       - 'tests/public-assertion-signing.test.js'
@@ -139,6 +142,9 @@ jobs:
           node --check public-qr-bootstrap-resolver.js
           node --check tests/public-qr-bootstrap-resolver.test.js
           node --check tests/customer-phone-digest-migration.test.js
+          node --check runtime-db-role-diagnostic.js
+          node --check scripts/check-runtime-db-role.js
+          node --check tests/runtime-db-role-diagnostic.test.js
           node --check worker-db-context.js
           node --check tests/worker-db-context.test.js
           node --check scheduler.js
@@ -246,6 +252,8 @@ jobs:
         run: node --test tests/public-request-identity.test.js
       - name: Verify database public QR resolver adapter
         run: node --test tests/public-qr-bootstrap-resolver.test.js
+      - name: Verify safe runtime database role diagnostic
+        run: node --test tests/runtime-db-role-diagnostic.test.js
       - name: Verify signed RLS identity context on disposable PostgreSQL
         env:
           DATABASE_URL: postgresql://repute_app_runtime:test-only-password@localhost:5432/migration_test
