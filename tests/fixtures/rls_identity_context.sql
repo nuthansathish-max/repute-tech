@@ -1712,6 +1712,18 @@ CREATE POLICY rls_admin_access_owner_read
   ON public."AdminAccess"
   FOR SELECT TO rls_context_owner
   USING ("userId" = private.current_request_user_id());
+CREATE POLICY rls_admin_access_invitation_bootstrap_read
+  ON public."AdminAccess"
+  FOR SELECT TO rls_context_owner
+  USING (
+    current_user = 'rls_context_owner'
+    AND EXISTS (
+      SELECT 1 FROM public."AdminInvitation" AS invitation
+       WHERE invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
+         AND invitation."status" = 'ACCEPTED'
+         AND invitation."acceptedUserId" = public."AdminAccess"."userId"
+    )
+  );
 CREATE POLICY rls_admin_access_read
   ON public."AdminAccess"
   FOR SELECT TO repute_app_runtime
