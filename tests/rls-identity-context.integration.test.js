@@ -2040,11 +2040,11 @@ test('signed request identity is verified and transaction-local under a restrict
       scopedPrisma.$queryRawUnsafe('SELECT private.get_admin_business_detail($1) AS "data"', 'missing-tenant')
     );
     assert.equal(missingTenantDetail[0]?.data, null, 'missing tenant returns null without exposing another tenant');
-    for (const table of ['Customer','CustomerInteraction','Order','BusinessDetails','Location']) {
+    for (const [table, column] of [['Customer','id'],['CustomerInteraction','id'],['Order','id'],['BusinessDetails','business_id'],['Location','id']]) {
       let directRows = null;
       try {
         directRows = await requestDbContext.run({ assertion: validA }, () =>
-          scopedPrisma.$queryRawUnsafe('SELECT "id" FROM public."' + table + '" LIMIT 1')
+          scopedPrisma.$queryRawUnsafe('SELECT "' + column + '" FROM public."' + table + '" LIMIT 1')
         );
       } catch (error) {
         assert.match(String(error?.message || error), /permission denied|row-level security|not authorized|P2010/i,
