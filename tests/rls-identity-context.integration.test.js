@@ -412,8 +412,24 @@ test('signed request identity is verified and transaction-local under a restrict
       'RESTAURANT', 'review-business-a'
     );
     await adminPrisma.$executeRawUnsafe(
+      'UPDATE public."Business" SET "slug" = $1, "isOpen" = TRUE, "adminFeatureFlags" = $2::jsonb WHERE "id" = $3',
+      'review-business-a', JSON.stringify({ AI: true, QR: false }), 'review-business-a'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'UPDATE public."User" SET "name" = $1, "email" = $2 WHERE "id" = $3',
+      'Review Owner', 'review-owner@example.test', 'review-owner-a'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'UPDATE public."Subscription" SET "plan" = $1, "monthlyPrice" = $2, "billingInterval" = $3, "currentPeriodEnd" = $4 WHERE "businessId" = $5',
+      'Growth Pro', 999, 'MONTH', new Date(Date.now() + 30 * 86400_000), 'review-business-a'
+    );
+    await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."PlanRequest" ("id","businessId","isCustom","status") VALUES ($1,$2,TRUE,$3)',
       'review-plan-request-a', 'review-business-a', 'PUBLISHED'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."PlanRequest" ("id","businessId","isCustom","status") VALUES ($1,$2,FALSE,$3)',
+      'admin-overview-pending-request', 'platform-trial-business-a', 'PENDING'
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."AdminAnnouncement" ("id","title","message","audience","businessIds","status","publishAt","expiresAt") VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8)',
