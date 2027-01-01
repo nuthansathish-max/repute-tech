@@ -1047,3 +1047,14 @@ The disposable RLS fixture now applies worker-specific policies and column grant
 The full Admin security workflow passed on commit `5206918b5ee44bbe16e87b9b63d180572d2cbd1e` (run `53091561345`, 2027-01-01), including the review sync scheduler query tests and the signed RLS integration proof.
 
 These are disposable policy tests and query-shape improvements only. The review sync scheduler still uses the shared Prisma runtime and has not been given a signed worker assertion in production. The review worker's push-enqueue callback remains a separate trusted handoff that must be isolated before runtime worker identity activation.
+
+
+### Trial reminder least-privilege worker proof (2027-01-01)
+
+The trial reminder scheduler now selects only subscription businessId/trialEndsAt and batches owner recipient IDs through a narrow BusinessMember query. It no longer fetches full Business/member relations. The delivery claim and Notification createMany remain inside the same transaction, preserving the idempotency/atomicity requirement.
+
+The disposable RLS integration fixture now tests the real `Subscription`, `BusinessMember`, `TrialReminderDelivery`, and `Notification` table shapes. It proves the trial worker can read only eligible TRIAL subscriptions and OWNER recipient IDs, claim a reminder once per business/reminder key, and insert a notification only for the matching business owner. It cannot claim for a business without an eligible trial subscription, notify staff/non-members, read notification contents, or change subscription status.
+
+The full Admin security workflow passed this proof on commit `ea6d036f5fc80a5d9f319de0ba2e54001fe83ada` (run `53091843273`, 2027-01-01). The review sync query minimization and fallback tests also pass in the same workflow.
+
+This remains disposable fixture verification. The trial reminder worker still runs with the shared Prisma client in the app runtime; no signed worker assertion or production RLS policy was activated.
