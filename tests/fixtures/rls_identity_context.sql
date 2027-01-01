@@ -733,6 +733,8 @@ CREATE POLICY review_sync_location_select
   USING (
     private.current_worker_name() = 'review_sync'
     AND private.worker_has_scope('ReviewSync')
+    AND "googleLocationId" IS NOT NULL
+    AND "googleAccountId" IS NOT NULL
   );
 CREATE POLICY review_sync_location_update
   ON public."Location"
@@ -740,10 +742,14 @@ CREATE POLICY review_sync_location_update
   USING (
     private.current_worker_name() = 'review_sync'
     AND private.worker_has_scope('ReviewSync')
+    AND "googleLocationId" IS NOT NULL
+    AND "googleAccountId" IS NOT NULL
   )
   WITH CHECK (
     private.current_worker_name() = 'review_sync'
     AND private.worker_has_scope('ReviewSync')
+    AND "googleLocationId" IS NOT NULL
+    AND "googleAccountId" IS NOT NULL
   );
 GRANT SELECT ("id","businessId","name","googleLocationId","googleAccountId"),
       UPDATE ("lastReviewSyncAt")
