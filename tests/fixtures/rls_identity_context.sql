@@ -2052,7 +2052,7 @@ BEGIN
     RETURN FALSE;
   END IF;
   INSERT INTO public."Session" ("id","userId","tokenHash","expiresAt")
-  VALUES (p_session_id,p_user_id,p_session_token_hash,p_expires_at);
+  VALUES (p_session_id,p_user_id,p_session_token_hash,p_expires_at AT TIME ZONE 'UTC');
   RETURN TRUE;
 END;
 $function$;
