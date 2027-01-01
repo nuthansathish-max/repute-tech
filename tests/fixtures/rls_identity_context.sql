@@ -2266,7 +2266,7 @@ CREATE POLICY admin_plan_request_overview_owner_select
   );
 GRANT SELECT ("id","name","type","slug","isOpen","createdAt","adminFeatureFlags")
   ON public."Business" TO rls_context_owner;
-GRANT SELECT ("businessId","userId","role")
+GRANT SELECT ("id","businessId","userId","role")
   ON public."BusinessMember" TO rls_context_owner;
 GRANT SELECT ("businessId","plan","status","billingInterval","monthlyPrice","currentPeriodEnd")
   ON public."Subscription" TO rls_context_owner;
