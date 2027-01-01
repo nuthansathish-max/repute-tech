@@ -166,6 +166,8 @@ test('restricted runtime role check rejects superuser, BYPASSRLS, and public tab
       has_invitation_session: true,
       has_admin_push_status: true,
       has_platform_setting_writer: true,
+      has_admin_alert_roster: true,
+      has_admin_alert_writer: true,
       has_worker_identity: true,
       has_worker_scope: true
     }]
@@ -206,6 +208,8 @@ test('restricted runtime role check fails closed when request or worker RLS help
     has_invitation_session: true,
     has_admin_push_status: true,
     has_platform_setting_writer: true,
+    has_admin_alert_roster: true,
+    has_admin_alert_writer: true,
     has_worker_identity: false,
     has_worker_scope: false
   };
