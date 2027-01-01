@@ -752,8 +752,8 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     assert.deepEqual(adminPermissionRowsForAdmin, [
       { adminAccessId: 'rls-admin-b', permission: 'TENANTS_VIEW' },
-      { adminAccessId: 'rls-admin-b', permission: 'NOTIFICATIONS_MANAGE' },
-      { adminAccessId: 'rls-admin-b', permission: 'NOTIFICATIONS_VIEW' }
+      { adminAccessId: 'rls-admin-b', permission: 'NOTIFICATIONS_VIEW' },
+      { adminAccessId: 'rls-admin-b', permission: 'NOTIFICATIONS_MANAGE' }
     ], 'an Admin can read all and only permission grants attached to their own active AdminAccess row');
 
     const adminCannotReadOtherAdminPermission = await requestDbContext.run({ assertion: validB }, () =>
