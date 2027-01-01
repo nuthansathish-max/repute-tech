@@ -100,3 +100,10 @@ The complete workflow passed on commit `8cad91c2ab3d7f99e6da731879ce8de4d5e1e8f4
 Added disposable-fixture helper `private.current_admin_has_permission(TEXT)`. It resolves the signed request user, requires an active AdminAccess row, grants the full permission check to active Super Admins, and checks only that AdminAccess row's AdminPermission entries for ordinary Admins. Its SECURITY DEFINER owner is the restricted `rls_context_owner`; the owner has a separate RLS read policy limited to permission rows for the signed current user. PUBLIC execute is revoked and the runtime role receives execute only. Integration tests verify Super Admin access, a delegated Admin's granted permission, denial of ungranted/unknown permissions, and denial without a signed Admin request identity.
 
 This helper is a foundation for the next request-side RLS policy tranche. It is not yet applied to every Admin route data table, so the full Admin model/column/relationship policy matrix remains open.
+
+
+## Platform settings Super Admin boundary (2027-01-01)
+
+The disposable fixture now enables RLS on `AdminPlatformSetting`. The runtime role has SELECT only for the fields returned by the GET route and no direct INSERT/UPDATE privileges. Reads require `private.current_admin_has_permission('PLATFORM_SETTINGS_MANAGE')`; writes use `private.set_admin_platform_setting(key,value)`, a restricted-owner SECURITY DEFINER helper that checks the signed active Super Admin permission, derives `updatedByUserId` from the signed request identity, and accepts only `platformName` / `platformTagline` with the application's length limits. The helper has a fixed search path and PUBLIC execute revoked. Tests cover Super Admin read/write, ordinary Admin read denial/direct write denial/helper denial, and unsupported setting-key rejection.
+
+This policy and helper are disposable-fixture-only. The production migration and request-identity activation must be staged together before this changed route can be deployed; no production policy or grant was applied.
