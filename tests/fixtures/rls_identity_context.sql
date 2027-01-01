@@ -1953,6 +1953,102 @@ CREATE POLICY admin_platform_setting_audit_insert
 GRANT INSERT ("id","actorUserId","action","entity","entityId","metadata")
   ON public."AuditLog" TO repute_app_runtime;
 
+-- The restricted helper owner may resolve active Admin assignees and the
+-- historical actors referenced by alert actions. It is NOLOGIN and returns
+-- only id/name/email through the guarded helper below.
+CREATE POLICY rls_admin_access_owner_active_roster
+  ON public."AdminAccess"
+  FOR SELECT TO rls_context_owner
+  USING ("isActive" = TRUE);
+GRANT SELECT ("userId","isActive") ON public."AdminAccess" TO rls_context_owner;
+
+ALTER TABLE public."AdminAlertAction" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY admin_alert_action_request_select
+  ON public."AdminAlertAction"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_admin_has_permission('TENANTS_VIEW')
+    OR private.current_admin_has_permission('NOTIFICATIONS_VIEW')
+  );
+CREATE POLICY admin_alert_action_request_insert
+  ON public."AdminAlertAction"
+  FOR INSERT TO repute_app_runtime
+  WITH CHECK (private.current_admin_has_permission('NOTIFICATIONS_MANAGE'));
+CREATE POLICY admin_alert_action_request_update
+  ON public."AdminAlertAction"
+  FOR UPDATE TO repute_app_runtime
+  USING (private.current_admin_has_permission('NOTIFICATIONS_MANAGE'))
+  WITH CHECK (private.current_admin_has_permission('NOTIFICATIONS_MANAGE'));
+CREATE POLICY admin_alert_action_owner_read
+  ON public."AdminAlertAction"
+  FOR SELECT TO rls_context_owner
+  USING (
+    private.current_admin_has_permission('TENANTS_VIEW')
+    OR private.current_admin_has_permission('NOTIFICATIONS_VIEW')
+  );
+GRANT SELECT ("alertKey","status","assignedToUserId","notes","updatedByUserId","updatedAt")
+  ON public."AdminAlertAction" TO repute_app_runtime;
+GRANT INSERT, UPDATE ON public."AdminAlertAction" TO repute_app_runtime;
+GRANT SELECT ("alertKey","updatedByUserId") ON public."AdminAlertAction" TO rls_context_owner;
+GRANT SELECT ("id","name","email") ON public."User" TO rls_context_owner;
+
+CREATE OR REPLACE FUNCTION private.get_admin_alert_user_names()
+RETURNS TABLE ("id" TEXT, "name" TEXT, "email" TEXT, "isActiveAdmin" BOOLEAN)
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+  SELECT DISTINCT user_row."id", user_row."name", user_row."email",
+         EXISTS (
+           SELECT 1 FROM public."AdminAccess" AS access
+            WHERE access."userId" = user_row."id" AND access."isActive" = TRUE
+         ) AS "isActiveAdmin"
+    FROM public."User" AS user_row
+   WHERE private.current_admin_has_permission('NOTIFICATIONS_VIEW')
+     AND (
+       EXISTS (
+         SELECT 1 FROM public."AdminAccess" AS access
+          WHERE access."userId" = user_row."id" AND access."isActive" = TRUE
+       )
+       OR EXISTS (
+         SELECT 1 FROM public."AdminAlertAction" AS action
+          WHERE action."updatedByUserId" = user_row."id"
+       )
+     )
+$function$;
+ALTER FUNCTION private.get_admin_alert_user_names() OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.get_admin_alert_user_names() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.get_admin_alert_user_names() TO repute_app_runtime;
+
+CREATE OR REPLACE FUNCTION private.is_active_admin_for_alerts(p_user_id TEXT)
+RETURNS BOOLEAN
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+  SELECT private.current_admin_has_permission('NOTIFICATIONS_MANAGE')
+     AND EXISTS (
+       SELECT 1 FROM public."AdminAccess" AS access
+        WHERE access."userId" = p_user_id AND access."isActive" = TRUE
+     )
+$function$;
+ALTER FUNCTION private.is_active_admin_for_alerts(TEXT) OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.is_active_admin_for_alerts(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.is_active_admin_for_alerts(TEXT) TO repute_app_runtime;
+
+CREATE POLICY admin_alert_action_audit_insert
+  ON public."AuditLog"
+  FOR INSERT TO repute_app_runtime
+  WITH CHECK (
+    "actorUserId" = private.current_request_user_id()
+    AND "action" = 'ADMIN_ALERT_HANDLING_UPDATED'
+    AND "entity" = 'AdminAlertAction'
+    AND private.current_admin_has_permission('NOTIFICATIONS_MANAGE')
+  );
+
+
 
 
 
