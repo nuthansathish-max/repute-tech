@@ -1904,6 +1904,22 @@ CREATE POLICY rls_admin_permission_invitation_bootstrap_delete
          AND invitation."status" = 'ACCEPTED'
     )
   );
+CREATE POLICY rls_audit_invitation_bootstrap_insert
+  ON public."AuditLog"
+  FOR INSERT TO rls_context_owner
+  WITH CHECK (
+    current_user = 'rls_context_owner'
+    AND "action" = 'ADMIN_INVITATION_ACCEPTED_PENDING_APPROVAL'
+    AND "entity" = 'AdminInvitation'
+    AND EXISTS (
+      SELECT 1 FROM public."AdminInvitation" AS invitation
+       WHERE invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
+         AND invitation."status" = 'ACCEPTED'
+         AND invitation."acceptedUserId" = public."AuditLog"."actorUserId"
+         AND invitation."id" = public."AuditLog"."entityId"
+    )
+  );
+GRANT INSERT ON public."AuditLog" TO rls_context_owner;
 
 
 CREATE OR REPLACE FUNCTION private.lookup_admin_invitation(p_token_hash TEXT)
@@ -1933,7 +1949,8 @@ $function$;
 CREATE OR REPLACE FUNCTION private.accept_admin_invitation(
   p_token_hash TEXT,
   p_user_id TEXT,
-  p_access_id TEXT
+  p_access_id TEXT,
+  p_audit_id TEXT
 )
 RETURNS TABLE ("id" TEXT, "invitedByUserId" TEXT)
 LANGUAGE plpgsql
@@ -1953,7 +1970,7 @@ BEGIN
      AND i."status" = 'PENDING'
      AND i."expiresAt" > CURRENT_TIMESTAMP
    FOR UPDATE;
-  IF NOT FOUND OR p_user_id IS NULL OR length(p_user_id) = 0 OR p_access_id IS NULL OR length(p_access_id) = 0 THEN
+  IF NOT FOUND OR p_user_id IS NULL OR length(p_user_id) = 0 OR p_access_id IS NULL OR length(p_access_id) = 0 OR p_audit_id IS NULL OR length(p_audit_id) = 0 THEN
     RETURN;
   END IF;
   IF NOT EXISTS (
@@ -1991,6 +2008,16 @@ BEGIN
   END IF;
 
   DELETE FROM public."AdminPermission" WHERE "adminAccessId" = access_id;
+  INSERT INTO public."AuditLog" ("id","actorUserId","action","entity","entityId","metadata","createdAt")
+  VALUES (
+    p_audit_id,
+    p_user_id,
+    'ADMIN_INVITATION_ACCEPTED_PENDING_APPROVAL',
+    'AdminInvitation',
+    invitation_row."id",
+    jsonb_build_object('invitedByUserId', invitation_row."invitedByUserId"),
+    CURRENT_TIMESTAMP
+  );
   RETURN QUERY SELECT invitation_row."id", invitation_row."invitedByUserId";
 END;
 $function$;
@@ -2031,13 +2058,13 @@ END;
 $function$;
 
 ALTER FUNCTION private.lookup_admin_invitation(TEXT) OWNER TO rls_context_owner;
-ALTER FUNCTION private.accept_admin_invitation(TEXT, TEXT, TEXT) OWNER TO rls_context_owner;
+ALTER FUNCTION private.accept_admin_invitation(TEXT, TEXT, TEXT, TEXT) OWNER TO rls_context_owner;
 ALTER FUNCTION private.create_invitation_session(TEXT, TEXT, TEXT, TEXT, TIMESTAMP(3)) OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.lookup_admin_invitation(TEXT) FROM PUBLIC;
-REVOKE ALL ON FUNCTION private.accept_admin_invitation(TEXT, TEXT, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION private.accept_admin_invitation(TEXT, TEXT, TEXT, TEXT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION private.create_invitation_session(TEXT, TEXT, TEXT, TEXT, TIMESTAMP(3)) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.lookup_admin_invitation(TEXT) TO repute_app_runtime;
-GRANT EXECUTE ON FUNCTION private.accept_admin_invitation(TEXT, TEXT, TEXT) TO repute_app_runtime;
+GRANT EXECUTE ON FUNCTION private.accept_admin_invitation(TEXT, TEXT, TEXT, TEXT) TO repute_app_runtime;
 GRANT EXECUTE ON FUNCTION private.create_invitation_session(TEXT, TEXT, TEXT, TEXT, TIMESTAMP(3)) TO repute_app_runtime;
 
 
