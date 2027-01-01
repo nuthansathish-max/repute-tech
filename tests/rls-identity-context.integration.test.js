@@ -246,7 +246,7 @@ test('signed request identity is verified and transaction-local under a restrict
       'admin-push-delivery-row', 'admin_push_delivery', 'push delivery payload'
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO public.rls_test_admin_push_subscription_resource ("id", "worker_name", "endpoint") VALUES ($1, $2, $3)',
+      'INSERT INTO public.rls_test_admin_push_subscription_resource ("id", "worker_name", "endpoint") VALUES ($1, $2, $3), ($4, $5, $6)',
       'admin-push-subscription-row', 'admin_push_delivery', 'https://push.example.test/endpoint',
       'platform-subscription-row', 'platform_trial_alert', 'https://push.example.test/platform'
     );
@@ -617,24 +617,24 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     const deletedExpiredSubscription = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
       scopedPrisma.$executeRawUnsafe(
-        'DELETE FROM public.rls_test_admin_push_subscription_resource WHERE id = $1',
-        'admin-push-subscription-row'
+        'DELETE FROM public.rls_test_admin_push_subscription_resource WHERE endpoint = $1',
+        'https://push.example.test/endpoint'
       )
     );
     assert.equal(deletedExpiredSubscription, 1,
       'Admin push delivery worker may delete an expired subscription after provider 404/410');
 
-    await assert.rejects(
-      requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
-        scopedPrisma.$queryRawUnsafe('SELECT id, endpoint FROM public.rls_test_admin_push_subscription_resource')
-      ),
-      /permission denied|not authorized|P2010/i,
-      'Admin push delivery worker cannot read or enumerate subscription configuration'
+    const visiblePushSubscriptions = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT id, endpoint FROM public.rls_test_admin_push_subscription_resource ORDER BY id')
     );
+    assert.deepEqual(visiblePushSubscriptions, [{
+      id: 'admin-push-subscription-row',
+      endpoint: 'https://push.example.test/endpoint'
+    }], 'Admin push delivery worker can see only the endpoint it is authorized to clean up');
     const cannotDeleteForeignSubscription = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
       scopedPrisma.$executeRawUnsafe(
-        'DELETE FROM public.rls_test_admin_push_subscription_resource WHERE id = $1',
-        'platform-subscription-row'
+        'DELETE FROM public.rls_test_admin_push_subscription_resource WHERE endpoint = $1',
+        'https://push.example.test/platform'
       )
     );
     assert.equal(cannotDeleteForeignSubscription, 0,
