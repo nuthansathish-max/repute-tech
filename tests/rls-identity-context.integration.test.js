@@ -549,6 +549,103 @@ test('signed request identity is verified and transaction-local under a restrict
     });
     assert.deepEqual(workerCannotReadUserRows, [], 'worker assertions do not become user identities');
 
+    const workerCannotReadAdminRows = await requestDbContext.run({ assertion: workerToken }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT "userId" FROM public."AdminAccess" ORDER BY "userId"')
+    );
+    assert.deepEqual(workerCannotReadAdminRows, [],
+      'worker assertions cannot read AdminAccess rows or inherit Admin identity');
+
+    const workerCannotReadInvitationRows = await requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT "id" FROM public."AdminInvitation" ORDER BY "id"')
+    );
+    assert.deepEqual(workerCannotReadInvitationRows, [],
+      'announcement worker cannot read Admin invitation records');
+
+    const workerCannotReadCustomerRows = await requestDbContext.run({ assertion: workerToken }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_public_customer ORDER BY id')
+    );
+    assert.deepEqual(workerCannotReadCustomerRows, [],
+      'worker assertion cannot inherit public customer lookup scope');
+
+    const workerCannotReadOrderRows = await requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_public_order ORDER BY id')
+    );
+    assert.deepEqual(workerCannotReadOrderRows, [],
+      'announcement worker cannot inherit public order scope');
+
+    const workerAdminMutation = await requestDbContext.run({ assertion: workerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'UPDATE public."AdminAccess" SET "isActive" = FALSE WHERE "userId" = $1 RETURNING "userId"',
+        userA
+      )
+    );
+    assert.deepEqual(workerAdminMutation, [],
+      'worker assertion cannot disable or modify an Admin account');
+
+    await assert.rejects(
+      requestDbContext.run({ assertion: workerToken }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT key_id FROM private.worker_identity_keys')
+      ),
+      /permission denied|P2010/i,
+      'worker cannot read or manage the database-owned worker key registry'
+    );
+
+    for (const [label, assertion, table] of [
+      ['trial-reminder worker', workerToken, 'rls_test_worker_resource'],
+      ['announcement publisher', announcementWorkerToken, 'rls_test_announcement_resource']
+    ]) {
+      await assert.rejects(
+        requestDbContext.run({ assertion }, () =>
+          scopedPrisma.$executeRawUnsafe(
+            `UPDATE public.${table} SET body = $1 WHERE id = $2`,
+            'worker attempted to mutate queue data',
+            table === 'rls_test_worker_resource' ? 'trial-reminder-row' : 'announcement-publisher-row'
+          )
+        ),
+        /permission denied|not authorized|P2010/i,
+        `${label} cannot update queue/resource rows`
+      );
+      await assert.rejects(
+        requestDbContext.run({ assertion }, () =>
+          scopedPrisma.$executeRawUnsafe(
+            `DELETE FROM public.${table} WHERE id = $1`,
+            table === 'rls_test_worker_resource' ? 'trial-reminder-row' : 'announcement-publisher-row'
+          )
+        ),
+        /permission denied|not authorized|P2010/i,
+        `${label} cannot delete queue/resource rows`
+      );
+    }
+
+    await assert.rejects(
+      requestDbContext.run({ assertion: workerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_public_customer (id, business_id, phone_hash, name) VALUES ($1, $2, $3, $4)',
+          'customer-from-worker',
+          'business-a',
+          customerPhoneHash,
+          'Worker must not create customer'
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'worker cannot create customer data using a public checkout table'
+    );
+
+    await assert.rejects(
+      requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_public_order (id, business_id, menu_id, customer_id, order_number) VALUES ($1, $2, $3, $4, $5)',
+          'order-from-announcement-worker',
+          'business-a',
+          'menu-public-a',
+          'customer-phone-match',
+          'ORDER-FROM-WORKER'
+        )
+      ),
+      /row-level security|violates row-level security|P2010/i,
+      'announcement worker cannot create customer orders'
+    );
+
     await assert.rejects(
       requestDbContext.run({ assertion: workerToken }, () =>
         scopedPrisma.$executeRawUnsafe(
