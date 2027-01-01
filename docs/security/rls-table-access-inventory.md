@@ -363,3 +363,16 @@ This is groundwork for safe key rotation, not a production customer migration. T
 No active route integration, Prisma schema change, customer backfill, real database write, Supabase migration, or runtime flag activation occurred in this step.
 
 **Versioned digest CI result (2027-01-01):** The first RLS fixture edits introduced malformed duplicated SQL while updating a regular-expression predicate; CI caught the syntax error before any external database was touched. The fixture was rebuilt from its last clean revision and the digest-version changes were reapplied with exact, non-expanding replacements. The clean fixture is back to approximately 159 KB (not the corrupted intermediate copy). Full workflow passed on `998efd464355bd71d6c6d377a856877fc9029977`, run [53135408476](https://github.com/nuthansathish-max/repute-tech/actions/runs/53135408476). This includes the disposable PostgreSQL RLS test suite and the new negative test for a mismatched customer digest version.
+
+### Additive Customer phone digest schema groundwork (2027-01-01)
+
+The Prisma `Customer` model now has nullable `phoneHash` and `phoneHashVersion` fields, plus a non-unique index on `businessId, phoneHashVersion, phoneHash`. Migration `20270101_customer_phone_digest_identity.sql` adds only those two nullable columns and the non-unique index. It deliberately does not:
+- Change or remove the existing plaintext `phone` field.
+- Backfill customer records or write phone digests.
+- Merge duplicate customer rows or add a uniqueness constraint.
+- Change any customer, order, interaction, consent, or campaign relationships.
+- Enable RLS or grant the public runtime access to the real Customer table.
+
+The clean disposable migration fixture now includes a pre-existing legacy Customer row. CI verifies the migration preserves its original phone, leaves the new digest/version fields NULL, and creates a non-unique index. The full workflow passed on `8762d286122d44c8dc6f3a7e8f98d5926f2454e7`, run [53135743863](https://github.com/nuthansathish-max/repute-tech/actions/runs/53135743863). Prisma schema validation, additive migration application, RLS fixture setup, and the dedicated migration test all passed.
+
+This is a code-only, additive preparation on `feature/rls-rollout-preparation`. The SQL migration has not been applied to the testing Supabase project or any production database. Before applying it to a live testing database, we still need to verify the testing Render connection role, validate actual customer duplicates/normalization behavior without exposing phone values, and review a controlled backfill/rotation plan.
