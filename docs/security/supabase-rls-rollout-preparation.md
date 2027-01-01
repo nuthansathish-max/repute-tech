@@ -968,3 +968,14 @@ Read-only inspection of production project `isfgwajauzsosgzovuew` reconfirmed:
 These facts block safe production RLS activation. Before any production policy or worker assertion can be enabled, the actual Render connection role must be established, a dedicated restricted runtime role and least-privilege grants must be designed and validated in an active isolated environment, and the existing service-role connection path must be replaced or otherwise proven not to bypass the intended policies. Do not create the runtime role, change grants, wake the test project, apply policies, or modify production settings as part of this read-only check.
 
 Supabase's current production issue report also shows eight unindexed foreign keys and eight unused indexes at informational severity. These are recorded as a separate performance review, not mixed into the security rollout.
+
+
+### Render runtime configuration recheck (2027-01-01)
+
+Read-only Render inspection (environment variable names only; no values were read) shows:
+
+- Production service `reputetechs.in` remains on branch `main`, auto-deploy on commit, not suspended. Its environment variable names do not include `RLS_REQUEST_CONTEXT_ENABLED`, `RLS_IDENTITY_HMAC_KEY`, or any `RLS_WORKER_*` signing configuration.
+- Testing web service `reputetech-admin-testing` remains on branch `feature/admin-account-recovery`, auto-deploy disabled, not suspended. Its environment variable names also do not include request/worker RLS signing configuration.
+- The active development branch `feature/rls-rollout-preparation` is not the branch configured on either Render service.
+
+Therefore the worker separation and fixture changes in this branch are not deployed to either Render service, and signed request/worker identity contexts remain disabled. No environment values were accessed or changed, and no deployment was triggered.
