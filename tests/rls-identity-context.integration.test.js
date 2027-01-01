@@ -36,6 +36,7 @@ test('signed request identity is verified and transaction-local under a restrict
   const announcementWorkerSecret = randomBytes(32).toString('hex');
   const platformTrialWorkerSecret = randomBytes(32).toString('hex');
   const adminPushWorkerSecret = randomBytes(32).toString('hex');
+  const adminPushEnqueueSecret = randomBytes(32).toString('hex');
   const webhookWorkerSecret = randomBytes(32).toString('hex');
   const reviewWorkerSecret = randomBytes(32).toString('hex');
   const publicSecret = randomBytes(32).toString('hex');
@@ -176,7 +177,7 @@ test('signed request identity is verified and transaction-local under a restrict
       expiresAt
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO private.request_signing_keys ("key_id", "secret", "enabled") VALUES ($1, $2, TRUE), ($3, $4, TRUE), ($5, $6, TRUE), ($7, $8, TRUE), ($9, $10, TRUE), ($11, $12, TRUE), ($13, $14, TRUE), ($15, $16, TRUE) ON CONFLICT ("key_id") DO UPDATE SET "secret" = EXCLUDED."secret", "enabled" = TRUE',
+      'INSERT INTO private.request_signing_keys ("key_id", "secret", "enabled") VALUES ($1, $2, TRUE), ($3, $4, TRUE), ($5, $6, TRUE), ($7, $8, TRUE), ($9, $10, TRUE), ($11, $12, TRUE), ($13, $14, TRUE), ($15, $16, TRUE), ($17, $18, TRUE) ON CONFLICT ("key_id") DO UPDATE SET "secret" = EXCLUDED."secret", "enabled" = TRUE',
       'rls-test-key',
       secret,
       'rls-trial-worker-key',
@@ -192,10 +193,12 @@ test('signed request identity is verified and transaction-local under a restrict
       'rls-webhook-worker-key',
       webhookWorkerSecret,
       'rls-review-worker-key',
-      reviewWorkerSecret
+      reviewWorkerSecret,
+      'rls-admin-push-enqueue-key',
+      adminPushEnqueueSecret
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO private.worker_identity_keys ("key_id", "worker_name", "allowed_scopes", "enabled") VALUES ($1, $2, $3::TEXT[], TRUE), ($4, $5, $6::TEXT[], TRUE), ($7, $8, $9::TEXT[], TRUE), ($10, $11, $12::TEXT[], TRUE), ($13, $14, $15::TEXT[], TRUE), ($16, $17, $18::TEXT[], TRUE) ON CONFLICT ("key_id") DO UPDATE SET "worker_name" = EXCLUDED."worker_name", "allowed_scopes" = EXCLUDED."allowed_scopes", "enabled" = TRUE',
+      'INSERT INTO private.worker_identity_keys ("key_id", "worker_name", "allowed_scopes", "enabled") VALUES ($1, $2, $3::TEXT[], TRUE), ($4, $5, $6::TEXT[], TRUE), ($7, $8, $9::TEXT[], TRUE), ($10, $11, $12::TEXT[], TRUE), ($13, $14, $15::TEXT[], TRUE), ($16, $17, $18::TEXT[], TRUE), ($19, $20, $21::TEXT[], TRUE) ON CONFLICT ("key_id") DO UPDATE SET "worker_name" = EXCLUDED."worker_name", "allowed_scopes" = EXCLUDED."allowed_scopes", "enabled" = TRUE',
       'rls-trial-worker-key',
       'trial_reminder',
       ['TrialReminderDelivery'],
@@ -213,7 +216,10 @@ test('signed request identity is verified and transaction-local under a restrict
       ['AdminWebhookDelivery'],
       'rls-review-worker-key',
       'review_sync',
-      ['ReviewSync']
+      ['ReviewSync'],
+      'rls-admin-push-enqueue-key',
+      'admin_push_enqueue',
+      ['AdminPushEnqueue']
     );
     const invalidWorkerKey = 'rls-invalid-worker-key-' + randomUUID();
     await adminPrisma.$executeRawUnsafe(
