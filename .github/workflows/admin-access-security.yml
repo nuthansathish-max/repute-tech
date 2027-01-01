@@ -57,6 +57,7 @@ on:
       - 'tests/fixtures/rls_identity_context.sql'
       - 'tests/rls-identity-context.integration.test.js'
       - 'tests/trial-reminders.test.js'
+      - 'tests/announcement-publisher.test.js'
       - 'tests/admin-notifications.test.js'
       - 'tests/public-order-route-registration.test.js'
       - 'admin-management.js'
@@ -122,6 +123,7 @@ jobs:
           node --check announcement-service.js
           node --check admin-push.js
           node --check tests/trial-reminders.test.js
+          node --check tests/announcement-publisher.test.js
           node --check tests/admin-notifications.test.js
           node --check tests/db-worker-assertion.test.js
           node --check request-identity-middleware.js
@@ -220,6 +222,8 @@ jobs:
           node --test tests/active-business-permissions.integration.test.js
       - name: Run trial reminder delivery tests
         run: npm run test:trial-reminders
+      - name: Run announcement publisher tests
+        run: npm run test:announcements
       - name: Run Admin push notification tests
         run: npm run test:notifications
       - name: Run Admin access tests
