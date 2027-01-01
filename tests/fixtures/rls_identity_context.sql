@@ -1916,6 +1916,10 @@ CREATE POLICY admin_webhook_audit_owner_summary_select
     private.current_admin_has_permission('WEBHOOKS_VIEW')
     OR private.current_admin_has_permission('WEBHOOKS_MANAGE')
   );
+CREATE POLICY admin_audit_owner_select
+  ON public."AuditLog"
+  FOR SELECT TO rls_context_owner
+  USING (private.current_admin_has_permission('AUDIT_LOGS_VIEW'));
 CREATE POLICY admin_webhook_endpoint_owner_manage_insert
   ON public."AdminWebhookEndpoint"
   FOR INSERT TO rls_context_owner
@@ -1949,7 +1953,7 @@ GRANT SELECT ("endpointId","eventType","status","attempts","responseCode","error
   ON public."AdminWebhookDelivery" TO rls_context_owner;
 GRANT INSERT ("id","endpointId","auditId","eventType","payload","status","attempts","responseCode","error","deliveredAt")
   ON public."AdminWebhookDelivery" TO rls_context_owner;
-GRANT SELECT ("action","entity","entityId","actorUserId","createdAt")
+GRANT SELECT ("id","action","entity","entityId","actorUserId","metadata","createdAt")
   ON public."AuditLog" TO rls_context_owner;
 
 CREATE OR REPLACE FUNCTION private.get_admin_webhook_event_bus_summary()
@@ -2186,6 +2190,43 @@ $function$;
 ALTER FUNCTION private.record_admin_webhook_test_delivery(TEXT,TEXT,TEXT,JSONB,TEXT,INTEGER,TEXT,TIMESTAMPTZ) OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.record_admin_webhook_test_delivery(TEXT,TEXT,TEXT,JSONB,TEXT,INTEGER,TEXT,TIMESTAMPTZ) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.record_admin_webhook_test_delivery(TEXT,TEXT,TEXT,JSONB,TEXT,INTEGER,TEXT,TIMESTAMPTZ) TO repute_app_runtime;
+
+CREATE OR REPLACE FUNCTION private.get_admin_audit_logs()
+RETURNS TABLE (
+  "id" TEXT,
+  "actorUserId" TEXT,
+  "action" TEXT,
+  "entity" TEXT,
+  "entityId" TEXT,
+  "metadata" JSONB,
+  "createdAt" TIMESTAMP(3),
+  "actor" TEXT
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+BEGIN
+  IF NOT private.current_admin_has_permission('AUDIT_LOGS_VIEW') THEN
+    RAISE EXCEPTION 'audit log view permission required' USING ERRCODE = '42501';
+  END IF;
+  RETURN QUERY
+    SELECT log."id", log."actorUserId", log."action", log."entity", log."entityId",
+           log."metadata", log."createdAt",
+           CASE
+             WHEN log."actorUserId" IS NULL THEN 'System'
+             ELSE COALESCE(NULLIF(actor."name", ''), actor."email", 'Unknown')
+           END
+      FROM public."AuditLog" AS log
+      LEFT JOIN public."User" AS actor ON actor."id" = log."actorUserId"
+     ORDER BY log."createdAt" DESC
+     LIMIT 100;
+END;
+$function$;
+ALTER FUNCTION private.get_admin_audit_logs() OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.get_admin_audit_logs() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.get_admin_audit_logs() TO repute_app_runtime;
 
 -- Platform settings are readable only by an active Super Admin. Writes
 -- are performed through a narrow SECURITY DEFINER helper, not table grants.
