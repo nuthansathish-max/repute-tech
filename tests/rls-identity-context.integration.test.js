@@ -143,9 +143,9 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     assert.equal(helperTableOwnership[0]?.count, 0, 'helper owner owns no tables, views, sequences, or partitions');
     const definerFunctions = await adminPrisma.$queryRawUnsafe(
-      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation') ORDER BY p.proname"
+      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status') ORDER BY p.proname"
     );
-    assert.equal(definerFunctions.length, 5, 'all expected SECURITY DEFINER helpers exist');
+    assert.equal(definerFunctions.length, 6, 'all expected SECURITY DEFINER helpers exist');
     for (const fn of definerFunctions) {
       assert.equal(fn.prosecdef, true, `${fn.proname} is SECURITY DEFINER`);
       assert.equal(fn.owner, 'rls_context_owner', `${fn.proname} uses the restricted helper owner`);
@@ -173,6 +173,16 @@ test('signed request identity is verified and transaction-local under a restrict
       'rls-admin-b',
       userB,
       'ADMIN'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."AdminPushSubscription" ("id","userId","endpoint","p256dh","auth","enabled") VALUES ($1,$2,$3,$4,$5,TRUE),($6,$7,$8,$9,$10,TRUE)',
+      'request-self-push-sub-a', userA, 'https://push.example.test/request-self-a', 'request-p256dh-a', 'request-auth-a',
+      'request-self-push-sub-b', userB, 'https://push.example.test/request-self-b', 'request-p256dh-b', 'request-auth-b'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."AdminPushDelivery" ("id","eventKey","userId","endpoint","p256dh","auth","payload","status","attempts","lastError") VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10),($11,$12,$13,$14,$15,$16,$17::jsonb,$18,$19,$20)',
+      'request-self-push-delivery-a', 'REQUEST_SELF_STATUS_A', userA, 'https://push.example.test/request-self-a', 'request-p256dh-a', 'request-auth-a', JSON.stringify({ title: 'A private test' }), 'FAILED', 1, 'test failure',
+      'request-self-push-delivery-b', 'REQUEST_SELF_STATUS_B', userB, 'https://push.example.test/request-self-b', 'request-p256dh-b', 'request-auth-b', JSON.stringify({ title: 'B private test' }), 'ACCEPTED', 1, null
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."AdminAccess" ("id","userId","role","isActive","grantedByUserId") VALUES ($1,$2,$3,FALSE,$4)',
