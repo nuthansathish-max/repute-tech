@@ -707,6 +707,9 @@ CREATE POLICY admin_push_enqueue_delivery_insert
   );
 GRANT INSERT ("id","eventKey","userId","endpoint","p256dh","auth","payload")
   ON public."AdminPushDelivery" TO repute_app_runtime;
+-- ON CONFLICT needs SELECT on its unique-key columns; RLS still hides all rows.
+GRANT SELECT ("eventKey","endpoint")
+  ON public."AdminPushDelivery" TO repute_app_runtime;
 
 
 -- Minimal production-shaped review-sync tables for the disposable policy proof.
