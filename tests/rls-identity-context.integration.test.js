@@ -885,6 +885,12 @@ test('signed request identity is verified and transaction-local under a restrict
       'announcement worker cannot delete announcements'
     );
 
+    const platformCannotReadAnnouncements = await requestDbContext.run({ assertion: platformTrialWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT "id" FROM public."AdminAnnouncement"')
+    );
+    assert.deepEqual(platformCannotReadAnnouncements, [],
+      'platform trial alert worker cannot read announcement content');
+
     const announcementBusinessRows = await requestDbContext.run({ assertion: announcementWorkerToken }, () =>
       scopedPrisma.$queryRawUnsafe('SELECT "id","type" FROM public."Business" WHERE "id" = $1', 'review-business-a')
     );
