@@ -282,6 +282,18 @@ test('signed request identity is verified and transaction-local under a restrict
       'review-member-a', 'review-owner-a', 'review-business-a', 'OWNER', '{}'
     );
     await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."User" ("id") VALUES ($1)',
+      'review-staff-a'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."BusinessMember" ("id","userId","businessId","role","permissions") VALUES ($1,$2,$3,$4,$5::jsonb)',
+      'review-member-staff', 'review-staff-a', 'review-business-a', 'STAFF', '{}'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."Subscription" ("id","businessId","status","trialEndsAt") VALUES ($1,$2,$3,$4)',
+      'trial-subscription-review-business', 'review-business-a', 'TRIAL', new Date(Date.now() + 2 * 86400_000)
+    );
+    await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."GoogleConnection" ("id","userId","businessId","googleAccountId","accessTokenEnc","refreshTokenEnc","expiresAt","scope") VALUES ($1,$2,$3,$4,$5,$6,$7,$8), ($9,$10,$11,$12,$13,$14,$15,$16)',
       'review-connection-a', 'review-owner-a', 'review-business-a', 'google-account-a',
       'encrypted-access-a', 'encrypted-refresh-a', new Date(Date.now() + 3600_000), 'reviews',
@@ -2096,6 +2108,8 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."Location" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."GoogleConnection" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."GoogleConnection" WHERE "id" = $1', 'review-connection-user-level').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."TrialReminderDelivery" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."Subscription" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."BusinessMember" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."Business" WHERE "id" = $1', 'review-business-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."User" WHERE "id" = $1', 'review-owner-a').catch(() => {});
