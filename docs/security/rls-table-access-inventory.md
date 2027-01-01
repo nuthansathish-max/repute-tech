@@ -44,3 +44,36 @@ For each query, record the exact selected columns, mutation columns, tenant join
 ## Rollout gate
 
 This inventory is complete only when all 46 models have a reviewed access matrix, every active route/query is assigned to a principal, a disposable PostgreSQL test covers positive and negative cases, and a live startup test verifies the restricted runtime role. Production migration, grants, RLS activation, Render environment changes, merge and deployment remain separate explicit approval gates.
+
+
+## Admin control-plane request-side matrix
+
+This matrix is based on the active Admin route/source audit. Exact column grants and SQL policies still need disposable PostgreSQL proof.
+
+| Model(s) | Request-side access boundary | Worker-side boundary / notes |
+|---|---|---|
+| `AdminAccess`, `AdminPermission` | Active Admin may read their own access/permission record. Super Admin may inspect and manage other Admin grants. Only Super Admin may grant/revoke permissions or alter role/active state. Never trust a submitted role or permission list without server-side catalog validation. | `admin_push_enqueue` has a narrow read-only view of active Admin recipient IDs and roles only. |
+| `AdminInvitation` | Super Admin creates, resends, revokes, approves or rejects invitations. Public invite acceptance may read only a matching unexpired token hash and must consume it once; it cannot list invitations or change an existing Admin grant arbitrarily. | No background worker access. |
+| `AdminTwoFactor`, `AdminTwoFactorChallenge` | If/when 2FA is re-enabled, a user may access only their own encrypted secret/challenges; challenge state is single-use and expiry-bound. Admin operators must not read another Admin's authenticator secret. | No worker access. The feature remains paused; do not enable policies or routes as a substitute for an explicit 2FA rollout. |
+| `AdminPasswordReset` | Password reset is keyed by a one-time token hash and user relationship. The requester must not enumerate reset records or read token hashes; the matching reset operation may consume only its own unexpired record. | No worker access. Email delivery must not receive raw database credentials or reset-token hashes beyond the one intended link. |
+| `AdminRecoveryRecord`, `AdminIncident` | Authorized Admins may read operational readiness/incident records. Writes must bind actor IDs to the current request identity; resolution fields must be set by the actor performing the resolution. Evidence references are metadata, not proof that a backup/restore actually succeeded. | No worker access. |
+| `AdminDangerousAction` | Super Admin only. Request and approval must be separate actors; approval is fresh-password confirmed, phrase-confirmed, unexpired and state-conditional. Business deletion must remain in the existing guarded transaction. | No worker access. |
+| `AdminPlatformSetting`, `AdminAlertAction` | Platform settings and global alert actions are Super Admin-only. Audit every mutation and keep read/write columns narrowly separated. | No worker access. |
+| `AdminAnnouncement` | Admin route requires the matching announcement permission for create/edit/schedule/publish/cancel. Super Admin override remains explicit. Business users cannot trigger global publication through their own notification reads. | `announcement_publisher` can read scheduled content and update only publication state; it cannot create/edit/delete announcement content. |
+| `AdminWebhookEndpoint`, `AdminWebhookDelivery` | Only authorized Admins may configure endpoint URLs/secrets or inspect delivery status. Never return signing secrets in browser responses. | `admin_webhook` reads enabled endpoint secrets and processes deliveries only for enabled endpoints. |
+| `AdminPushSubscription` | An active Admin may create/update/delete only their own push subscription. Do not allow an Admin to register an endpoint for another user's account. | `admin_push_enqueue` reads enabled subscriptions for active Admins; `admin_push_delivery` processes delivery rows and expired subscription cleanup. |
+| `AdminPushDelivery` | No ordinary Admin or business user should read/modify the delivery outbox. | `admin_push_enqueue` may insert rows only for exact active-Admin subscription tuples; `admin_push_delivery` claims and updates delivery state. Neither worker receives the other's full permissions. |
+| `TrialReminderDelivery` | No request-side CRUD. | `trial_reminder` claims one reminder per business/key only when the trial is due. |
+
+## Raw SQL modules requiring explicit request policy mapping
+
+The current source audit found raw SQL access to these Admin tables:
+
+- `admin-access.js`: `AdminAccess`, `AdminPermission`.
+- `admin-invitations.js`: `AdminInvitation`, `AdminAccess`, `AdminPermission`, `User`.
+- `admin-two-factor.js`: `AdminTwoFactor`, `AdminTwoFactorChallenge`, `AdminAccess`.
+- `admin-dangerous-actions.js`: `AdminDangerousAction`, `AdminIncident`, `AdminRecoveryRecord`, plus tenant/business records in the guarded deletion transaction.
+- `admin-management.js`: `AdminAccess`, `AdminAlertAction`, `AdminAnnouncement`, `AdminPlatformSetting`, `AdminPushDelivery`, `AdminPushSubscription`, `AdminWebhookDelivery`, `AdminWebhookEndpoint`, and business, billing, review, order, notification and user tables.
+- `admin-push.js` and `admin-webhook-worker.js`: their respective outbox/configuration tables.
+
+Do not infer request-side policy coverage from worker proofs. The Admin route map must specify the permission key for every handler and the exact user/tenant relationship for each SQL statement before a production migration is prepared.
