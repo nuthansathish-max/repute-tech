@@ -165,9 +165,9 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(invitationCleanupContextFunction, [{ provolatile: 'v', public_execute_revoked: true }],
       'invitation cleanup context is read dynamically and is not executable by PUBLIC');
     const definerFunctions = await adminPrisma.$queryRawUnsafe(
-      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting', 'get_admin_alert_user_names', 'get_admin_platform_settings', 'upsert_admin_alert_action', 'get_admin_webhook_event_bus_summary', 'configure_admin_webhook_endpoint', 'disable_admin_webhook_endpoint', 'get_admin_webhook_test_credentials', 'record_admin_webhook_test_delivery', 'get_admin_audit_logs', 'get_admin_businesses_overview', 'get_admin_plan_catalog', 'get_admin_announcements_overview') ORDER BY p.proname"
+      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting', 'get_admin_alert_user_names', 'get_admin_platform_settings', 'upsert_admin_alert_action', 'get_admin_webhook_event_bus_summary', 'configure_admin_webhook_endpoint', 'disable_admin_webhook_endpoint', 'get_admin_webhook_test_credentials', 'record_admin_webhook_test_delivery', 'get_admin_audit_logs', 'get_admin_businesses_overview', 'get_admin_business_detail', 'get_admin_plan_catalog', 'get_admin_announcements_overview') ORDER BY p.proname"
     );
-    assert.equal(definerFunctions.length, 20, 'all expected SECURITY DEFINER helpers exist');
+    assert.equal(definerFunctions.length, 21, 'all expected SECURITY DEFINER helpers exist');
     const permissionDeleteHelpers = await adminPrisma.$queryRawUnsafe(
       `SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.prosecdef = TRUE AND pg_get_functiondef(p.oid) ILIKE '%DELETE FROM public."AdminPermission"%' ORDER BY p.proname`
     );
@@ -430,6 +430,37 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."PlanRequest" ("id","businessId","isCustom","status") VALUES ($1,$2,FALSE,$3)',
       'admin-overview-pending-request', 'platform-trial-business-a', 'PENDING'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."BusinessDetails" ("business_id","address") VALUES ($1,$2) ON CONFLICT ("business_id") DO UPDATE SET "address"=EXCLUDED."address"',
+      'review-business-a', '42 Security Test Road'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'UPDATE public."Location" SET "address"=$1 WHERE "id"=$2',
+      'Fallback Review Address', 'review-location-a'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."Customer" ("id","businessId","name","phone","email","lastInteractionAt") VALUES ($1,$2,$3,$4,$5,CURRENT_TIMESTAMP),($6,$7,$8,$9,$10,CURRENT_TIMESTAMP)',
+      'rls-detail-customer-a', 'review-business-a', 'Tenant A Customer', '+910000000001', 'tenant-a-customer@example.test',
+      'rls-detail-customer-b', 'platform-trial-business-a', 'Tenant B Customer', '+910000000002', 'tenant-b-customer@example.test'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."Order" ("id","businessId","orderNumber","customerId","customerName","customerPhone","total","status","paymentStatus") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9),($10,$11,$12,$13,$14,$15,$16,$17,$18),($19,$20,$21,$22,$23,$24,$25,$26,$27)',
+      'rls-detail-order-paid', 'review-business-a', 'RLS-DETAIL-PAID', 'rls-detail-customer-a', 'Tenant A Customer', '+910000000001', 250, 'COMPLETED', 'PAID',
+      'rls-detail-order-unpaid', 'review-business-a', 'RLS-DETAIL-UNPAID', 'rls-detail-customer-a', 'Tenant A Customer', '+910000000001', 100, 'PENDING', 'UNPAID',
+      'rls-detail-order-other', 'platform-trial-business-a', 'RLS-DETAIL-OTHER', 'rls-detail-customer-b', 'Tenant B Customer', '+910000000002', 999, 'COMPLETED', 'PAID'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."CustomerInteraction" ("id","customerId","type","channel") VALUES ($1,$2,$3,$4)',
+      'rls-detail-interaction-a', 'rls-detail-customer-a', 'REVIEW_SUBMITTED', 'WEB'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'UPDATE public."PlanRequest" SET "planCode"=$1,"planName"=$2,"price"=$3,"billingInterval"=$4,"paymentStatus"=$5 WHERE "id"=$6',
+      'GROWTH', 'Growth Pro', 999, 'MONTH', 'PAID', 'review-plan-request-a'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'UPDATE public."PlanRequest" SET "status"=$1,"approvedAt"=CURRENT_TIMESTAMP WHERE "id"=$2',
+      'APPROVED', 'review-plan-request-a'
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."PlanCatalog" ("id","code","name","price","billingInterval","description","features","active","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,TRUE,CURRENT_TIMESTAMP)',
@@ -1962,6 +1993,62 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     assert.deepEqual(directBusinessRows, [],
       'Admin request identity cannot bypass the tenant overview helper with direct Business reads');
+
+    const tenantDetailRows = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT private.get_admin_business_detail($1) AS "data"', 'review-business-a')
+    );
+    const tenantDetail = tenantDetailRows[0]?.data;
+    assert.ok(tenantDetail, 'Super Admin can read one tenant through the detail helper');
+    assert.equal(tenantDetail.id, 'review-business-a');
+    assert.equal(tenantDetail.address, '42 Security Test Road');
+    assert.equal(tenantDetail.members.length, 2);
+    assert.equal(tenantDetail.members.find(member => member.role === 'OWNER')?.user.email, 'review-owner@example.test');
+    assert.equal(tenantDetail.featureFlags.AI, true);
+    assert.equal(tenantDetail.subscription.plan, 'Growth Pro');
+    assert.equal(tenantDetail.pendingPlanRequest, null);
+    assert.equal(tenantDetail.latestPlanRequest.id, 'review-plan-request-a');
+    assert.equal(tenantDetail.latestPlanRequest.status, 'APPROVED');
+    assert.equal(tenantDetail.planRequests.length, 1);
+    assert.equal(tenantDetail.revenue.orderCount, 2);
+    assert.equal(tenantDetail.revenue.paidOrderCount, 1);
+    assert.equal(Number(tenantDetail.revenue.totalOrderValue), 350);
+    assert.equal(Number(tenantDetail.revenue.paidRevenue), 250);
+    assert.equal(Number(tenantDetail.revenue.subscriptionRevenue), 999);
+    assert.equal(Number(tenantDetail.revenue.totalRevenue), 1249);
+    assert.equal(tenantDetail.customerCount, 1);
+    assert.equal(tenantDetail.customers.length, 1);
+    assert.equal(tenantDetail.customers[0].name, 'Tenant A Customer');
+    assert.equal(tenantDetail.customers[0]._count.orders, 2);
+    assert.equal(tenantDetail.recentActivity.length, 3);
+    assert.ok(tenantDetail.recentActivity.every(item => item.customerName === 'Tenant A Customer'));
+    assert.ok(!JSON.stringify(tenantDetail).includes('Tenant B Customer'),
+      'tenant detail helper excludes customer data belonging to another business');
+    assert.ok(!JSON.stringify(tenantDetail).includes('RLS-DETAIL-OTHER'),
+      'tenant detail helper excludes order data belonging to another business');
+    const delegatedTenantDetail = await requestDbContext.run({ assertion: validB }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT private.get_admin_business_detail($1) AS "data"', 'review-business-a')
+    );
+    assert.equal(delegatedTenantDetail[0]?.data?.id, 'review-business-a',
+      'delegated Admin with TENANTS_VIEW can read tenant detail');
+    await assert.rejects(
+      requestDbContext.run({ assertion: validInactiveAdmin }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT private.get_admin_business_detail($1) AS "data"', 'review-business-a')
+      ),
+      /tenant detail permission required|permission denied|42501/i,
+      'inactive Admin cannot read tenant detail');
+    const missingTenantDetail = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT private.get_admin_business_detail($1) AS "data"', 'missing-tenant')
+    );
+    assert.equal(missingTenantDetail[0]?.data, null, 'missing tenant returns null without exposing another tenant');
+    for (const table of ['Customer','CustomerInteraction','Order','BusinessDetails','Location']) {
+      await assert.rejects(
+        requestDbContext.run({ assertion: validA }, () =>
+          scopedPrisma.$queryRawUnsafe('SELECT * FROM public."' + table + '" LIMIT 1')
+        ),
+        /permission denied|row-level security|not authorized|P2010/i,
+        'Admin runtime cannot read ' + table + ' directly; tenant detail is helper-only'
+      );
+    }
 
     const adminAnnouncementsRows = await requestDbContext.run({ assertion: validA }, () =>
       scopedPrisma.$queryRawUnsafe('SELECT private.get_admin_announcements_overview() AS "data"')
