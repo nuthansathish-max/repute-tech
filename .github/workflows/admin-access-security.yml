@@ -46,6 +46,7 @@ on:
       - 'announcement-service.js'
       - 'admin-push.js'
       - 'admin-webhook-worker.js'
+      - 'platform-trial-alert-scheduler.js'
       - 'request-identity-middleware.js'
       - 'admin-auth.js'
       - 'admin-invitations.js'
@@ -61,6 +62,7 @@ on:
       - 'tests/announcement-publisher.test.js'
       - 'tests/admin-notifications.test.js'
       - 'tests/admin-webhook-worker.test.js'
+      - 'tests/platform-trial-alert-scheduler.test.js'
       - 'tests/public-order-route-registration.test.js'
       - 'admin-management.js'
       - 'admin-two-factor.js'
@@ -125,10 +127,12 @@ jobs:
           node --check announcement-service.js
           node --check admin-push.js
           node --check admin-webhook-worker.js
+          node --check platform-trial-alert-scheduler.js
           node --check tests/trial-reminders.test.js
           node --check tests/announcement-publisher.test.js
           node --check tests/admin-notifications.test.js
           node --check tests/admin-webhook-worker.test.js
+          node --check tests/platform-trial-alert-scheduler.test.js
           node --check tests/db-worker-assertion.test.js
           node --check request-identity-middleware.js
           node --check notification-preload.js
@@ -230,6 +234,8 @@ jobs:
         run: npm run test:announcements
       - name: Run webhook worker tests
         run: npm run test:webhooks
+      - name: Run platform trial alert tests
+        run: npm run test:platform-alerts
       - name: Run Admin push notification tests
         run: npm run test:notifications
       - name: Run Admin access tests
