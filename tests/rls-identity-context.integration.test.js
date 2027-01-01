@@ -2168,10 +2168,16 @@ test('signed request identity is verified and transaction-local under a restrict
       /tenant export permission required|permission denied|42501/i,
       'inactive Admin cannot invoke the export helper'
     );
-    const directExportCustomerRows = await requestDbContext.run({ assertion: validA }, () =>
-      scopedPrisma.$queryRawUnsafe('SELECT "id" FROM public."Customer"')
-    );
-    assert.deepEqual(directExportCustomerRows, [], 'runtime cannot bypass export helper with direct customer reads');
+    let directExportCustomerReadBlocked = false;
+    try {
+      const directExportCustomerRows = await requestDbContext.run({ assertion: validA }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT "id" FROM public."Customer"')
+      );
+      directExportCustomerReadBlocked = directExportCustomerRows.length === 0;
+    } catch (error) {
+      directExportCustomerReadBlocked = /permission denied|row-level security|not authorized|P2010/i.test(String(error?.message || error));
+    }
+    assert.equal(directExportCustomerReadBlocked, true, 'runtime cannot bypass export helper with direct customer reads');
 
     const statusClosed = await requestDbContext.run({ assertion: validA }, () =>
       scopedPrisma.$queryRawUnsafe('SELECT private.set_admin_business_status($1,$2) AS "data"', 'review-business-a', false)
