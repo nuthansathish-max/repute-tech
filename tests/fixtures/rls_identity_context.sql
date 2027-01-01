@@ -592,6 +592,37 @@ CREATE POLICY rls_test_admin_push_subscription_identity
   );
 GRANT SELECT (id, worker_name), DELETE ON public.rls_test_admin_push_subscription_resource TO repute_app_runtime;
 
+-- A minimal webhook delivery resource for two-session SKIP LOCKED testing.
+CREATE TABLE public.rls_test_webhook_delivery_claim (
+  id TEXT PRIMARY KEY,
+  worker_name TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  attempts INTEGER NOT NULL DEFAULT 0
+);
+ALTER TABLE public.rls_test_webhook_delivery_claim ENABLE ROW LEVEL SECURITY;
+CREATE POLICY rls_test_webhook_delivery_select
+  ON public.rls_test_webhook_delivery_claim
+  FOR SELECT TO repute_app_runtime
+  USING (
+    worker_name = private.current_worker_name()
+    AND private.worker_has_scope('AdminWebhookDelivery')
+  );
+CREATE POLICY rls_test_webhook_delivery_update
+  ON public.rls_test_webhook_delivery_claim
+  FOR UPDATE TO repute_app_runtime
+  USING (
+    worker_name = private.current_worker_name()
+    AND private.worker_has_scope('AdminWebhookDelivery')
+  )
+  WITH CHECK (
+    worker_name = private.current_worker_name()
+    AND private.worker_has_scope('AdminWebhookDelivery')
+  );
+GRANT SELECT (id, worker_name, status, attempts),
+      UPDATE (status, attempts)
+  ON public.rls_test_webhook_delivery_claim TO repute_app_runtime;
+
+
 
 
 
