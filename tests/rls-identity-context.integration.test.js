@@ -930,7 +930,7 @@ test('signed request identity is verified and transaction-local under a restrict
       businessId: 'review-business-a'
     }], 'announcement worker can read announcement notifications for idempotency only');
     const visibleAnnouncementNotifications = await requestDbContext.run({ assertion: announcementWorkerToken }, () =>
-      scopedPrisma.$queryRawUnsafe('SELECT "type","userId","businessId" FROM public."Notification" ORDER BY "id"')
+      scopedPrisma.$queryRawUnsafe('SELECT "type","userId","businessId" FROM public."Notification"')
     );
     assert.equal(visibleAnnouncementNotifications.length, 1);
     assert.equal(visibleAnnouncementNotifications[0].type, 'ANNOUNCEMENT:actual-announcement-a',
