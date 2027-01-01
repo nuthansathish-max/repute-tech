@@ -1785,7 +1785,10 @@ GRANT UPDATE ("userId","p256dh","auth","expirationTime","userAgent","enabled","u
 CREATE POLICY admin_push_delivery_owner_self_status_select
   ON public."AdminPushDelivery"
   FOR SELECT TO rls_context_owner
-  USING ("userId" = private.current_request_user_id());
+  USING (
+    "userId" = private.current_request_user_id()
+    AND private.current_admin_role() IN ('ADMIN','SUPER_ADMIN')
+  );
 GRANT SELECT ("userId","status","createdAt","lastError")
   ON public."AdminPushDelivery" TO rls_context_owner;
 
