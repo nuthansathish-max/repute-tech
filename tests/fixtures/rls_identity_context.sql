@@ -2196,17 +2196,6 @@ CREATE POLICY rls_admin_access_invitation_bootstrap_update
          AND invitation."invitedByUserId" = public."AdminAccess"."grantedByUserId"
     )
   );
-CREATE POLICY rls_admin_permission_owner_self_read
-  ON public."AdminPermission"
-  FOR SELECT TO rls_context_owner
-  USING (
-    EXISTS (
-      SELECT 1 FROM public."AdminAccess" AS access
-       WHERE access."id" = public."AdminPermission"."adminAccessId"
-         AND access."userId" = private.current_request_user_id()
-         AND access."isActive" = TRUE
-    )
-  );
 CREATE POLICY rls_admin_permission_invitation_bootstrap_delete
   ON public."AdminPermission"
   FOR DELETE TO rls_context_owner
