@@ -583,7 +583,7 @@ CREATE POLICY rls_test_admin_push_subscription_delete
     worker_name = private.current_worker_name()
     AND private.worker_has_scope('AdminPushDelivery')
   );
-GRANT DELETE ON public.rls_test_admin_push_subscription_resource TO repute_app_runtime;
+GRANT SELECT (id), DELETE ON public.rls_test_admin_push_subscription_resource TO repute_app_runtime;
 
 
 
