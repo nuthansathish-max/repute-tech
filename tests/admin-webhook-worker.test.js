@@ -102,7 +102,6 @@ test('webhook worker skips overlapping runs for the same Prisma client', async (
       return { ok: true, status: 200 };
     },
     enqueuePush: async () => ({ queued: 0 }),
-    dispatchPush: async () => ({ processed: 0 })
   });
 
   await started;
@@ -121,7 +120,6 @@ test('webhook worker stops retrying after the configured attempt ceiling', async
     prisma,
     request: async () => ({ ok: false, status: 500, error: 'permanent failure' }),
     enqueuePush: async () => ({ queued: 0 }),
-    dispatchPush: async () => ({ processed: 0 })
   });
 
   assert.equal(result.failed, 1);
@@ -139,7 +137,6 @@ test('webhook worker converts a thrown delivery callback into a retryable failur
     prisma,
     request: async () => { throw new Error('network adapter failed'); },
     enqueuePush: async () => ({ queued: 0 }),
-    dispatchPush: async () => ({ processed: 0 })
   });
 
   assert.equal(result.failed, 1);
@@ -194,7 +191,6 @@ test('webhook event collection deduplicates endpoint/audit pairs and advances th
     prisma,
     request: async () => ({ ok: true, status: 200 }),
     enqueuePush: async () => ({ queued: 0 }),
-    dispatchPush: async () => ({ processed: 0 })
   });
 
   assert.equal(result.eventsQueued, 1);
