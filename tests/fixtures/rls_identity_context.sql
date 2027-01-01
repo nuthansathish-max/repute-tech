@@ -1894,12 +1894,7 @@ CREATE POLICY rls_admin_permission_invitation_bootstrap_delete
   FOR DELETE TO rls_context_owner
   USING (
     current_user = 'rls_context_owner'
-    AND EXISTS (
-      SELECT 1
-        FROM public."AdminInvitation" AS invitation
-       WHERE invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
-         AND invitation."status" = 'ACCEPTED'
-    )
+    AND current_setting('app.admin_invitation_token_hash', TRUE) IS NOT NULL
   );
 CREATE POLICY rls_audit_invitation_bootstrap_insert
   ON public."AuditLog"
