@@ -1736,6 +1736,47 @@ REVOKE ALL ON FUNCTION private.current_admin_role() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.current_admin_role() TO repute_app_runtime;
 GRANT EXECUTE ON FUNCTION private.current_request_user_id() TO rls_context_owner;
 
+ALTER TABLE public."AdminAccess"
+  ADD COLUMN IF NOT EXISTS "grantedByUserId" TEXT;
+
+CREATE TABLE IF NOT EXISTS public."AdminPermission" (
+  "id" TEXT PRIMARY KEY,
+  "adminAccessId" TEXT NOT NULL REFERENCES public."AdminAccess"("id") ON DELETE CASCADE,
+  "permission" TEXT NOT NULL,
+  "grantedByUserId" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE ("adminAccessId","permission")
+);
+ALTER TABLE public."AdminPermission" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY rls_admin_permission_read
+  ON public."AdminPermission"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    EXISTS (
+      SELECT 1
+        FROM public."AdminAccess" AS access
+       WHERE access."id" = public."AdminPermission"."adminAccessId"
+         AND (
+           (access."userId" = private.current_request_user_id() AND access."isActive" = TRUE)
+           OR private.current_admin_role() = 'SUPER_ADMIN'
+         )
+    )
+  );
+CREATE POLICY rls_admin_permission_super_admin_insert
+  ON public."AdminPermission"
+  FOR INSERT TO repute_app_runtime
+  WITH CHECK (private.current_admin_role() = 'SUPER_ADMIN');
+CREATE POLICY rls_admin_permission_super_admin_update
+  ON public."AdminPermission"
+  FOR UPDATE TO repute_app_runtime
+  USING (private.current_admin_role() = 'SUPER_ADMIN')
+  WITH CHECK (private.current_admin_role() = 'SUPER_ADMIN');
+CREATE POLICY rls_admin_permission_super_admin_delete
+  ON public."AdminPermission"
+  FOR DELETE TO repute_app_runtime
+  USING (private.current_admin_role() = 'SUPER_ADMIN');
+GRANT SELECT, INSERT, UPDATE, DELETE ON public."AdminPermission" TO repute_app_runtime;
+
 -- Admin invitation acceptance uses a token-hash-only bootstrap surface.
 CREATE TABLE IF NOT EXISTS public."AdminInvitation" (
   "id" TEXT PRIMARY KEY,
