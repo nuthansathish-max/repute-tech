@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import { queueAdminPushEvent } from './admin-push.js';
 
 const activeWorkers = new WeakSet();
 
@@ -43,7 +42,7 @@ export async function webhookRequest(url, secret, payload) {
 export async function runAdminWebhookWorker({
   prisma,
   request = webhookRequest,
-  enqueuePush = queueAdminPushEvent
+  enqueuePush = null
 } = {}) {
   if (!prisma || (typeof prisma !== 'object' && typeof prisma !== 'function')) {
     throw new Error('Admin webhook worker requires a Prisma client.');
