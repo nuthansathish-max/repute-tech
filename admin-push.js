@@ -116,7 +116,7 @@ export async function dispatchAdminPushQueue(prisma, limit = 12) {
   }
 }
 
-export async function queueAdminPushEvent(prisma, event, options = {}) {
+async function queueAdminPushEventScoped(prisma, event, options = {}) {
   if (!adminPushConfigured()) return { queued: 0, skipped: 'Push server keys are not configured.' };
   await ensureAdminPushTables(prisma);
   await ensureAdminAccessTables(prisma);
@@ -161,9 +161,19 @@ export async function queueAdminPushEvent(prisma, event, options = {}) {
  * events. When worker RLS is enabled this runs under AdminPushEnqueue rather
  * than inheriting the caller's webhook/review/trial worker identity.
  */
-export function queueAdminPushEventFromWorker(prisma, event, options = {}) {
+/**
+ * All Admin push outbox writes use the dedicated enqueue identity. This keeps
+ * request-originated events from inheriting a user's request scope, while the
+ * feature flag preserves existing behavior until the RLS rollout is enabled.
+ */
+export function queueAdminPushEvent(prisma, event, options = {}) {
   return runWithWorkerDbContext({
     workerName: 'admin_push_enqueue',
-    callback: () => queueAdminPushEvent(prisma, event, options)
+    callback: () => queueAdminPushEventScoped(prisma, event, options)
   });
+}
+
+/** Explicit alias for background worker call sites. */
+export function queueAdminPushEventFromWorker(prisma, event, options = {}) {
+  return queueAdminPushEvent(prisma, event, options);
 }
