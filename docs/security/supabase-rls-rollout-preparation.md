@@ -834,3 +834,26 @@ This is a read-only source audit of the active scheduler functions and their dir
 5. Only after the disposable database tests pass, extract the mixed worker responsibilities and wire transaction-scoped worker assertions in isolated runtime tests. Do not enable production RLS or alter production grants, keys, settings, or deployments as part of this tranche.
 
 No runtime code, SQL migration, grant, policy, credential, environment variable, production database, merge, or deployment was changed for this inventory.
+
+
+### Worker isolation verification and remaining runtime blockers (2027-01-01)
+
+The disposable worker integration tests now cover more than identity-to-scope matching:
+
+- A trial-reminder worker cannot read or mutate AdminAccess rows, Admin invitation records, tenant-owned rows, customer rows, or public-order rows.
+- A worker cannot read the database-owned worker key registry.
+- Trial-reminder and announcement workers cannot cross-read each other's resource fixtures.
+- Both worker fixtures deny UPDATE and DELETE, and the integration test checks those action denials explicitly.
+- The worker tests also reject cross-worker inserts and attempts to create tenant/customer/order data under a worker identity.
+
+The trial-reminder unit tests additionally exercise the application-level delivery boundary: one unique claim and the corresponding owner notifications are performed inside the same interactive transaction; duplicate owner IDs are collapsed; an already-claimed reminder produces no notifications; and a business with no owner recipient is skipped.
+
+The Admin security workflow was extended to run the trial-reminder and Admin push notification test suites and to trigger on changes to the scheduler, review pipeline, trial reminder, announcement, and push worker modules. This closes a CI coverage gap where those tests and files were not previously part of the workflow's pull-request path filter.
+
+#### Additional runtime issue found during webhook source audit
+
+The current `webhookWorker()` is declared and its timer is started at module import in `admin-management.js`. It has no in-process overlap guard. More importantly, the pending webhook delivery query reads due rows without a transactional claim or `FOR UPDATE SKIP LOCKED` transition to a sending state. Two overlapping timer executions can therefore send the same delivery concurrently. The event collection insert is deduplicated by endpoint/audit uniqueness, but that does not protect the later network-send phase.
+
+Before the webhook worker receives a signed worker identity, its delivery loop must be extracted from the Admin HTTP module, gain an atomic claim/recovery protocol and concurrency tests, and stop invoking the request-side push enqueue path as if it were a worker capability. The existing push delivery worker already claims its delivery rows with `FOR UPDATE SKIP LOCKED`, but request-side enqueue and immediate dispatch are still combined and need a separately tested boundary.
+
+No production code, migration, grant, policy, secret, environment setting, database, merge, or deployment was changed by this audit. The new test and CI changes remain on the isolated preparation branch pending the latest workflow result.
