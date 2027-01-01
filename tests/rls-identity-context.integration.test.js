@@ -174,7 +174,7 @@ test('signed request identity is verified and transaction-local under a restrict
       expiresAt
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO private.request_signing_keys ("key_id", "secret", "enabled") VALUES ($1, $2, TRUE), ($3, $4, TRUE), ($5, $6, TRUE), ($7, $8, TRUE), ($9, $10, TRUE) ON CONFLICT ("key_id") DO UPDATE SET "secret" = EXCLUDED."secret", "enabled" = TRUE',
+      'INSERT INTO private.request_signing_keys ("key_id", "secret", "enabled") VALUES ($1, $2, TRUE), ($3, $4, TRUE), ($5, $6, TRUE), ($7, $8, TRUE), ($9, $10, TRUE), ($11, $12, TRUE) ON CONFLICT ("key_id") DO UPDATE SET "secret" = EXCLUDED."secret", "enabled" = TRUE',
       'rls-test-key',
       secret,
       'rls-trial-worker-key',
@@ -189,7 +189,7 @@ test('signed request identity is verified and transaction-local under a restrict
       adminPushWorkerSecret
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO private.worker_identity_keys ("key_id", "worker_name", "allowed_scopes", "enabled") VALUES ($1, $2, $3::TEXT[], TRUE), ($4, $5, $6::TEXT[], TRUE), ($7, $8, $9::TEXT[], TRUE) ON CONFLICT ("key_id") DO UPDATE SET "worker_name" = EXCLUDED."worker_name", "allowed_scopes" = EXCLUDED."allowed_scopes", "enabled" = TRUE',
+      'INSERT INTO private.worker_identity_keys ("key_id", "worker_name", "allowed_scopes", "enabled") VALUES ($1, $2, $3::TEXT[], TRUE), ($4, $5, $6::TEXT[], TRUE), ($7, $8, $9::TEXT[], TRUE), ($10, $11, $12::TEXT[], TRUE) ON CONFLICT ("key_id") DO UPDATE SET "worker_name" = EXCLUDED."worker_name", "allowed_scopes" = EXCLUDED."allowed_scopes", "enabled" = TRUE',
       'rls-trial-worker-key',
       'trial_reminder',
       ['TrialReminderDelivery'],
@@ -1530,6 +1530,8 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_worker_resource WHERE "id" LIKE $1', '%-row%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_worker_resource WHERE "id" LIKE $1', '%-created').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_platform_trial_resource WHERE "id" LIKE $1', 'platform-trial-%').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_admin_push_delivery_resource WHERE "id" LIKE $1', 'admin-push-%').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_admin_push_subscription_resource WHERE "id" LIKE $1', 'admin-push-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_interaction WHERE "id" LIKE $1', 'interaction-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_order_item WHERE "id" LIKE $1', 'order-item-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_order WHERE "id" LIKE $1', 'order-%').catch(() => {});
