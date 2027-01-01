@@ -1928,9 +1928,17 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
   const body=await readAdminJsonBody(req);
   const isOpen=body?.isOpen;
   if(typeof isOpen!=='boolean')return res.status(400).json({error:'isOpen must be true or false'});
-  const business=await prisma.business.findUnique({where:{id:req.params.businessId},select:{id:true,name:true}});
-  if(!business)return res.status(404).json({error:'Business not found'});
-  const updated=await prisma.business.update({where:{id:business.id},data:{isOpen}});
+  let business,updated;
+  if(process.env.RLS_ADMIN_TENANT_MUTATIONS_ENABLED==='true'){
+    const rows=await prisma.$queryRawUnsafe('SELECT private.set_admin_business_status($1,$2) AS "data"',req.params.businessId,isOpen);
+    business=rows?.[0]?.data||null;
+    if(!business)return res.status(404).json({error:'Business not found'});
+    updated={isOpen:Boolean(business.isOpen)};
+  }else{
+    business=await prisma.business.findUnique({where:{id:req.params.businessId},select:{id:true,name:true}});
+    if(!business)return res.status(404).json({error:'Business not found'});
+    updated=await prisma.business.update({where:{id:business.id},data:{isOpen}});
+  }
   await prisma.auditLog.create({data:{actorUserId:user.id,action:isOpen?'ADMIN_BUSINESS_OPENED':'ADMIN_BUSINESS_CLOSED',entity:'Business',entityId:business.id,metadata:{isOpen}}});
   if(!isOpen)await queueAdminPushEvent(prisma,{eventKey:'BUSINESS_CLOSED:'+business.id+':'+new Date().toISOString(),title:'Business marked closed',body:`${business.name} has been marked closed in the Super Admin dashboard.`,category:'BUSINESS',url:'/admin-panel'}).catch(e=>console.error('Business health push queue failed:',e?.message||e));
   res.json({ok:true,isOpen:Boolean(updated.isOpen)});
