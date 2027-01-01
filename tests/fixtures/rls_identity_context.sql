@@ -3143,6 +3143,12 @@ CREATE POLICY admin_business_status_owner_update
   USING (private.current_admin_has_permission('TENANTS_MANAGE'))
   WITH CHECK (private.current_admin_has_permission('TENANTS_MANAGE'));
 GRANT UPDATE ("isOpen") ON public."Business" TO rls_context_owner;
+CREATE POLICY admin_business_feature_flags_owner_update
+  ON public."Business"
+  FOR UPDATE TO rls_context_owner
+  USING (private.current_admin_has_permission('FEATURE_FLAGS_MANAGE'))
+  WITH CHECK (private.current_admin_has_permission('FEATURE_FLAGS_MANAGE'));
+GRANT UPDATE ("adminFeatureFlags") ON public."Business" TO rls_context_owner;
 GRANT SELECT ("id","role","businessId","userId") ON public."BusinessMember" TO rls_context_owner;
 GRANT SELECT ("id","name","email","role","createdAt") ON public."User" TO rls_context_owner;
 GRANT SELECT ("businessId","plan","status","billingInterval","currentPeriodEnd","trialStartedAt","trialEndsAt") ON public."Subscription" TO rls_context_owner;
@@ -3331,3 +3337,49 @@ $function$;
 ALTER FUNCTION private.set_admin_business_status(TEXT, BOOLEAN) OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.set_admin_business_status(TEXT, BOOLEAN) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.set_admin_business_status(TEXT, BOOLEAN) TO repute_app_runtime;
+
+CREATE OR REPLACE FUNCTION private.set_admin_business_feature_flag(
+  p_business_id TEXT,
+  p_feature TEXT,
+  p_enabled BOOLEAN
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+DECLARE
+  updated_business JSONB;
+  feature_key TEXT;
+BEGIN
+  feature_key := upper(COALESCE(p_feature, ''));
+  IF p_business_id IS NULL OR length(p_business_id) = 0 OR length(p_business_id) > 128
+     OR p_enabled IS NULL
+     OR feature_key NOT IN ('GOOGLE','WHATSAPP','AI','REVIEWS','ORDERS','MENU','QR','BILLING') THEN
+    RAISE EXCEPTION 'invalid tenant feature request' USING ERRCODE = '22023';
+  END IF;
+  IF NOT private.current_admin_has_permission('FEATURE_FLAGS_MANAGE') THEN
+    RAISE EXCEPTION 'feature flags manage permission required' USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE public."Business"
+     SET "adminFeatureFlags" = jsonb_set(
+       COALESCE("adminFeatureFlags", '{}'::JSONB),
+       ARRAY[feature_key],
+       to_jsonb(p_enabled),
+       TRUE
+     )
+   WHERE "id" = p_business_id
+   RETURNING jsonb_build_object(
+     'id', "id",
+     'name', "name",
+     'featureFlags', COALESCE("adminFeatureFlags", '{}'::JSONB)
+   ) INTO updated_business;
+
+  RETURN updated_business;
+END;
+$function$;
+ALTER FUNCTION private.set_admin_business_feature_flag(TEXT, TEXT, BOOLEAN) OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.set_admin_business_feature_flag(TEXT, TEXT, BOOLEAN) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.set_admin_business_feature_flag(TEXT, TEXT, BOOLEAN) TO repute_app_runtime;
