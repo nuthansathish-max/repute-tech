@@ -2361,6 +2361,19 @@ GRANT EXECUTE ON FUNCTION private.get_admin_businesses_overview() TO repute_app_
 
 -- Plan catalogue is platform-visible but returned to Admin routes only after
 -- the explicit billing-tier permission check in this helper.
+CREATE TABLE IF NOT EXISTS public."PlanCatalog" (
+  "id" TEXT PRIMARY KEY,
+  "code" TEXT NOT NULL UNIQUE,
+  "name" TEXT NOT NULL,
+  "price" NUMERIC(10,2) NOT NULL,
+  "billingInterval" TEXT NOT NULL DEFAULT 'MONTH',
+  "description" TEXT,
+  "features" JSONB,
+  "providerPlanId" TEXT,
+  "active" BOOLEAN NOT NULL DEFAULT TRUE,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 GRANT SELECT ("id","code","name","price","billingInterval","description","features","providerPlanId","active","updatedAt","createdAt")
   ON public."PlanCatalog" TO rls_context_owner;
 CREATE OR REPLACE FUNCTION private.get_admin_plan_catalog()
