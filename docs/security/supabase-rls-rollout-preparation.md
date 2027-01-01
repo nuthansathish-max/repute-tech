@@ -979,3 +979,20 @@ Read-only Render inspection (environment variable names only; no values were rea
 - The active development branch `feature/rls-rollout-preparation` is not the branch configured on either Render service.
 
 Therefore the worker separation and fixture changes in this branch are not deployed to either Render service, and signed request/worker identity contexts remain disabled. No environment values were accessed or changed, and no deployment was triggered.
+
+
+### Phase 1 security readiness snapshot (2027-01-01)
+
+| Area | Current status | Remaining work |
+| --- | --- | --- |
+| Baseline security hardening | Earlier hardening was deployed in December; current branch CI still verifies CORS, rate limits, proxy handling, cookies, and error handling | Recheck the live production response headers and auth behavior after the final approved release |
+| Dependency audit | Latest successful Admin security workflow reports 0 vulnerabilities in both full and production-only npm audits | Continue checking on dependency changes |
+| Browser asset exposure | All explicitly approved browser assets were pattern-audited; backend modules and dotfiles are excluded by static allowlist tests | Run a dedicated credential-history scanner before any release; the source pattern audit is not a substitute |
+| Admin recovery email | Recovery code and tests exist; Render environment-variable names do not currently include `RESEND_API_KEY`, `RESEND_FROM`, or `RESEND_REPLY_TO` on production or testing | Configure Resend only after the sender/domain and secret are supplied through the Render dashboard; verify real email delivery and single-use expiry in testing |
+| Two-factor authentication | Intentionally paused per the product decision; no reactivation attempted | Keep paused until a separate approved 2FA implementation decision |
+| RLS / worker isolation | Identity verification and worker-specific action boundaries are tested in disposable PostgreSQL; webhook cross-session claim behavior has a passing test | Production has 46 RLS-enabled tables with no policies and no restricted runtime role. Build/test the full table-policy set, verify the actual Render DB role, and plan a staged rollout |
+| Backup and recovery | Production Supabase Free project has no automatic backup entitlement noted in the earlier plan; no verified offsite dump or restore drill is recorded | Create an encrypted offsite logical backup process and restore into an isolated project/database; validate storage objects separately |
+| Live test environment | Render testing service exists with auto-deploy disabled; its linked Supabase testing project is currently inactive | Do not wake it automatically. Decide whether to resume it for end-to-end testing, or keep using disposable CI PostgreSQL until approval |
+| Legal compliance | Not started; intentionally scheduled for Phase 2 | Draft and review Privacy Policy and Terms & Conditions, then integrate and verify their public routes and acceptance flow |
+
+The Phase 1 security foundation is not complete. In particular, production RLS, restricted runtime-role migration, backup/restore evidence, and real recovery-email delivery remain blockers. Phase 2 legal pages remain planned and have not been forgotten. No production deployment or database/security configuration change is authorized by this status snapshot.
