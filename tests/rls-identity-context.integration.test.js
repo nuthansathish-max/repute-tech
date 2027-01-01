@@ -1937,6 +1937,25 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(directBusinessRows, [],
       'Admin request identity cannot bypass the tenant overview helper with direct Business reads');
 
+    const adminPlanCatalogRows = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT private.get_admin_plan_catalog() AS "data"')
+    );
+    const adminPlanCatalog = adminPlanCatalogRows[0]?.data;
+    assert.ok(Array.isArray(adminPlanCatalog), 'Super Admin can read the Admin plan catalogue through the scoped helper');
+    const rlsTestPlan = adminPlanCatalog.find(plan => plan.id === 'rls-plan-catalog-test');
+    assert.ok(rlsTestPlan, 'plan catalogue helper returns the seeded plan');
+    assert.equal(rlsTestPlan.code, 'RLS-TEST');
+    assert.equal(rlsTestPlan.name, 'RLS Test Plan');
+    assert.equal(Number(rlsTestPlan.price), 123);
+    assert.equal(rlsTestPlan.features.AI, true);
+    await assert.rejects(
+      requestDbContext.run({ assertion: validB }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT private.get_admin_plan_catalog() AS "data"')
+      ),
+      /billing tier view permission required|permission denied|42501/i,
+      'ordinary Admin without billing-tier permission cannot read the Admin plan catalogue helper'
+    );
+
     const webhookCredentials = await requestDbContext.run({ assertion: validA }, () =>
       scopedPrisma.$queryRawUnsafe('SELECT * FROM private.get_admin_webhook_test_credentials()')
     );
