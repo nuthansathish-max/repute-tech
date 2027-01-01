@@ -270,6 +270,32 @@ test('signed request identity is verified and transaction-local under a restrict
       'actual-unrelated-subscription', 'admin-user-b', 'https://push.example.test/unrelated', 'other-p256dh', 'other-auth'
     );
     await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."User" ("id") VALUES ($1)',
+      'review-owner-a'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."Business" ("id") VALUES ($1)',
+      'review-business-a'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."BusinessMember" ("id","userId","businessId","role","permissions") VALUES ($1,$2,$3,$4,$5::jsonb)',
+      'review-member-a', 'review-owner-a', 'review-business-a', 'OWNER', '{}'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."GoogleConnection" ("id","userId","businessId","googleAccountId","accessTokenEnc","refreshTokenEnc","expiresAt","scope") VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      'review-connection-a', 'review-owner-a', 'review-business-a', 'google-account-a',
+      'encrypted-access-a', 'encrypted-refresh-a', new Date(Date.now() + 3600_000), 'reviews'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."Location" ("id","businessId","name","googleLocationId","googleAccountId") VALUES ($1,$2,$3,$4,$5)',
+      'review-location-a', 'review-business-a', 'Cafe A', 'google-location-a', 'google-account-a'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."Review" ("id","businessId","locationId","googleReviewId","authorName","rating","text","source") VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      'review-existing-a', 'review-business-a', 'review-location-a', 'google-review-existing',
+      'Guest A', 5, 'Existing review', 'GOOGLE'
+    );
+    await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."AdminWebhookEndpoint" ("id","url","secret","enabled","lastEventAt") VALUES ($1,$2,$3,TRUE,$4)',
       'actual-webhook-endpoint', 'https://hooks.example.test/repute', 'webhook-test-secret', new Date(Date.now() - 60_000)
     );
@@ -1898,6 +1924,13 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminWebhookDelivery" WHERE "id" = $1', 'actual-webhook-delivery').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AuditLog" WHERE "id" = $1', 'actual-webhook-audit').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminWebhookEndpoint" WHERE "id" = $1', 'actual-webhook-endpoint').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."ReviewSyncLog" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."Review" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."Location" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."GoogleConnection" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."BusinessMember" WHERE "businessId" = $1', 'review-business-a').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."Business" WHERE "id" = $1', 'review-business-a').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."User" WHERE "id" = $1', 'review-owner-a').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_interaction WHERE "id" LIKE $1', 'interaction-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_order_item WHERE "id" LIKE $1', 'order-item-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_order WHERE "id" LIKE $1', 'order-%').catch(() => {});
