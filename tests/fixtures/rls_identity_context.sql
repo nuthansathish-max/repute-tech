@@ -1929,6 +1929,7 @@ CREATE POLICY admin_tenant_owner_session_select
       SELECT 1 FROM public."BusinessMember" AS member
        WHERE member."userId" = public."Session"."userId"
          AND member."role" = 'OWNER'
+         AND member."businessId" = NULLIF(current_setting('app.admin_business_id', TRUE), '')
     )
   );
 CREATE POLICY admin_tenant_owner_session_delete
@@ -1940,6 +1941,7 @@ CREATE POLICY admin_tenant_owner_session_delete
       SELECT 1 FROM public."BusinessMember" AS member
        WHERE member."userId" = public."Session"."userId"
          AND member."role" = 'OWNER'
+         AND member."businessId" = NULLIF(current_setting('app.admin_business_id', TRUE), '')
     )
   );
 
@@ -3459,6 +3461,7 @@ BEGIN
     RETURN NULL;
   END IF;
 
+  PERFORM set_config('app.admin_business_id', p_business_id, TRUE);
   actor_id := private.current_request_user_id();
   UPDATE public."User" AS account
      SET "passwordHash" = p_password_hash
@@ -3472,6 +3475,7 @@ BEGIN
   GET DIAGNOSTICS owner_count = ROW_COUNT;
 
   IF owner_count = 0 THEN
+    PERFORM set_config('app.admin_business_id', '', TRUE);
     RETURN jsonb_build_object('businessId', p_business_id, 'ownerCount', 0, 'revokedSessionCount', 0);
   END IF;
 
@@ -3496,11 +3500,15 @@ BEGIN
     jsonb_build_object('ownerCount', owner_count, 'revokedSessionCount', revoked_session_count)
   );
 
+  PERFORM set_config('app.admin_business_id', '', TRUE);
   RETURN jsonb_build_object(
     'businessId', p_business_id,
     'ownerCount', owner_count,
     'revokedSessionCount', revoked_session_count
   );
+EXCEPTION WHEN OTHERS THEN
+  PERFORM set_config('app.admin_business_id', '', TRUE);
+  RAISE;
 END;
 $function$;
 ALTER FUNCTION private.reset_admin_business_owner_password(TEXT, TEXT, TEXT, TEXT) OWNER TO rls_context_owner;
