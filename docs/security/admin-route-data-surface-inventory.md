@@ -92,3 +92,10 @@ The route uses `RLS_ADMIN_AUDIT_ENABLED`, which remains off until the matching p
 `GET /api/admin/businesses` now has a guarded path through `private.get_admin_businesses_overview()`. The helper checks `TENANTS_VIEW` or `TENANTS_MANAGE` and returns the exact list fields used by the dashboard: business identity/status, feature flags, member count, owner display name/email, subscription summary, pending plan-request count and current Admin role. The helper owner has column-limited reads on Business, BusinessMember, Subscription and PlanRequest; direct Admin request reads of Business remain denied while existing business-member tenant policies are unchanged.
 
 The route uses `RLS_ADMIN_TENANTS_LIST_ENABLED`, which remains off until the matching production migration and restricted runtime identity are prepared and approved. The helper/policies are disposable-fixture validation only.
+
+
+## Admin plan catalogue read path — disposable RLS tranche (2027-01-01)
+
+`GET /api/admin/plans` now has a guarded path through `private.get_admin_plan_catalog()`. The helper checks `BILLING_TIERS_VIEW` or `BILLING_TIERS_MANAGE` and returns the plan catalogue plus the pending plan-request count, preserving the existing response shape. The restricted helper owner has column-limited SELECT access to the catalogue and only the pending status field from PlanRequest. The catalogue remains shared with business-side reads; this tranche does not change those paths.
+
+The route uses `RLS_ADMIN_PLAN_CATALOG_ENABLED`, which remains off until its production migration and restricted runtime identity are prepared and approved. Helper validation is disposable-fixture-only.
