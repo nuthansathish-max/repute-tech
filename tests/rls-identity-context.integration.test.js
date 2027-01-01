@@ -856,7 +856,10 @@ test('signed request identity is verified and transaction-local under a restrict
         await keepActualWebhookClaimOpen;
         return rows;
       })
-    );
+    ).catch(error => {
+      signalActualWebhookClaim({ error: String(error?.message || error) });
+      throw error;
+    });
     const firstActualWebhookRows = await actualWebhookClaimLocked;
     try {
       assert.equal(firstActualWebhookRows.length, 1,
