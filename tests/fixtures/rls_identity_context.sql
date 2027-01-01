@@ -271,28 +271,6 @@ CREATE POLICY session_read_for_context_owner
     )
   );
 
-CREATE POLICY admin_tenant_owner_session_select
-  ON public."Session"
-  FOR SELECT TO rls_context_owner
-  USING (
-    private.current_admin_has_permission('TENANTS_MANAGE')
-    AND EXISTS (
-      SELECT 1 FROM public."BusinessMember" AS member
-       WHERE member."userId" = public."Session"."userId"
-         AND member."role" = 'OWNER'
-    )
-  );
-CREATE POLICY admin_tenant_owner_session_delete
-  ON public."Session"
-  FOR DELETE TO rls_context_owner
-  USING (
-    private.current_admin_has_permission('TENANTS_MANAGE')
-    AND EXISTS (
-      SELECT 1 FROM public."BusinessMember" AS member
-       WHERE member."userId" = public."Session"."userId"
-         AND member."role" = 'OWNER'
-    )
-  );
 GRANT DELETE ON public."Session" TO rls_context_owner;
 
 CREATE OR REPLACE FUNCTION private.lookup_session_identity(p_token_hash TEXT)
@@ -1939,6 +1917,32 @@ $function$;
 ALTER FUNCTION private.current_admin_has_permission(TEXT) OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.current_admin_has_permission(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.current_admin_has_permission(TEXT) TO repute_app_runtime;
+
+-- Tenant owner session access is granted only after the Admin permission
+-- function exists, and only for owner accounts attached to a business.
+CREATE POLICY admin_tenant_owner_session_select
+  ON public."Session"
+  FOR SELECT TO rls_context_owner
+  USING (
+    private.current_admin_has_permission('TENANTS_MANAGE')
+    AND EXISTS (
+      SELECT 1 FROM public."BusinessMember" AS member
+       WHERE member."userId" = public."Session"."userId"
+         AND member."role" = 'OWNER'
+    )
+  );
+CREATE POLICY admin_tenant_owner_session_delete
+  ON public."Session"
+  FOR DELETE TO rls_context_owner
+  USING (
+    private.current_admin_has_permission('TENANTS_MANAGE')
+    AND EXISTS (
+      SELECT 1 FROM public."BusinessMember" AS member
+       WHERE member."userId" = public."Session"."userId"
+         AND member."role" = 'OWNER'
+    )
+  );
+
 
 -- Request-side webhook dashboard reads are exposed through a narrow summary.
 -- Secrets, delivery payloads and audit metadata are not selected or returned.
