@@ -346,3 +346,18 @@ No Customer schema change, customer backfill, uniqueness constraint, active rout
 **CI verification update (2027-01-01):** The resolver fixture was first found to collide with Prisma-created `SmartQr`, `Menu`, and `MenuItem` tables in the disposable database. The fixture was corrected to use isolated `rls_bootstrap_*` table names; no application schema was changed. The complete workflow then passed on commit `1225dc491de98edb7de67272efef1c7611bf042a` (run [53134811353](https://github.com/nuthansathish-max/repute-tech/actions/runs/53134811353)). This run includes the restricted resolver integration test, the database adapter test, and end-to-end assertion verification using the database's signed-assertion verifier. A preceding full workflow on commit `fce26353571cdc5dd466a839d81c4ff3ec76d45c` also passed (run [53134790897](https://github.com/nuthansathish-max/repute-tech/actions/runs/53134790897)).
 
 These are disposable PostgreSQL CI results only. They do not establish that the corresponding helper exists in Supabase or that the testing Render service is using the restricted runtime role. Active route integration and customer phone hash reconciliation remain blocked as described above.
+
+### Versioned public customer phone digests (2027-01-01)
+
+The public-order identity contract now carries both `customer_phone_hash` and `customer_phone_hash_version`. The version is a bounded identifier (default `v1`, configurable through `RLS_PUBLIC_PHONE_HMAC_KEY_VERSION`) and is covered by the signed public assertion. The digest key remains separate from the assertion-signing key (`RLS_PUBLIC_PHONE_HMAC_KEY` versus `RLS_PUBLIC_HMAC_KEY`).
+
+The disposable RLS fixture now:
+- Rejects public-order assertions with a missing or malformed digest version.
+- Exposes the version through a narrow `private.current_public_customer_phone_hash_version()` helper.
+- Requires both digest and version to match for customer SELECT/INSERT/UPDATE policies and order-to-customer checks.
+- Defaults fixture customer rows to `v1` so existing test fixtures remain explicit and backward-compatible.
+- Includes a negative integration test proving a `v2` assertion cannot match customer rows stored as `v1`.
+
+This is groundwork for safe key rotation, not a production customer migration. The live Prisma Customer model still has no digest columns. Any future additive migration must retain `phone`, introduce nullable digest plus version fields, backfill with a controlled application-side process, investigate duplicates before constraints, and preserve all existing customer/order relationships. During rotation, both old and new versions may be accepted only through an explicit, bounded migration policy; no fallback to raw phone matching should be added to the restricted public runtime.
+
+No active route integration, Prisma schema change, customer backfill, real database write, Supabase migration, or runtime flag activation occurred in this step.
