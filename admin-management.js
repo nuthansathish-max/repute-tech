@@ -2587,6 +2587,11 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
 
  originalGet.call(app,'/api/admin/announcements',async(req,res,next)=>{try{
   const user=await requireAdmin(req,res);if(!user)return;await ensureAnnouncementTable(prisma);await publishDueAnnouncementsAsWorker(prisma);
+  if(process.env.RLS_ADMIN_ANNOUNCEMENTS_ENABLED==='true'){
+   const rows=await prisma.$queryRawUnsafe('SELECT private.get_admin_announcements_overview() AS "data"');
+   if(!rows[0]?.data)throw new Error('Admin announcements overview unavailable');
+   return res.json(rows[0].data);
+  }
   const [announcements,businesses]=await Promise.all([prisma.$queryRawUnsafe('SELECT * FROM "AdminAnnouncement" ORDER BY "createdAt" DESC LIMIT 100'),prisma.business.findMany({orderBy:{name:'asc'},select:{id:true,name:true,type:true}})]);
   res.json({announcements,businesses});
  }catch(e){next(e)}});
