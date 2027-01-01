@@ -3091,7 +3091,7 @@ GRANT SELECT ("id","businessId","planCode","planName","price","billingInterval",
 CREATE OR REPLACE FUNCTION private.get_admin_business_detail(p_business_id TEXT)
 RETURNS JSONB
 LANGUAGE plpgsql
-STABLE
+VOLATILE
 SECURITY DEFINER
 SET search_path = pg_catalog, private, public
 AS $function$
@@ -3177,7 +3177,7 @@ BEGIN
         'status', request."status", 'paymentStatus', request."paymentStatus",
         'createdAt', request."createdAt", 'approvedAt', request."approvedAt", 'rejectedAt', request."rejectedAt"
       ) ORDER BY request."createdAt" DESC)
-      FROM (SELECT * FROM public."PlanRequest" WHERE "businessId" = business."id" ORDER BY "createdAt" DESC LIMIT 50) AS request
+      FROM LATERAL (SELECT * FROM public."PlanRequest" WHERE "businessId" = business."id" ORDER BY "createdAt" DESC LIMIT 50) AS request
     ), '[]'::JSONB),
     'revenue', jsonb_build_object(
       'orderCount', (SELECT COUNT(*)::INTEGER FROM public."Order" AS orders WHERE orders."businessId" = business."id"),
@@ -3197,7 +3197,7 @@ BEGIN
           SELECT COUNT(*)::INTEGER FROM public."Order" AS orders WHERE orders."customerId" = customer."id" AND orders."businessId" = business."id"
         ))
       ) ORDER BY customer."lastInteractionAt" DESC NULLS LAST, customer."createdAt" DESC)
-      FROM (SELECT * FROM public."Customer" WHERE "businessId" = business."id" ORDER BY "lastInteractionAt" DESC NULLS LAST, "createdAt" DESC LIMIT 100) AS customer
+      FROM LATERAL (SELECT * FROM public."Customer" WHERE "businessId" = business."id" ORDER BY "lastInteractionAt" DESC NULLS LAST, "createdAt" DESC LIMIT 100) AS customer
     ), '[]'::JSONB),
     'recentActivity', COALESCE((
       SELECT jsonb_agg(activity ORDER BY activity->>'createdAt' DESC)
@@ -3208,14 +3208,14 @@ BEGIN
           'orderNumber',orders."orderNumber",'total',orders."total",
           'status',orders."status",'paymentStatus',orders."paymentStatus"
         ) AS activity
-        FROM (SELECT * FROM public."Order" WHERE "businessId" = business."id" ORDER BY "createdAt" DESC LIMIT 10) AS orders
+        FROM LATERAL (SELECT * FROM public."Order" WHERE "businessId" = business."id" ORDER BY "createdAt" DESC LIMIT 10) AS orders
         UNION ALL
         SELECT jsonb_build_object(
           'type','CUSTOMER_ACTIVITY','createdAt', interaction."createdAt",'customerId',customer."id",
           'customerName',customer."name",'customerPhone',customer."phone",
           'channel',interaction."channel",'activity',interaction."type"
         ) AS activity
-        FROM (
+        FROM LATERAL (
           SELECT * FROM public."CustomerInteraction"
           WHERE "customerId" IN (SELECT "id" FROM public."Customer" WHERE "businessId" = business."id")
           ORDER BY "createdAt" DESC LIMIT 10
