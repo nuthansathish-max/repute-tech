@@ -978,6 +978,37 @@ GRANT SELECT ("type","userId","businessId"),
       INSERT ("id","userId","businessId","type","title","message","createdAt")
   ON public."Notification" TO repute_app_runtime;
 
+-- Platform trial alert scan is read-only and sees only trials ending within 24 hours.
+CREATE POLICY platform_trial_alert_subscription_select
+  ON public."Subscription"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'platform_trial_alert'
+    AND private.worker_has_scope('PlatformTrialAlertScan')
+    AND "status" = 'TRIAL'
+    AND "trialEndsAt" > CURRENT_TIMESTAMP
+    AND "trialEndsAt" <= CURRENT_TIMESTAMP + INTERVAL '24 hours'
+  );
+GRANT SELECT ("businessId","status","trialEndsAt")
+  ON public."Subscription" TO repute_app_runtime;
+
+CREATE POLICY platform_trial_alert_business_select
+  ON public."Business"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'platform_trial_alert'
+    AND private.worker_has_scope('PlatformTrialAlertScan')
+    AND EXISTS (
+      SELECT 1
+        FROM public."Subscription" AS subscription
+       WHERE subscription."businessId" = public."Business"."id"
+         AND subscription."status" = 'TRIAL'
+         AND subscription."trialEndsAt" > CURRENT_TIMESTAMP
+         AND subscription."trialEndsAt" <= CURRENT_TIMESTAMP + INTERVAL '24 hours'
+    )
+  );
+GRANT SELECT ("id","name") ON public."Business" TO repute_app_runtime;
+
 -- Review sync worker: tenant relationships and column-level capabilities.
 ALTER TABLE public."Location" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY review_sync_location_select
