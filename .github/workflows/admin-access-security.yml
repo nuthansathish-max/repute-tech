@@ -59,6 +59,7 @@ on:
       - 'schema.prisma'
       - 'migrations/**'
       - 'tests/fixtures/migration_base_schema.sql'
+      - 'tests/customer-phone-digest-migration.test.js'
       - 'tests/fixtures/rls_identity_context.sql'
       - 'tests/rls-identity-context.integration.test.js'
       - 'tests/public-assertion-signing.test.js'
@@ -137,6 +138,7 @@ jobs:
           node --check tests/public-identity-bootstrap.integration.test.js
           node --check public-qr-bootstrap-resolver.js
           node --check tests/public-qr-bootstrap-resolver.test.js
+          node --check tests/customer-phone-digest-migration.test.js
           node --check worker-db-context.js
           node --check tests/worker-db-context.test.js
           node --check scheduler.js
@@ -233,6 +235,7 @@ jobs:
             echo "Reapplying $migration to Prisma-created tenant_test database"
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
+          MIGRATION_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/migration_test node --test tests/customer-phone-digest-migration.test.js
       - name: Verify signed worker assertion contract
         run: node --test tests/db-worker-assertion.test.js
       - name: Verify opt-in per-worker database contexts
