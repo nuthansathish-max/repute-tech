@@ -1990,7 +1990,7 @@ GRANT SELECT ("alertKey","status","assignedToUserId","notes","updatedByUserId","
   ON public."AdminAlertAction" TO repute_app_runtime;
 GRANT INSERT, UPDATE ON public."AdminAlertAction" TO repute_app_runtime;
 GRANT SELECT ("alertKey","updatedByUserId") ON public."AdminAlertAction" TO rls_context_owner;
-GRANT SELECT ("id","name","email") ON public."User" TO rls_context_owner;
+GRANT SELECT ON public."User" TO rls_context_owner;
 
 CREATE OR REPLACE FUNCTION private.get_admin_alert_user_names()
 RETURNS TABLE ("id" TEXT, "name" TEXT, "email" TEXT, "isActiveAdmin" BOOLEAN)
@@ -1999,7 +1999,9 @@ STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, private, public
 AS $function$
-  SELECT DISTINCT user_row."id", user_row."name", user_row."email",
+  SELECT DISTINCT user_row."id",
+         COALESCE(to_jsonb(user_row)->>'name', to_jsonb(user_row)->>'fullName') AS "name",
+         user_row."email",
          EXISTS (
            SELECT 1 FROM public."AdminAccess" AS access
             WHERE access."userId" = user_row."id" AND access."isActive" = TRUE
