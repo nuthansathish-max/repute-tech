@@ -64,6 +64,7 @@ test('public order assertion canonicalizes its published menu allowlist', () => 
   assert.deepEqual(result.menu_ids, ['menu-a', 'menu-b']);
   assert.equal(result.menu_id, 'menu-b');
   assert.equal(result.customer_phone_hash, 'a'.repeat(64));
+  assert.equal(result.customer_phone_hash_version, 'v1');
   assert.equal(result.order_id, 'order-server-generated');
   assert.equal(result.interaction_id, 'interaction-server-generated');
 });
@@ -80,6 +81,7 @@ test('menu and order assertions reject missing or invalid scope-specific claims'
   assert.throws(() => signPublicAssertion({ ...base, scope: 'public_order', menuId: 'menu-a' }), /one to 32 published menu IDs/);
   assert.throws(() => signPublicAssertion({ ...base, scope: 'public_order', menuId: 'menu-a', menuIds: ['menu-b'], customerPhoneHash: 'a'.repeat(64), orderId: 'order-a', interactionId: 'interaction-a' }), /one to 32 published menu IDs/);
   assert.throws(() => signPublicAssertion({ ...base, scope: 'public_order', menuId: 'menu-a', menuIds: ['menu-a'], customerPhoneHash: 'not-a-digest', orderId: 'order-a', interactionId: 'interaction-a' }), /keyed HMAC-SHA-256/);
+  assert.throws(() => signPublicAssertion({ ...base, scope: 'public_order', menuId: 'menu-a', menuIds: ['menu-a'], customerPhoneHash: 'a'.repeat(64), customerPhoneHashVersion: 'invalid version', orderId: 'order-a', interactionId: 'interaction-a' }), /phone hash key version/);
   assert.throws(() => signPublicAssertion({ ...base, scope: 'public_order', menuId: 'menu-a', menuIds: ['menu-a'], customerPhoneHash: 'a'.repeat(64), interactionId: 'interaction-a' }), /server-generated order ID and interaction ID/);
   assert.throws(() => signPublicAssertion({ ...base, scope: 'public_order', menuId: 'menu-a', menuIds: ['menu-a'], customerPhoneHash: 'a'.repeat(64), orderId: 'order-a' }), /server-generated order ID and interaction ID/);
 });
