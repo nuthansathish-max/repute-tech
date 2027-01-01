@@ -826,6 +826,30 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(ownerAdminRows.map(row => row.userId), [
       'push-enqueue-user-a', 'push-enqueue-user-b', userA, userB
     ].sort(), 'Admin helper owner can inspect the active Admin roster but not inactive AdminAccess rows');
+    const ownerPermissionRows = await contextOwnerRows({
+      assertion: validB,
+      query: 'SELECT "adminAccessId","permission" FROM public."AdminPermission" ORDER BY "adminAccessId","permission"'
+    });
+    assert.deepEqual(ownerPermissionRows, [
+      { adminAccessId: 'rls-admin-b', permission: 'NOTIFICATIONS_MANAGE' },
+      { adminAccessId: 'rls-admin-b', permission: 'NOTIFICATIONS_VIEW' },
+      { adminAccessId: 'rls-admin-b', permission: 'TENANTS_VIEW' }
+    ], 'helper owner permission lookup is limited to the signed ordinary Admin');
+    const ownerCannotReadOtherPermissionRows = await contextOwnerRows({
+      assertion: validB,
+      query: 'SELECT "adminAccessId","permission" FROM public."AdminPermission" WHERE "adminAccessId" = \'rls-admin-a\''
+    });
+    assert.deepEqual(ownerCannotReadOtherPermissionRows, [],
+      'helper owner cannot inspect another Admin permission grants');
+    const ownerCannotDeleteWithoutInvitationToken = await adminPrisma.$transaction(async tx => {
+      await tx.$executeRawUnsafe('SET LOCAL ROLE rls_context_owner');
+      return tx.$executeRawUnsafe(
+        'DELETE FROM public."AdminPermission" WHERE "adminAccessId" = $1',
+        'rls-admin-b'
+      );
+    });
+    assert.equal(ownerCannotDeleteWithoutInvitationToken, 0,
+      'helper owner cannot delete AdminPermission rows without a token-bound invitation acceptance');
     const ownerInvitationRowsWithoutToken = await contextOwnerRows({
       query: 'SELECT "id" FROM public."AdminInvitation" ORDER BY "id"'
     });
