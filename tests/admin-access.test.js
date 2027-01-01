@@ -214,6 +214,14 @@ test('platform settings route keeps the legacy path until request RLS is enabled
   );
 });
 
+test('Admin alert routes use the permission-scoped roster and assignee helpers', async () => {
+  const source = await readFile(new URL('../admin-management.js', import.meta.url), 'utf8');
+  assert.match(source, /SELECT \* FROM private\.get_admin_alert_user_names\(\)/);
+  assert.match(source, /SELECT private\.is_active_admin_for_alerts\(\$1\) AS "active"/);
+  assert.doesNotMatch(source, /getAdminAccessForUser\(prisma,assignedToUserId\)/,
+    'alert assignment must not read another Admin permission rows directly');
+});
+
 test('manage and export grants also allow the matching dashboard to be viewed', () => {
   const access = resolveAdminAccess(
     { id: 'a', userId: 'u', role: 'ADMIN', isActive: true },
