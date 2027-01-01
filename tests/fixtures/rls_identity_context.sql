@@ -2446,9 +2446,12 @@ BEGIN
   END IF;
   SELECT jsonb_build_object(
     'announcements', COALESCE((
-      SELECT jsonb_agg(to_jsonb(announcement) ORDER BY announcement."createdAt" DESC)
-        FROM public."AdminAnnouncement" AS announcement
-       LIMIT 100
+      SELECT jsonb_agg(to_jsonb(recent) ORDER BY recent."createdAt" DESC)
+        FROM (
+          SELECT * FROM public."AdminAnnouncement"
+           ORDER BY "createdAt" DESC
+           LIMIT 100
+        ) AS recent
     ), '[]'::JSONB),
     'businesses', COALESCE((
       SELECT jsonb_agg(
