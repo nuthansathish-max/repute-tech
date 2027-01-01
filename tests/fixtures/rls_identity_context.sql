@@ -2235,6 +2235,123 @@ ALTER FUNCTION private.get_admin_audit_logs() OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.get_admin_audit_logs() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.get_admin_audit_logs() TO repute_app_runtime;
 
+-- Platform tenant overview is exposed through a permission-checked helper.
+CREATE POLICY admin_business_overview_owner_select
+  ON public."Business"
+  FOR SELECT TO rls_context_owner
+  USING (
+    private.current_admin_has_permission('TENANTS_VIEW')
+    OR private.current_admin_has_permission('TENANTS_MANAGE')
+  );
+CREATE POLICY admin_business_member_overview_owner_select
+  ON public."BusinessMember"
+  FOR SELECT TO rls_context_owner
+  USING (
+    private.current_admin_has_permission('TENANTS_VIEW')
+    OR private.current_admin_has_permission('TENANTS_MANAGE')
+  );
+CREATE POLICY admin_subscription_overview_owner_select
+  ON public."Subscription"
+  FOR SELECT TO rls_context_owner
+  USING (
+    private.current_admin_has_permission('TENANTS_VIEW')
+    OR private.current_admin_has_permission('TENANTS_MANAGE')
+  );
+CREATE POLICY admin_plan_request_overview_owner_select
+  ON public."PlanRequest"
+  FOR SELECT TO rls_context_owner
+  USING (
+    private.current_admin_has_permission('TENANTS_VIEW')
+    OR private.current_admin_has_permission('TENANTS_MANAGE')
+  );
+GRANT SELECT ("id","name","type","slug","isOpen","createdAt","adminFeatureFlags")
+  ON public."Business" TO rls_context_owner;
+GRANT SELECT ("businessId","userId","role")
+  ON public."BusinessMember" TO rls_context_owner;
+GRANT SELECT ("businessId","plan","status","billingInterval","monthlyPrice","currentPeriodEnd")
+  ON public."Subscription" TO rls_context_owner;
+GRANT SELECT ("status") ON public."PlanRequest" TO rls_context_owner;
+
+CREATE OR REPLACE FUNCTION private.get_admin_businesses_overview()
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+DECLARE
+  summary JSONB;
+BEGIN
+  IF NOT (
+    private.current_admin_has_permission('TENANTS_VIEW')
+    OR private.current_admin_has_permission('TENANTS_MANAGE')
+  ) THEN
+    RAISE EXCEPTION 'tenant view permission required' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT jsonb_build_object(
+    'businesses', COALESCE((
+      SELECT jsonb_agg(
+        jsonb_build_object(
+          'id', business."id",
+          'name', business."name",
+          'type', business."type",
+          'slug', business."slug",
+          'isOpen', business."isOpen",
+          'createdAt', business."createdAt",
+          'memberCount', (
+            SELECT COUNT(*)::INTEGER
+              FROM public."BusinessMember" AS member
+             WHERE member."businessId" = business."id"
+          ),
+          'ownerName', (
+            SELECT owner."name"
+              FROM public."BusinessMember" AS member
+              JOIN public."User" AS owner ON owner."id" = member."userId"
+             WHERE member."businessId" = business."id"
+               AND member."role" = 'OWNER'
+             ORDER BY member."id"
+             LIMIT 1
+          ),
+          'ownerEmail', (
+            SELECT owner."email"
+              FROM public."BusinessMember" AS member
+              JOIN public."User" AS owner ON owner."id" = member."userId"
+             WHERE member."businessId" = business."id"
+               AND member."role" = 'OWNER'
+             ORDER BY member."id"
+             LIMIT 1
+          ),
+          'featureFlags', COALESCE(business."adminFeatureFlags", '{}'::JSONB),
+          'subscription', (
+            SELECT jsonb_build_object(
+              'plan', subscription."plan",
+              'status', subscription."status",
+              'billingInterval', subscription."billingInterval",
+              'monthlyPrice', subscription."monthlyPrice",
+              'currentPeriodEnd', subscription."currentPeriodEnd"
+            )
+              FROM public."Subscription" AS subscription
+             WHERE subscription."businessId" = business."id"
+          )
+        ) ORDER BY business."createdAt" DESC
+      )
+        FROM public."Business" AS business
+    ), '[]'::JSONB),
+    'pendingPlanRequests', (
+      SELECT COUNT(*)::INTEGER
+        FROM public."PlanRequest"
+       WHERE "status" = 'PENDING'
+    ),
+    'adminRole', private.current_admin_role()
+  ) INTO summary;
+  RETURN summary;
+END;
+$function$;
+ALTER FUNCTION private.get_admin_businesses_overview() OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.get_admin_businesses_overview() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.get_admin_businesses_overview() TO repute_app_runtime;
+
 -- Platform settings are readable only by an active Super Admin. Writes
 -- are performed through a narrow SECURITY DEFINER helper, not table grants.
 ALTER TABLE public."AdminPlatformSetting" ENABLE ROW LEVEL SECURITY;
