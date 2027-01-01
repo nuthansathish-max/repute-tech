@@ -1286,6 +1286,30 @@ test('signed request identity is verified and transaction-local under a restrict
       ttlSeconds: 30
     });
 
+    const wrongPhoneHashVersionToken = signPublicAssertion({
+      scope: 'public_order',
+      qrId: 'qr-public-a',
+      businessId: 'business-a',
+      menuId: 'menu-public-a',
+      menuIds: ['menu-public-a', 'menu-public-a-secondary'],
+      customerPhoneHash,
+      customerPhoneHashVersion: 'v2',
+      orderId: 'order-phone-hash-v2',
+      interactionId: 'interaction-phone-hash-v2',
+      secret: publicSecret,
+      keyId: 'rls-public-test-key',
+      issuedAt: now,
+      ttlSeconds: 30
+    });
+
+    const wrongVersionCustomers = await requestDbContext.run(
+      { assertion: wrongPhoneHashVersionToken },
+      () => scopedPrisma.$queryRawUnsafe(
+        'SELECT id FROM public.rls_test_public_customer ORDER BY id'
+      )
+    );
+    assert.deepEqual(wrongVersionCustomers, [], 'public checkout cannot match customer rows created under a different phone digest key version');
+
     assert.equal(await identify(validA), userA, 'valid signed assertion resolves its session user');
     assert.equal(await identify(validB), userB, 'a second transaction resolves only its own user');
     assert.deepEqual(await visibleSessionIds(validA), [sessionA, sessionAdminA].sort(), 'Session RLS exposes only the sessions signed for this user');
