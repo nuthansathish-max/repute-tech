@@ -659,7 +659,7 @@ test('signed request identity is verified and transaction-local under a restrict
       scopedPrisma.$queryRawUnsafe('SELECT * FROM private.get_admin_alert_user_names()')
     );
     const alertUserIds = alertUserNames.map(row => row.id).sort();
-    assert.deepEqual(alertUserIds, [existingInviteUser, userA, userB].sort(),
+    assert.deepEqual(alertUserIds, [existingInviteUser, userA, userB, 'push-enqueue-user-a', 'push-enqueue-user-b'].sort(),
       'alert roster helper returns active Admins and historical alert actors only');
     assert.equal(alertUserNames.find(row => row.id === userA).isActiveAdmin, true);
     assert.equal(alertUserNames.find(row => row.id === userB).isActiveAdmin, true);
