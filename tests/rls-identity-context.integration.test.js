@@ -247,7 +247,8 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public.rls_test_admin_push_subscription_resource ("id", "worker_name", "endpoint") VALUES ($1, $2, $3)',
-      'admin-push-subscription-row', 'admin_push_delivery', 'https://push.example.test/endpoint'
+      'admin-push-subscription-row', 'admin_push_delivery', 'https://push.example.test/endpoint',
+      'platform-subscription-row', 'platform_trial_alert', 'https://push.example.test/platform'
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public.rls_test_public_qr ("id", "business_id", "active", "scan_count") VALUES ($1, $2, TRUE, 0), ($3, $4, TRUE, 0), ($5, $6, FALSE, 0)',
@@ -622,6 +623,22 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     assert.equal(deletedExpiredSubscription, 1,
       'Admin push delivery worker may delete an expired subscription after provider 404/410');
+
+    await assert.rejects(
+      requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT id, endpoint FROM public.rls_test_admin_push_subscription_resource')
+      ),
+      /permission denied|not authorized|P2010/i,
+      'Admin push delivery worker cannot read or enumerate subscription configuration'
+    );
+    const cannotDeleteForeignSubscription = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'DELETE FROM public.rls_test_admin_push_subscription_resource WHERE id = $1',
+        'platform-subscription-row'
+      )
+    );
+    assert.equal(cannotDeleteForeignSubscription, 0,
+      'Admin push delivery worker cannot delete another worker-owned subscription row');
 
     const platformWorkerCannotReadPushRows = await requestDbContext.run({ assertion: platformTrialWorkerToken }, () =>
       scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_admin_push_delivery_resource ORDER BY id')
