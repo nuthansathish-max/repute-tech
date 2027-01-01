@@ -2016,6 +2016,7 @@ AS $function$
           WHERE action."updatedByUserId" = user_row."id"
        )
      )
+   ORDER BY user_row."name" ASC
 $function$;
 ALTER FUNCTION private.get_admin_alert_user_names() OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.get_admin_alert_user_names() FROM PUBLIC;
