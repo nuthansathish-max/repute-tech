@@ -1478,6 +1478,16 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.equal(pushEnqueueRecipients.some(row => row.endpoint.includes('/enqueue-disabled')), false);
     assert.equal(pushEnqueueRecipients.some(row => row.endpoint.includes('/enqueue-inactive')), false);
 
+    const pushEnqueueIdentityCheck = await requestDbContext.run({ assertion: adminPushEnqueueWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        "SELECT private.current_worker_name() AS worker_name, private.worker_has_scope('AdminPushEnqueue') AS scope_allowed"
+      )
+    );
+    assert.deepEqual(pushEnqueueIdentityCheck, [{
+      worker_name: 'admin_push_enqueue',
+      scope_allowed: true
+    }], 'push enqueue worker assertion must match the insert policy identity');
+
     for (const [index, recipient] of pushEnqueueRecipients.entries()) {
       const pushRecipientPolicyCheck = await requestDbContext.run({ assertion: adminPushEnqueueWorkerToken }, () =>
         scopedPrisma.$queryRawUnsafe(
