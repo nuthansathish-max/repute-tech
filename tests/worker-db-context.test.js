@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runWithWorkerDbContext, getWorkerDbContextConfig } from '../worker-db-context.js';
+import { runWithWorkerDbContext, getWorkerDbContextConfig, assertWorkerDbContextConfiguration, assertRestrictedRlsRuntimeRole } from '../worker-db-context.js';
 import { requestDbContext } from '../db-request-context.js';
 
 function decodeAssertion(assertion) {
@@ -117,4 +117,62 @@ test('worker registry maps every background worker to a distinct least-privilege
   assert.deepEqual(getWorkerDbContextConfig('admin_push_enqueue').scopes, ['AdminPushEnqueue']);
   assert.deepEqual(getWorkerDbContextConfig('platform_trial_alert').scopes, ['PlatformTrialAlertScan']);
   assert.equal(getWorkerDbContextConfig('unknown_worker'), null);
+});
+
+
+test('worker context startup validation requires strong credentials for every registered worker', () => {
+  assert.deepEqual(assertWorkerDbContextConfiguration({ enabled: false, env: {} }), {
+    enabled: false,
+    workerCount: 0
+  });
+  const env = {};
+  for (const workerName of [
+    'TRIAL_REMINDER',
+    'REVIEW_SYNC',
+    'ANNOUNCEMENT_PUBLISHER',
+    'ADMIN_WEBHOOK',
+    'ADMIN_PUSH_DELIVERY',
+    'ADMIN_PUSH_ENQUEUE',
+    'PLATFORM_TRIAL_ALERT'
+  ]) {
+    env['RLS_WORKER_' + workerName + '_HMAC_KEY'] = workerName.toLowerCase() + '-secret-with-at-least-32-bytes';
+    env['RLS_WORKER_' + workerName + '_KEY_ID'] = workerName.toLowerCase() + '-key';
+  }
+  assert.deepEqual(assertWorkerDbContextConfiguration({ enabled: true, env }), {
+    enabled: true,
+    workerCount: 7
+  });
+  assert.throws(
+    () => assertWorkerDbContextConfiguration({ enabled: true, env: {} }),
+    /credentials are missing or weak/
+  );
+});
+
+test('restricted runtime role check rejects superuser, BYPASSRLS, and public table owner roles', async () => {
+  const good = await assertRestrictedRlsRuntimeRole({
+    $queryRawUnsafe: async () => [{
+      role_name: 'repute_app_runtime',
+      is_superuser: false,
+      bypasses_rls: false,
+      owns_public_tables: false
+    }]
+  });
+  assert.deepEqual(good, { roleName: 'repute_app_runtime' });
+
+  for (const flags of [
+    { is_superuser: true, bypasses_rls: false, owns_public_tables: false },
+    { is_superuser: false, bypasses_rls: true, owns_public_tables: false },
+    { is_superuser: false, bypasses_rls: false, owns_public_tables: true }
+  ]) {
+    await assert.rejects(
+      assertRestrictedRlsRuntimeRole({
+        $queryRawUnsafe: async () => [{ role_name: 'unsafe_role', ...flags }]
+      }),
+      /require a non-superuser runtime role/
+    );
+  }
+  await assert.rejects(
+    assertRestrictedRlsRuntimeRole({ $queryRawUnsafe: async () => [] }),
+    /require a non-superuser runtime role/
+  );
 });
