@@ -2502,17 +2502,34 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  originalPost.call(app,'/api/admin/webhooks-event-bus/config',async(req,res,next)=>{try{
  const user=await requireAdmin(req,res);if(!user)return;await ensureWebhookTables();const body=await readAdminJsonBody(req),url=String(body?.url||'').trim(),secret=String(body?.secret||'').trim();let parsed;try{parsed=new URL(url)}catch{parsed=null}
  if(!parsed||parsed.protocol!=='https:')return res.status(400).json({error:'Webhook URL must be a valid HTTPS URL'});
+ if(process.env.RLS_WEBHOOK_MANAGE_ENABLED==='true'){
+  await prisma.$queryRawUnsafe('SELECT private.configure_admin_webhook_endpoint($1,$2,$3,$4)',webhookId(),url,secret,crypto.randomBytes(32).toString('hex'));
+  return res.json({ok:true});
+ }
  const existing=await prisma.$queryRawUnsafe(`SELECT "id","secret" FROM "AdminWebhookEndpoint" ORDER BY "createdAt" DESC LIMIT 1`),endpointSecret=secret||existing[0]?.secret||crypto.randomBytes(32).toString('hex'),id=existing[0]?.id||webhookId();
  await prisma.$executeRawUnsafe(`INSERT INTO "AdminWebhookEndpoint"("id","url","secret","enabled","lastEventAt") VALUES($1,$2,$3,true,CURRENT_TIMESTAMP) ON CONFLICT ("id") DO UPDATE SET "url"=$2,"secret"=$3,"enabled"=true,"updatedAt"=CURRENT_TIMESTAMP`,id,url,endpointSecret);
  res.json({ok:true});
 }catch(e){next(e)}});
  originalPost.call(app,'/api/admin/webhooks-event-bus/disable',async(req,res,next)=>{try{
  const user=await requireAdmin(req,res);if(!user)return;await ensureWebhookTables();
+ if(process.env.RLS_WEBHOOK_MANAGE_ENABLED==='true'){
+  const rows=await prisma.$queryRawUnsafe('SELECT private.disable_admin_webhook_endpoint() AS "disabledCount"');
+  return res.json({ok:true,disabled:Number(rows[0]?.disabledCount||0)>0});
+ }
  const result=await prisma.$executeRawUnsafe(`UPDATE "AdminWebhookEndpoint" SET "enabled"=false,"updatedAt"=CURRENT_TIMESTAMP WHERE "enabled"=true`);
  res.json({ok:true,disabled:Number(result||0)>0});
 }catch(e){next(e)}});
  originalPost.call(app,'/api/admin/webhooks-event-bus/test',async(req,res,next)=>{try{
- const user=await requireAdmin(req,res);if(!user)return;await ensureWebhookTables();const endpoint=(await prisma.$queryRawUnsafe(`SELECT "id","url","secret" FROM "AdminWebhookEndpoint" WHERE "enabled"=true ORDER BY "createdAt" DESC LIMIT 1`))[0];if(!endpoint)return res.status(400).json({error:'Configure and enable a webhook endpoint first'});
+ const user=await requireAdmin(req,res);if(!user)return;await ensureWebhookTables();
+ if(process.env.RLS_WEBHOOK_MANAGE_ENABLED==='true'){
+  const endpointRows=await prisma.$queryRawUnsafe('SELECT * FROM private.get_admin_webhook_test_credentials()');
+  const endpoint=endpointRows[0];if(!endpoint)return res.status(400).json({error:'Configure and enable a webhook endpoint first'});
+  const payload={event:'WEBHOOK_TEST',version:1,id:webhookId(),occurredAt:new Date().toISOString(),entity:'Platform',entityId:null,actorUserId:user.id,metadata:{source:'reputetechs.in admin dashboard'}},result=await webhookRequest(endpoint.url,endpoint.secret,payload);
+  await prisma.$queryRawUnsafe('SELECT private.record_admin_webhook_test_delivery($1,$2,$3,$4::jsonb,$5,$6,$7,$8)',webhookId(),endpoint.id,payload.id,JSON.stringify(payload),result.ok?'DELIVERED':'FAILED',result.status??null,result.error??null,result.ok?new Date():null);
+  if(!result.ok)return res.status(502).json({error:'Webhook test failed'+(result.status?' (HTTP '+result.status+')':'' )+(result.error?': '+result.error:'')});
+  return res.json({ok:true});
+ }
+ const endpoint=(await prisma.$queryRawUnsafe(`SELECT "id","url","secret" FROM "AdminWebhookEndpoint" WHERE "enabled"=true ORDER BY "createdAt" DESC LIMIT 1`))[0];if(!endpoint)return res.status(400).json({error:'Configure and enable a webhook endpoint first'});
  const payload={event:'WEBHOOK_TEST',version:1,id:webhookId(),occurredAt:new Date().toISOString(),entity:'Platform',entityId:null,actorUserId:user.id,metadata:{source:'reputetechs.in admin dashboard'}},result=await webhookRequest(endpoint.url,endpoint.secret,payload);
  await prisma.$executeRawUnsafe(`INSERT INTO "AdminWebhookDelivery"("id","endpointId","auditId","eventType","payload","status","attempts","responseCode","error","deliveredAt") VALUES($1,$2,$3,$4,$5::jsonb,$6,1,$7,$8,$9)`,webhookId(),endpoint.id,payload.id,payload.event,JSON.stringify(payload),result.ok?'DELIVERED':'FAILED',result.status,result.error,result.ok?new Date():null);
  if(!result.ok)return res.status(502).json({error:'Webhook test failed'+(result.status?' (HTTP '+result.status+')':'' )+(result.error?': '+result.error:'')});res.json({ok:true});
