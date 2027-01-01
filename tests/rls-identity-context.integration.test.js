@@ -614,12 +614,14 @@ test('signed request identity is verified and transaction-local under a restrict
       invitedByUserId: userA
     }], 'public invitation lookup returns only the token-matched safe invitation fields');
 
-    const directInvitationRows = await scopedPrisma.$queryRawUnsafe(
-      'SELECT "id" FROM public."AdminInvitation" WHERE "tokenHash" = $1',
-      invitationTokenHash
+    await assert.rejects(
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "id" FROM public."AdminInvitation" WHERE "tokenHash" = $1',
+        invitationTokenHash
+      ),
+      /permission denied|not authorized|P2010/i,
+      'runtime requests cannot read the private invitation token hash directly'
     );
-    assert.deepEqual(directInvitationRows, [],
-      'unauthenticated runtime requests cannot read invitation rows directly');
 
     const wrongUserAcceptance = await scopedPrisma.$queryRawUnsafe(
       'SELECT "id" FROM private.accept_admin_invitation($1,$2,$3)',
