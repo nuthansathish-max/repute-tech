@@ -1017,3 +1017,17 @@ This is now a tested policy pattern for the eventual production migration, not a
 The complete Admin security workflow passed on commit `a96055509460fef2eb9770a690d413e952cce8b9` (run `53090448099`). This run includes the webhook two-session SKIP LOCKED integration proof, the push expired-endpoint row policy fixture, the full dependency audits, and all Admin/tenant/public-route regression suites. The dependency audit reported zero vulnerabilities for both the full dependency tree and production dependencies.
 
 The later documentation-only commits are separately checked by the same push workflow. No production service or Supabase project was changed.
+
+
+### Production-shaped Admin webhook RLS proof (2027-01-01)
+
+The disposable RLS integration suite now applies worker-scoped policies and column grants to the real migration-created `AdminWebhookEndpoint` and `AdminWebhookDelivery` tables, plus the actual `AuditLog` shape. It verifies that:
+
+- The webhook worker can read endpoint URL/secret for delivery and update only the endpoint cursor timestamps; it cannot change endpoint URL or secret.
+- It can read audit event fields but cannot create or forge audit events.
+- It can read and claim webhook delivery rows and update delivery state/retry fields, without rewriting the event payload or deleting delivery history.
+- Two independent transactions execute the production-shaped `FOR UPDATE OF d SKIP LOCKED` claim query while the first lock is held; only the first receives the delivery row.
+
+The disposable fixture creates `AuditLog` because the live production table and Prisma model exist, but the current checked-in migration chain and migration-base fixture do not create it. That is a schema-ownership alignment gap to resolve before a clean-from-zero migration rollout; the fixture-only table is not a production migration.
+
+The full Admin security workflow passed on commit `b90a1c817777514d8d7851fccc88a4b129b0a94f` (run `53090915983`, 2027-01-01), including the actual webhook table policy proof and the prior actual Admin push table policy proof. Production policies and grants remain unchanged.
