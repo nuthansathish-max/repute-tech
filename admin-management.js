@@ -1802,6 +1802,11 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  }catch(e){next(e)}});
  originalGet.call(app,'/api/admin/businesses/:businessId',async(req,res,next)=>{try{
   const user=await requireAdmin(req,res);if(!user)return;
+  if(process.env.RLS_ADMIN_TENANT_DETAIL_ENABLED==='true'){
+   const rows=await prisma.$queryRawUnsafe('SELECT private.get_admin_business_detail($1) AS "data"',req.params.businessId);
+   if(!rows[0]?.data)return res.status(404).json({error:'Business not found'});
+   return res.json(rows[0].data);
+  }
   const b=await prisma.business.findUnique({where:{id:req.params.businessId},select:{id:true,name:true,type:true,slug:true,logoUrl:true,phone:true,website:true,isOpen:true,createdAt:true,subscription:{select:{plan:true,status:true,billingInterval:true,currentPeriodEnd:true,trialStartedAt:true,trialEndsAt:true}},locations:{select:{address:true}},members:{select:{id:true,role:true,user:{select:{id:true,name:true,email:true,role:true,createdAt:true}}}}}});
   if(!b)return res.status(404).json({error:'Business not found'});
   const members=b.members.map(m=>({id:m.id,role:m.role,user:m.user}));
