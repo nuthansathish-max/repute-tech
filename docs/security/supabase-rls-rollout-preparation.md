@@ -1080,3 +1080,28 @@ The webhook worker's push-failure notification callback is now an explicit injec
 The complete Admin security workflow passed on commit `bba6aa7644023c1d839123448fdbb3f7cbb90424` (run `53092906724`, 2027-01-01), including disposable signed-RLS integration, tenant isolation, Admin RBAC, public order route registration, authentication feedback, and security/error-page checks.
 
 All worker policies described here remain test-fixture-only. No production RLS policies, grants, signing keys, migrations, Render environment changes, merges, or deployments were made.
+
+
+### Opt-in runtime worker identity integration and push enqueue boundary (2027-01-01)
+
+The application now has a shared `worker-db-context.js` runner. When `RLS_WORKER_CONTEXT_ENABLED=true`, each background pass receives a short-lived signed assertion with a dedicated worker name, scope allowlist, key ID, and 45-second lifetime. When the flag is unset or false, the runner is a no-op and preserves the existing runtime behavior.
+
+Worker identity mappings and environment variable names:
+
+- `trial_reminder`: `RLS_WORKER_TRIAL_REMINDER_HMAC_KEY`, `RLS_WORKER_TRIAL_REMINDER_KEY_ID`, scope `TrialReminderDelivery`.
+- `review_sync`: `RLS_WORKER_REVIEW_SYNC_HMAC_KEY`, `RLS_WORKER_REVIEW_SYNC_KEY_ID`, scope `ReviewSync`.
+- `announcement_publisher`: `RLS_WORKER_ANNOUNCEMENT_PUBLISHER_HMAC_KEY`, `RLS_WORKER_ANNOUNCEMENT_PUBLISHER_KEY_ID`, scope `AdminAnnouncement`.
+- `admin_webhook`: `RLS_WORKER_ADMIN_WEBHOOK_HMAC_KEY`, `RLS_WORKER_ADMIN_WEBHOOK_KEY_ID`, scope `AdminWebhookDelivery`.
+- `admin_push_delivery`: `RLS_WORKER_ADMIN_PUSH_DELIVERY_HMAC_KEY`, `RLS_WORKER_ADMIN_PUSH_DELIVERY_KEY_ID`, scopes `AdminPushDelivery` and `AdminPushSubscriptionCleanup`.
+- `admin_push_enqueue`: `RLS_WORKER_ADMIN_PUSH_ENQUEUE_HMAC_KEY`, `RLS_WORKER_ADMIN_PUSH_ENQUEUE_KEY_ID`, scope `AdminPushEnqueue`.
+- `platform_trial_alert`: `RLS_WORKER_PLATFORM_TRIAL_ALERT_HMAC_KEY`, `RLS_WORKER_PLATFORM_TRIAL_ALERT_KEY_ID`, scope `PlatformTrialAlertScan`.
+
+The runner is integrated into webhook delivery, push delivery, review sync, trial reminder delivery, scheduled announcement publication, and platform trial alert scanning. Background push events from webhook, review sync, and platform trial alerts now enter through a nested `admin_push_enqueue` context. Its disposable RLS policy can read only active Admin recipients and enabled push subscriptions, insert outbox rows only for those exact recipient/endpoint/key combinations, and cannot read delivery history or mutate subscriptions. The push delivery worker remains the only worker that claims and updates delivery rows. Queue idempotency remains protected by the unique eventKey/endpoint constraint; duplicate unique-key errors are handled as already-enqueued events rather than relying on an RLS-incompatible conflict read.
+
+The platform trial alert scan is read-only and sees only trial subscriptions ending within 24 hours and their business names. Trial reminder visibility is narrowed to the actual reminder dates (D4, D2, D1, D0, and expired) using the India-local calendar day calculation, with recipient IDs limited to owners and notification inserts checked against the same due subscription. Scheduled announcement publication now runs under the announcement worker identity after Admin authorization. The ordinary business `/api/notifications` read no longer triggers platform-wide announcement publication; the background scheduler owns that task.
+
+Startup now fails closed if worker RLS is enabled without request RLS, a restricted runtime database role, or all seven per-worker secrets/key IDs. The runtime role check rejects superusers, `BYPASSRLS` roles, and roles that own public tables. All flags remain opt-in and unset in the current deployment.
+
+The complete Admin security workflow passed on commit `333f37788fa0cf46d001745210bb89714515c757` (run `53095203488`, 2027-01-01). This included signed worker assertions, worker-context startup validation, the expanded disposable RLS integration suite, tenant isolation, trial reminder, review sync, announcement, webhook, push delivery, platform trial alert, Admin push notification, Admin RBAC, auth/recovery, and security/error-page tests.
+
+This is still a preparation and validation branch. The actual production worker registry/functions/policies have not been migrated or activated; production database grants, policies, keys, Render environment, merge, and deployment remain untouched. Before enabling either RLS flag, the production migration must be reviewed and applied with a dedicated restricted runtime role, per-worker secrets/key IDs must be installed, and the role/schema checks must be verified against the actual runtime connection. User-facing Admin table policies and full startup-chain coverage remain separate rollout gates.
