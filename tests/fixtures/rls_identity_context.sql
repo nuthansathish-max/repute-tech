@@ -1906,7 +1906,7 @@ CREATE POLICY admin_platform_setting_super_admin_update
   FOR UPDATE TO repute_app_runtime
   USING (private.current_admin_has_permission('PLATFORM_SETTINGS_MANAGE'))
   WITH CHECK (private.current_admin_has_permission('PLATFORM_SETTINGS_MANAGE'));
-GRANT SELECT ("key","value","updatedAt")
+GRANT SELECT ("key","value","updatedAt","updatedByUserId")
   ON public."AdminPlatformSetting" TO repute_app_runtime;
 GRANT INSERT ("key","value","updatedByUserId","updatedAt")
   ON public."AdminPlatformSetting" TO repute_app_runtime;
