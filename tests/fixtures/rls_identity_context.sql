@@ -704,6 +704,7 @@ CREATE TABLE IF NOT EXISTS public."Review" (
   "sentiment" TEXT,
   "topics" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
   "source" TEXT NOT NULL DEFAULT 'MANUAL',
+  "replyStatus" TEXT NOT NULL DEFAULT 'DRAFT',
   "replyState" TEXT,
   "policyViolation" TEXT,
   "reviewReplyUrl" TEXT,
@@ -795,7 +796,7 @@ CREATE POLICY review_sync_google_connection_update
     private.current_worker_name() = 'review_sync'
     AND private.worker_has_scope('ReviewSync')
   );
-GRANT SELECT ("id","userId","businessId","accessTokenEnc","refreshTokenEnc","expiresAt"),
+GRANT SELECT ("id","userId","businessId","accessTokenEnc","refreshTokenEnc","expiresAt","createdAt"),
       UPDATE ("accessTokenEnc","expiresAt","updatedAt")
   ON public."GoogleConnection" TO repute_app_runtime;
 
