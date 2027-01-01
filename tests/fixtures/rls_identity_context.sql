@@ -3438,11 +3438,11 @@ DECLARE
   actor_id TEXT;
 BEGIN
   IF p_business_id IS NULL OR length(p_business_id) = 0 OR length(p_business_id) > 128
-     OR p_password_hash IS NULL OR p_password_hash !~ '^[0-9a-f]{32}:[0-9a-f]{128}
-
+     OR p_password_hash IS NULL OR p_password_hash !~ '^[0-9a-f]{32}:[0-9a-f]{128}' OR length(p_password_hash) <> 161
      OR p_audit_id IS NULL OR length(p_audit_id) = 0 OR length(p_audit_id) > 128
-     OR (p_keep_session_token_hash IS NOT NULL AND p_keep_session_token_hash !~ '^[0-9a-f]{64}
-) THEN
+     OR (p_keep_session_token_hash IS NOT NULL AND (
+       p_keep_session_token_hash !~ '^[0-9a-f]{64}' OR length(p_keep_session_token_hash) <> 64
+     )) THEN
     RAISE EXCEPTION 'invalid owner password reset request' USING ERRCODE = '22023';
   END IF;
   IF NOT private.current_admin_has_permission('TENANTS_MANAGE') THEN
