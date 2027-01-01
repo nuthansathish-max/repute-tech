@@ -69,7 +69,16 @@ export async function runAdminWebhookWorker({
       const logs = await prisma.auditLog.findMany({
         where: { createdAt: { gt: since } },
         orderBy: { createdAt: 'asc' },
-        take: 50
+        take: 50,
+        select: {
+          id: true,
+          action: true,
+          createdAt: true,
+          entity: true,
+          entityId: true,
+          actorUserId: true,
+          metadata: true
+        }
       });
       let cursor = since;
       for (const log of logs) {
