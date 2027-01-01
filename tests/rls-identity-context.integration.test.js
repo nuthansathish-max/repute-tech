@@ -840,6 +840,134 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(completedFirstClaim, firstClaimRows,
       'only one webhook worker session receives the delivery claim');
 
+    const actualAnnouncementRows = await requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "id","status","publishAt","expiresAt","audience","businessIds","title","message","publishedAt" FROM public."AdminAnnouncement" WHERE "id" = $1',
+        'actual-announcement-a'
+      )
+    );
+    assert.equal(actualAnnouncementRows.length, 1);
+    assert.equal(actualAnnouncementRows[0].title, 'Scheduled notice');
+    await requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'UPDATE public."AdminAnnouncement" SET "status" = $1, "publishedAt" = CURRENT_TIMESTAMP, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = $2',
+        'PUBLISHED', 'actual-announcement-a'
+      )
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'UPDATE public."AdminAnnouncement" SET "title" = $1 WHERE "id" = $2',
+          'Worker cannot edit content', 'actual-announcement-a'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'announcement worker cannot edit announcement content'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."AdminAnnouncement" ("id","title","message","audience") VALUES ($1,$2,$3,$4)',
+          'forged-announcement', 'Forged', 'Forged message', 'ALL'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'announcement worker cannot create announcements'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'DELETE FROM public."AdminAnnouncement" WHERE "id" = $1',
+          'actual-announcement-a'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'announcement worker cannot delete announcements'
+    );
+
+    const announcementBusinessRows = await requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT "id","type" FROM public."Business" WHERE "id" = $1', 'review-business-a')
+    );
+    assert.deepEqual(announcementBusinessRows, [{ id: 'review-business-a', type: 'RESTAURANT' }]);
+    const announcementSubscriptionRows = await requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "businessId","status","trialEndsAt","currentPeriodEnd" FROM public."Subscription" WHERE "businessId" = $1',
+        'review-business-a'
+      )
+    );
+    assert.equal(announcementSubscriptionRows.length, 1);
+    assert.equal(announcementSubscriptionRows[0].status, 'TRIAL');
+    const announcementPlanRows = await requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "businessId","isCustom","status" FROM public."PlanRequest" WHERE "businessId" = $1',
+        'review-business-a'
+      )
+    );
+    assert.deepEqual(announcementPlanRows, [{ businessId: 'review-business-a', isCustom: true, status: 'PUBLISHED' }]);
+    const announcementOwnerRows = await requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "businessId","userId" FROM public."BusinessMember" WHERE "businessId" = $1 AND "role" = $2',
+        'review-business-a', 'OWNER'
+      )
+    );
+    assert.deepEqual(announcementOwnerRows, [{ businessId: 'review-business-a', userId: 'review-owner-a' }]);
+
+    const existingAnnouncementNotifications = await requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "type","userId","businessId" FROM public."Notification" WHERE "type" = $1',
+        'ANNOUNCEMENT:actual-announcement-a'
+      )
+    );
+    assert.deepEqual(existingAnnouncementNotifications, [{
+      type: 'ANNOUNCEMENT:actual-announcement-a',
+      userId: 'review-owner-a',
+      businessId: 'review-business-a'
+    }], 'announcement worker can read announcement notifications for idempotency only');
+    const visibleAnnouncementNotifications = await requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT "type","userId","businessId" FROM public."Notification" ORDER BY "id"')
+    );
+    assert.equal(visibleAnnouncementNotifications.length, 1);
+    assert.equal(visibleAnnouncementNotifications[0].type, 'ANNOUNCEMENT:actual-announcement-a',
+      'announcement worker cannot read unrelated notification types');
+    await requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'INSERT INTO public."Notification" ("id","userId","businessId","type","title","message") VALUES ($1,$2,$3,$4,$5,$6)',
+        'announcement-notification-valid', 'review-owner-a', 'review-business-a',
+        'ANNOUNCEMENT:actual-announcement-a', 'Scheduled notice', 'Maintenance notice'
+      )
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."Notification" ("id","userId","businessId","type","title","message") VALUES ($1,$2,$3,$4,$5,$6)',
+          'announcement-notification-invalid', 'review-staff-a', 'review-business-a',
+          'ANNOUNCEMENT:actual-announcement-a', 'Scheduled notice', 'Not an owner.'
+        )
+      ),
+      /row-level security|not authorized|P2010/i,
+      'announcement notifications can target only business owners'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'UPDATE public."Subscription" SET "status" = $1 WHERE "businessId" = $2',
+          'EXPIRED', 'review-business-a'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'announcement worker cannot mutate subscriptions'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: announcementWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'UPDATE public."PlanRequest" SET "status" = $1 WHERE "businessId" = $2',
+          'APPROVED', 'review-business-a'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'announcement worker cannot mutate plan requests'
+    );
+
     const trialSubscriptionRows = await requestDbContext.run({ assertion: workerToken }, () =>
       scopedPrisma.$queryRawUnsafe(
         'SELECT "businessId","trialEndsAt" FROM public."Subscription" WHERE "status" = $1 AND "trialEndsAt" IS NOT NULL',
