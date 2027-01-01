@@ -99,3 +99,10 @@ The route uses `RLS_ADMIN_TENANTS_LIST_ENABLED`, which remains off until the mat
 `GET /api/admin/plans` now has a guarded path through `private.get_admin_plan_catalog()`. The helper checks `BILLING_TIERS_VIEW` or `BILLING_TIERS_MANAGE` and returns the plan catalogue plus the pending plan-request count, preserving the existing response shape. The restricted helper owner has column-limited SELECT access to the catalogue and only the pending status field from PlanRequest. The catalogue remains shared with business-side reads; this tranche does not change those paths.
 
 The route uses `RLS_ADMIN_PLAN_CATALOG_ENABLED`, which remains off until its production migration and restricted runtime identity are prepared and approved. Helper validation is disposable-fixture-only.
+
+
+## Admin alert-action read path — disposable RLS tranche (2027-01-01)
+
+`GET /api/admin/alert-actions` now supports a guarded RLS-backed read through `private.get_admin_alert_actions()`. The helper requires `NOTIFICATIONS_VIEW`, returns only alert key/status/assignee/notes/update metadata plus a resolved actor display label, and runs under the restricted non-login helper owner. The route keeps its existing response shape and active-admin roster lookup. Runtime activation is separately gated by `RLS_ADMIN_ALERT_ACTIONS_ENABLED`; do not enable it until the matching production migration, restricted DB role, and request assertion configuration are reviewed and approved.
+
+Disposable integration coverage verifies a notification-view Admin can read the helper result and an inactive Admin is denied. The existing `upsert_admin_alert_action` write helper and audit insert boundary remain separately tested. The helper SQL/policy is in the disposable fixture only; no production migration or database change was made.
