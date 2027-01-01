@@ -26,6 +26,11 @@ const WORKER_CONFIG = Object.freeze({
     secretEnv: 'RLS_WORKER_ADMIN_PUSH_DELIVERY_HMAC_KEY',
     keyIdEnv: 'RLS_WORKER_ADMIN_PUSH_DELIVERY_KEY_ID'
   },
+  admin_push_enqueue: {
+    scopes: ['AdminPushEnqueue'],
+    secretEnv: 'RLS_WORKER_ADMIN_PUSH_ENQUEUE_HMAC_KEY',
+    keyIdEnv: 'RLS_WORKER_ADMIN_PUSH_ENQUEUE_KEY_ID'
+  },
   platform_trial_alert: {
     scopes: ['PlatformTrialAlertScan'],
     secretEnv: 'RLS_WORKER_PLATFORM_TRIAL_ALERT_HMAC_KEY',
