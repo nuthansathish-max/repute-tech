@@ -2560,12 +2560,14 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  originalGet.call(app,'/api/admin/alert-actions',async(req,res,next)=>{try{
   const user=await requireAdmin(req,res);if(!user)return;
   const [rows,alertUsers]=await Promise.all([
-   prisma.$queryRawUnsafe('SELECT "alertKey","status","assignedToUserId","notes","updatedByUserId","updatedAt" FROM "AdminAlertAction"'),
+   process.env.RLS_ADMIN_ALERT_ACTIONS_ENABLED==='true'
+    ? prisma.$queryRawUnsafe('SELECT * FROM private.get_admin_alert_actions()')
+    : prisma.$queryRawUnsafe('SELECT "alertKey","status","assignedToUserId","notes","updatedByUserId","updatedAt" FROM "AdminAlertAction"'),
    prisma.$queryRawUnsafe('SELECT * FROM private.get_admin_alert_user_names()')
   ]);
   const admins=(alertUsers||[]).filter(row=>row.isActiveAdmin).map(row=>({id:row.id,name:row.name,email:row.email}));
   const actorMap=new Map((alertUsers||[]).map(row=>[row.id,row.name||row.email]));
-  const actions={};for(const row of rows)actions[row.alertKey]={status:row.status,assignedToUserId:row.assignedToUserId||'',notes:row.notes||'',updatedAt:row.updatedAt,updatedBy:actorMap.get(row.updatedByUserId)||''};
+  const actions={};for(const row of rows)actions[row.alertKey]={status:row.status,assignedToUserId:row.assignedToUserId||'',notes:row.notes||'',updatedAt:row.updatedAt,updatedBy:row.updatedBy||actorMap.get(row.updatedByUserId)||''};
   res.json({actions,admins,currentUserId:user.id,currentUserName:user.name||user.email});
  }catch(e){next(e)}});
  originalPost.call(app,'/api/admin/alert-actions',async(req,res,next)=>{try{
