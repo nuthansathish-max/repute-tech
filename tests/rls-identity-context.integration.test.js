@@ -34,6 +34,7 @@ test('signed request identity is verified and transaction-local under a restrict
   const secret = randomBytes(32).toString('hex');
   const trialWorkerSecret = randomBytes(32).toString('hex');
   const announcementWorkerSecret = randomBytes(32).toString('hex');
+  const platformTrialWorkerSecret = randomBytes(32).toString('hex');
   const publicSecret = randomBytes(32).toString('hex');
   const invitationTokenHash = randomBytes(32).toString('hex');
   const expiredInvitationTokenHash = randomBytes(32).toString('hex');
@@ -172,7 +173,7 @@ test('signed request identity is verified and transaction-local under a restrict
       expiresAt
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO private.request_signing_keys ("key_id", "secret", "enabled") VALUES ($1, $2, TRUE), ($3, $4, TRUE), ($5, $6, TRUE), ($7, $8, TRUE) ON CONFLICT ("key_id") DO UPDATE SET "secret" = EXCLUDED."secret", "enabled" = TRUE',
+      'INSERT INTO private.request_signing_keys ("key_id", "secret", "enabled") VALUES ($1, $2, TRUE), ($3, $4, TRUE), ($5, $6, TRUE), ($7, $8, TRUE), ($9, $10, TRUE) ON CONFLICT ("key_id") DO UPDATE SET "secret" = EXCLUDED."secret", "enabled" = TRUE',
       'rls-test-key',
       secret,
       'rls-trial-worker-key',
@@ -180,16 +181,21 @@ test('signed request identity is verified and transaction-local under a restrict
       'rls-announcement-worker-key',
       announcementWorkerSecret,
       'rls-public-test-key',
-      publicSecret
+      publicSecret,
+      'rls-platform-trial-worker-key',
+      platformTrialWorkerSecret
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO private.worker_identity_keys ("key_id", "worker_name", "allowed_scopes", "enabled") VALUES ($1, $2, $3::TEXT[], TRUE), ($4, $5, $6::TEXT[], TRUE) ON CONFLICT ("key_id") DO UPDATE SET "worker_name" = EXCLUDED."worker_name", "allowed_scopes" = EXCLUDED."allowed_scopes", "enabled" = TRUE',
+      'INSERT INTO private.worker_identity_keys ("key_id", "worker_name", "allowed_scopes", "enabled") VALUES ($1, $2, $3::TEXT[], TRUE), ($4, $5, $6::TEXT[], TRUE), ($7, $8, $9::TEXT[], TRUE) ON CONFLICT ("key_id") DO UPDATE SET "worker_name" = EXCLUDED."worker_name", "allowed_scopes" = EXCLUDED."allowed_scopes", "enabled" = TRUE',
       'rls-trial-worker-key',
       'trial_reminder',
       ['TrialReminderDelivery'],
       'rls-announcement-worker-key',
       'announcement_publisher',
-      ['AdminAnnouncement']
+      ['AdminAnnouncement'],
+      'rls-platform-trial-worker-key',
+      'platform_trial_alert',
+      ['PlatformTrialAlertScan']
     );
     const invalidWorkerKey = 'rls-invalid-worker-key-' + randomUUID();
     await adminPrisma.$executeRawUnsafe(
@@ -224,6 +230,10 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public.rls_test_announcement_resource ("id", "worker_name", "body") VALUES ($1, $2, $3)',
       'announcement-publisher-row', 'announcement_publisher', 'announcement queue data'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public.rls_test_platform_trial_resource ("id", "worker_name", "body") VALUES ($1, $2, $3)',
+      'platform-trial-row', 'platform_trial_alert', 'platform trial scan data'
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public.rls_test_public_qr ("id", "business_id", "active", "scan_count") VALUES ($1, $2, TRUE, 0), ($3, $4, TRUE, 0), ($5, $6, FALSE, 0)',
@@ -358,6 +368,14 @@ test('signed request identity is verified and transaction-local under a restrict
       issuedAt: now,
       ttlSeconds: 45
     });
+    const platformTrialWorkerToken = signWorkerAssertion({
+      workerName: 'platform_trial_alert',
+      scopes: ['PlatformTrialAlertScan'],
+      secret: platformTrialWorkerSecret,
+      keyId: 'rls-platform-trial-worker-key',
+      issuedAt: now,
+      ttlSeconds: 45
+    });
 
     const forgedWorkerIdentityToken = signWorkerAssertion({
       workerName: 'announcement_publisher',
@@ -475,6 +493,27 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(trialCannotReadAnnouncementRows, [],
       'trial reminder worker cannot read the announcement publisher resource');
 
+    const platformTrialRows = await requestDbContext.run({ assertion: platformTrialWorkerToken }, async () => {
+      const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_platform_trial_resource ORDER BY id');
+      return rows.map(row => row.id);
+    });
+    assert.deepEqual(platformTrialRows, ['platform-trial-row'],
+      'platform trial alert worker can read only its own read-only resource');
+
+    const platformWorkerCannotReadTrialRows = await requestDbContext.run({ assertion: platformTrialWorkerToken }, async () => {
+      const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_worker_resource ORDER BY id');
+      return rows.map(row => row.id);
+    });
+    assert.deepEqual(platformWorkerCannotReadTrialRows, [],
+      'platform trial alert worker cannot read the trial reminder queue');
+
+    const platformWorkerCannotReadAnnouncementRows = await requestDbContext.run({ assertion: platformTrialWorkerToken }, async () => {
+      const rows = await scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_announcement_resource ORDER BY id');
+      return rows.map(row => row.id);
+    });
+    assert.deepEqual(platformWorkerCannotReadAnnouncementRows, [],
+      'platform trial alert worker cannot read the announcement publisher resource');
+
     const trialWorkerClaims = await requestDbContext.run({ assertion: workerToken }, () =>
       scopedPrisma.$queryRawUnsafe(
         'SELECT private.current_worker_name() AS worker_name, private.worker_has_scope($1) AS allowed_scope, private.worker_has_scope($2) AS denied_scope',
@@ -581,6 +620,17 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     assert.deepEqual(workerAdminMutation, [],
       'worker assertion cannot disable or modify an Admin account');
+
+    await assert.rejects(
+      requestDbContext.run({ assertion: platformTrialWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_platform_trial_resource (id, worker_name, body) VALUES ($1, $2, $3)',
+          'platform-trial-write', 'platform_trial_alert', 'must not be inserted'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'platform trial alert worker is read-only and cannot insert into its resource'
+    );
 
     await assert.rejects(
       requestDbContext.run({ assertion: workerToken }, () =>
@@ -1364,6 +1414,7 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_resource WHERE "id" LIKE $1', 'resource-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_worker_resource WHERE "id" LIKE $1', '%-row%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_worker_resource WHERE "id" LIKE $1', '%-created').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_platform_trial_resource WHERE "id" LIKE $1', 'platform-trial-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_interaction WHERE "id" LIKE $1', 'interaction-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_order_item WHERE "id" LIKE $1', 'order-item-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_order WHERE "id" LIKE $1', 'order-%').catch(() => {});
@@ -1374,8 +1425,8 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_public_qr WHERE "id" LIKE $1', 'qr-public-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminInvitation" WHERE "id" LIKE $1', 'invite-%').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminAccess" WHERE "userId" IN ($1, $2)', userA, userB).catch(() => {});
-    await adminPrisma.$executeRawUnsafe('DELETE FROM private.worker_identity_keys WHERE "key_id" IN ($1, $2)', 'rls-trial-worker-key', 'rls-announcement-worker-key').catch(() => {});
-    await adminPrisma.$executeRawUnsafe('DELETE FROM private.request_signing_keys WHERE "key_id" IN ($1, $2, $3, $4)', 'rls-test-key', 'rls-trial-worker-key', 'rls-announcement-worker-key', 'rls-public-test-key').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM private.worker_identity_keys WHERE "key_id" IN ($1, $2, $3)', 'rls-trial-worker-key', 'rls-announcement-worker-key', 'rls-platform-trial-worker-key').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM private.request_signing_keys WHERE "key_id" IN ($1, $2, $3, $4, $5)', 'rls-test-key', 'rls-trial-worker-key', 'rls-announcement-worker-key', 'rls-public-test-key', 'rls-platform-trial-worker-key').catch(() => {});
     await prisma.$disconnect();
     await adminPrisma.$disconnect();
   }
