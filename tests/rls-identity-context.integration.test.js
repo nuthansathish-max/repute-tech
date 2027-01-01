@@ -645,8 +645,8 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     const deletedExpiredSubscription = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
       scopedPrisma.$executeRawUnsafe(
-        'DELETE FROM public.rls_test_admin_push_subscription_resource WHERE endpoint = $1',
-        'https://push.example.test/endpoint'
+        'DELETE FROM public.rls_test_admin_push_subscription_resource WHERE id = $1',
+        'admin-push-subscription-row'
       )
     );
     assert.equal(deletedExpiredSubscription, 1,
@@ -654,8 +654,8 @@ test('signed request identity is verified and transaction-local under a restrict
 
     const cannotDeleteForeignSubscription = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
       scopedPrisma.$executeRawUnsafe(
-        'DELETE FROM public.rls_test_admin_push_subscription_resource WHERE endpoint = $1',
-        'https://push.example.test/platform'
+        'DELETE FROM public.rls_test_admin_push_subscription_resource WHERE id = $1',
+        'platform-subscription-row'
       )
     );
     assert.equal(cannotDeleteForeignSubscription, 0,
