@@ -78,3 +78,10 @@ The runtime branch is guarded by `RLS_WEBHOOK_SUMMARY_ENABLED`, separate from th
 The webhook config, disable and test routes also have guarded helper paths behind `RLS_WEBHOOK_MANAGE_ENABLED`. Configuration validates HTTPS and preserves the existing secret when the Admin leaves the secret field blank; the helper never returns the secret. The test-delivery flow obtains credentials only through a permission-checked server-side helper and records a delivery only when the payload is a `WEBHOOK_TEST` event, its audit ID matches the payload ID, the attempt count is one, and the endpoint exists. The helper role has column-level grants and the delivery insert policy rejects other event types. Tests cover authorised credential retrieval, config/secret rotation, disable/re-enable, test-delivery recording, and denial for an Admin without `WEBHOOKS_MANAGE`.
 
 `RLS_WEBHOOK_MANAGE_ENABLED` remains off until the matching production migration bundle and restricted runtime identity are prepared and approved. These helper policies and functions are still disposable-fixture validation only.
+
+
+## Admin audit log read path — disposable RLS tranche (2027-01-01)
+
+`GET /api/admin/audit` now has a guarded request-RLS path through `private.get_admin_audit_logs()`. The helper requires `AUDIT_LOGS_VIEW`, returns the latest 100 audit rows with metadata and actor display names, and uses column-limited helper-owner reads. Direct request-role reads from AuditLog remain blocked. Tests verify Super Admin access, denial for an ordinary Admin without audit permission, and denial of direct AuditLog reads.
+
+The route uses `RLS_ADMIN_AUDIT_ENABLED`, which remains off until the matching production migration and restricted runtime identity are prepared and approved. The helper and policy are disposable-fixture validation only at this stage.
