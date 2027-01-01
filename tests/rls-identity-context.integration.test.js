@@ -1941,8 +1941,9 @@ test('signed request identity is verified and transaction-local under a restrict
       scopedPrisma.$queryRawUnsafe('SELECT private.get_admin_plan_catalog() AS "data"')
     );
     const adminPlanCatalog = adminPlanCatalogRows[0]?.data;
-    assert.ok(Array.isArray(adminPlanCatalog), 'Super Admin can read the Admin plan catalogue through the scoped helper');
-    const rlsTestPlan = adminPlanCatalog.find(plan => plan.id === 'rls-plan-catalog-test');
+    assert.ok(Array.isArray(adminPlanCatalog?.plans), 'Super Admin can read the Admin plan catalogue through the scoped helper');
+    assert.equal(adminPlanCatalog.pending, 1, 'plan catalogue helper includes the pending plan-request count');
+    const rlsTestPlan = adminPlanCatalog.plans.find(plan => plan.id === 'rls-plan-catalog-test');
     assert.ok(rlsTestPlan, 'plan catalogue helper returns the seeded plan');
     assert.equal(rlsTestPlan.code, 'RLS-TEST');
     assert.equal(rlsTestPlan.name, 'RLS Test Plan');
