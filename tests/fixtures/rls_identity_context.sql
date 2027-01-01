@@ -1734,7 +1734,8 @@ GRANT SELECT, INSERT, UPDATE ON public."AdminAccess" TO repute_app_runtime;
 GRANT SELECT ON public."AdminAccess" TO rls_context_owner;
 GRANT INSERT, UPDATE ON public."AdminAccess" TO rls_context_owner;
 GRANT SELECT ("id","email","name") ON public."User" TO rls_context_owner;
-GRANT SELECT, DELETE ON public."AdminPermission" TO rls_context_owner;
+GRANT SELECT ("adminAccessId","permission") ON public."AdminPermission" TO rls_context_owner;
+GRANT DELETE ON public."AdminPermission" TO rls_context_owner;
 
 ALTER FUNCTION private.current_admin_role() OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.current_admin_role() FROM PUBLIC;
@@ -2195,14 +2196,34 @@ CREATE POLICY rls_admin_access_invitation_bootstrap_update
          AND invitation."invitedByUserId" = public."AdminAccess"."grantedByUserId"
     )
   );
-CREATE POLICY rls_admin_permission_invitation_bootstrap_read
+CREATE POLICY rls_admin_permission_owner_self_read
   ON public."AdminPermission"
   FOR SELECT TO rls_context_owner
-  USING (TRUE);
+  USING (
+    EXISTS (
+      SELECT 1 FROM public."AdminAccess" AS access
+       WHERE access."id" = public."AdminPermission"."adminAccessId"
+         AND access."userId" = private.current_request_user_id()
+         AND access."isActive" = TRUE
+    )
+  );
 CREATE POLICY rls_admin_permission_invitation_bootstrap_delete
   ON public."AdminPermission"
   FOR DELETE TO rls_context_owner
-  USING (TRUE);
+  USING (
+    EXISTS (
+      SELECT 1
+        FROM public."AdminInvitation" AS invitation
+        JOIN public."AdminAccess" AS access
+          ON access."userId" = invitation."acceptedUserId"
+       WHERE invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
+         AND invitation."status" = 'ACCEPTED'
+         AND access."id" = public."AdminPermission"."adminAccessId"
+         AND access."role" = 'ADMIN'
+         AND access."isActive" = FALSE
+         AND access."grantedByUserId" = invitation."invitedByUserId"
+    )
+  );
 CREATE POLICY rls_audit_invitation_bootstrap_insert
   ON public."AuditLog"
   FOR INSERT TO rls_context_owner
