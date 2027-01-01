@@ -566,6 +566,13 @@ CREATE TABLE public.rls_test_admin_push_subscription_resource (
   endpoint TEXT NOT NULL
 );
 ALTER TABLE public.rls_test_admin_push_subscription_resource ENABLE ROW LEVEL SECURITY;
+CREATE POLICY rls_test_admin_push_subscription_select
+  ON public.rls_test_admin_push_subscription_resource
+  FOR SELECT TO repute_app_runtime
+  USING (
+    worker_name = private.current_worker_name()
+    AND private.worker_has_scope('AdminPushDelivery')
+  );
 CREATE POLICY rls_test_admin_push_subscription_delete
   ON public.rls_test_admin_push_subscription_resource
   FOR DELETE TO repute_app_runtime
@@ -573,7 +580,7 @@ CREATE POLICY rls_test_admin_push_subscription_delete
     worker_name = private.current_worker_name()
     AND private.worker_has_scope('AdminPushDelivery')
   );
-GRANT DELETE ON public.rls_test_admin_push_subscription_resource TO repute_app_runtime;
+GRANT SELECT ("id","endpoint"), DELETE ON public.rls_test_admin_push_subscription_resource TO repute_app_runtime;
 
 
 
