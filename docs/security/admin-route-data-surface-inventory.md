@@ -71,3 +71,10 @@ This data-surface inventory is not a complete exact-column policy specification.
 The restricted helper owner has column-level SELECT grants on `AdminWebhookEndpoint`, `AdminWebhookDelivery`, `AuditLog`, and the minimal User display fields. Direct request-role reads of webhook tables remain denied; the helper is the only summary path. Disposable integration tests verify Super Admin success, an ordinary Admin without webhook permission denied, no secret/payload/metadata in the result, and no direct request-role endpoint access.
 
 The runtime branch is guarded by `RLS_WEBHOOK_SUMMARY_ENABLED`, separate from the general request-context flag. This flag must remain off until the matching production migration bundle, restricted runtime role, and request-signing configuration are prepared and approved. The SQL helper/policies in this tranche are in the disposable integration fixture only; no production migration was applied or created as part of this change.
+
+
+### Webhook management mutation/test paths
+
+The webhook config, disable and test routes also have guarded helper paths behind `RLS_WEBHOOK_MANAGE_ENABLED`. Configuration validates HTTPS and preserves the existing secret when the Admin leaves the secret field blank; the helper never returns the secret. The test-delivery flow obtains credentials only through a permission-checked server-side helper and records a delivery only when the payload is a `WEBHOOK_TEST` event, its audit ID matches the payload ID, the attempt count is one, and the endpoint exists. The helper role has column-level grants and the delivery insert policy rejects other event types. Tests cover authorised credential retrieval, config/secret rotation, disable/re-enable, test-delivery recording, and denial for an Admin without `WEBHOOKS_MANAGE`.
+
+`RLS_WEBHOOK_MANAGE_ENABLED` remains off until the matching production migration bundle and restricted runtime identity are prepared and approved. These helper policies and functions are still disposable-fixture validation only.
