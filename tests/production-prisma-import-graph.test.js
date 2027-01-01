@@ -84,7 +84,7 @@ test('production startup preflights RLS before workers and keeps scheduled Admin
   const adminInvitations = await readFile(path.join(root, 'admin-invitations.js'), 'utf8');
   const workerContext = await readFile(path.join(root, 'worker-db-context.js'), 'utf8');
 
-  const preflight = server.indexOf('await assertRestrictedRlsRuntimeRole(prisma)');
+  const preflight = server.indexOf('await assertRestrictedRlsRuntimeRole(prisma, { workerEnabled: workerRlsEnabled })');
   const workerConfig = server.indexOf('assertWorkerDbContextConfiguration()');
   const adminWorkerImport = server.indexOf("await import('./admin-management.js')");
   assert.ok(preflight > -1 && preflight < adminWorkerImport,
