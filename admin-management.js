@@ -2522,15 +2522,12 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  });
  originalGet.call(app,'/api/admin/alert-actions',async(req,res,next)=>{try{
   const user=await requireAdmin(req,res);if(!user)return;
-  const [rows,accessRows]=await Promise.all([
+  const [rows,alertUsers]=await Promise.all([
    prisma.$queryRawUnsafe('SELECT "alertKey","status","assignedToUserId","notes","updatedByUserId","updatedAt" FROM "AdminAlertAction"'),
-   prisma.$queryRawUnsafe('SELECT "userId" FROM "AdminAccess" WHERE "isActive"=TRUE')
+   prisma.$queryRawUnsafe('SELECT * FROM private.get_admin_alert_user_names()')
   ]);
-  const activeAdminIds=(accessRows||[]).map(row=>row.userId);
-  const admins=await prisma.user.findMany({where:{id:{in:activeAdminIds}},select:{id:true,name:true,email:true},orderBy:{name:'asc'}});
-  const actorIds=[...new Set(rows.map(x=>x.updatedByUserId).filter(Boolean))];
-  const actors=actorIds.length?await prisma.user.findMany({where:{id:{in:actorIds}},select:{id:true,name:true,email:true}}):[];
-  const actorMap=new Map(actors.map(x=>[x.id,x.name||x.email]));
+  const admins=(alertUsers||[]).filter(row=>row.isActiveAdmin).map(row=>({id:row.id,name:row.name,email:row.email}));
+  const actorMap=new Map((alertUsers||[]).map(row=>[row.id,row.name||row.email]));
   const actions={};for(const row of rows)actions[row.alertKey]={status:row.status,assignedToUserId:row.assignedToUserId||'',notes:row.notes||'',updatedAt:row.updatedAt,updatedBy:actorMap.get(row.updatedByUserId)||''};
   res.json({actions,admins,currentUserId:user.id,currentUserName:user.name||user.email});
  }catch(e){next(e)}});
@@ -2540,7 +2537,7 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
   if(!alertKey||alertKey.length>500)return res.status(400).json({error:'Invalid alert key.'});
   if(!['OPEN','ACKNOWLEDGED','RESOLVED'].includes(status))return res.status(400).json({error:'Invalid alert status.'});
   if(notes.length>1000)return res.status(400).json({error:'Handling notes must be 1000 characters or fewer.'});
-  if(assignedToUserId){const assignee=await prisma.user.findUnique({where:{id:assignedToUserId},select:{id:true,role:true}});const access=await getAdminAccessForUser(prisma,assignedToUserId);if(!assignee||!access)return res.status(400).json({error:'Choose an active admin account.'});}
+  if(assignedToUserId){const access=(await prisma.$queryRawUnsafe('SELECT private.is_active_admin_for_alerts($1) AS "active"',assignedToUserId))[0];if(!access?.active)return res.status(400).json({error:'Choose an active admin account.'});}
   await prisma.$executeRawUnsafe('INSERT INTO "AdminAlertAction" ("alertKey","status","assignedToUserId","notes","updatedByUserId","updatedAt") VALUES ($1,$2,$3,$4,$5,CURRENT_TIMESTAMP) ON CONFLICT ("alertKey") DO UPDATE SET "status"=EXCLUDED."status","assignedToUserId"=EXCLUDED."assignedToUserId","notes"=EXCLUDED."notes","updatedByUserId"=EXCLUDED."updatedByUserId","updatedAt"=CURRENT_TIMESTAMP',alertKey,status,assignedToUserId,notes,user.id);
   await prisma.auditLog.create({data:{actorUserId:user.id,action:'ADMIN_ALERT_HANDLING_UPDATED',entity:'AdminAlertAction',entityId:alertKey,metadata:{status,assignedToUserId,notesLength:notes.length}}});
   res.json({ok:true,status,assignedToUserId,notes,updatedAt:new Date().toISOString(),updatedBy:user.name||user.email});
