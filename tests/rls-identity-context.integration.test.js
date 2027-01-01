@@ -2518,7 +2518,7 @@ test('signed request identity is verified and transaction-local under a restrict
     const adminAccessRowsA = await requestDbContext.run({ assertion: validA }, () =>
       prisma.$queryRawUnsafe('SELECT "userId", role FROM public."AdminAccess" ORDER BY "userId"')
     );
-    assert.equal(adminAccessRowsA.length, 2, 'Super Admin can read the AdminAccess roster');
+    assert.equal(adminAccessRowsA.length, 4, 'Super Admin can read the AdminAccess roster, including pending invitation-created Admin accounts');
 
     const superAdminInvitationRows = await requestDbContext.run({ assertion: validA }, () =>
       prisma.$queryRawUnsafe('SELECT "id", "email", "status" FROM public."AdminInvitation" ORDER BY "id"')
