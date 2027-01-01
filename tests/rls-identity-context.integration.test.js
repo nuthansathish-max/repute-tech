@@ -714,7 +714,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'read-only worker must not insert'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'platform trial alert worker cannot insert into its read-only resource'
     );
     await assert.rejects(
@@ -725,7 +725,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'platform-trial-row'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'platform trial alert worker cannot update its read-only resource'
     );
     await assert.rejects(
@@ -735,7 +735,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'platform-trial-row'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'platform trial alert worker cannot delete its read-only resource'
     );
 
@@ -769,7 +769,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'admin-push-delivery-row'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'Admin push delivery worker cannot change payload or recipient columns'
     );
     await assert.rejects(
@@ -779,7 +779,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'admin-push-forged-row', 'admin_push_delivery', 'worker cannot enqueue', 'PENDING', 0
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'Admin push delivery worker cannot enqueue arbitrary outbox rows'
     );
     await assert.rejects(
@@ -789,7 +789,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'admin-push-delivery-row'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'Admin push delivery worker cannot delete delivery history'
     );
     await assert.rejects(
@@ -800,7 +800,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'admin-push-subscription-row'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'Admin push delivery worker cannot edit push subscriptions'
     );
     const subscriptionsBeforeExpiry = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
@@ -913,7 +913,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'Worker cannot edit content', 'actual-announcement-a'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'announcement worker cannot edit announcement content'
     );
     await assert.rejects(
@@ -923,7 +923,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'forged-announcement', 'Forged', 'Forged message', 'ALL'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'announcement worker cannot create announcements'
     );
     await assert.rejects(
@@ -933,7 +933,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'actual-announcement-a'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'announcement worker cannot delete announcements'
     );
 
@@ -1012,7 +1012,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'EXPIRED', 'review-business-a'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'announcement worker cannot mutate subscriptions'
     );
     await assert.rejects(
@@ -1022,7 +1022,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'APPROVED', 'review-business-a'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'announcement worker cannot mutate plan requests'
     );
 
@@ -1104,7 +1104,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'ACTIVE', 'review-business-a'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'trial reminder worker cannot change subscription status'
     );
 
@@ -1165,7 +1165,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'forged-user', 'review-connection-a'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'review worker cannot move a Google connection to another user'
     );
     await requestDbContext.run({ assertion: reviewWorkerToken }, () =>
@@ -1181,7 +1181,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'other-business', 'review-location-a'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'review worker cannot move a location between tenants'
     );
 
@@ -1206,7 +1206,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'PUBLISHED', 'review-existing-a'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'review worker cannot publish or change reply workflow state'
     );
     await requestDbContext.run({ assertion: reviewWorkerToken }, () =>
@@ -1264,7 +1264,7 @@ test('signed request identity is verified and transaction-local under a restrict
       requestDbContext.run({ assertion: reviewWorkerToken }, () =>
         scopedPrisma.$queryRawUnsafe('SELECT "id","message" FROM public."Notification"')
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'review worker cannot read notification contents after insertion'
     );
     const platformCannotReadReviewConnections = await requestDbContext.run({ assertion: platformTrialWorkerToken }, () =>
@@ -1294,7 +1294,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'EXPIRED', 'platform-trial-business-a'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'platform trial alert worker cannot change subscription status'
     );
 
@@ -1335,7 +1335,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'tampered-secret', 'actual-webhook-endpoint'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'webhook worker cannot rotate endpoint secrets'
     );
     await assert.rejects(
@@ -1345,7 +1345,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'https://attacker.example.test/', 'actual-webhook-endpoint'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'webhook worker cannot edit endpoint destinations'
     );
 
@@ -1364,7 +1364,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'forged-webhook-audit', 'ADMIN_CHANGED', 'AdminAccess'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'webhook worker cannot forge audit events'
     );
 
@@ -1430,7 +1430,7 @@ test('signed request identity is verified and transaction-local under a restrict
       requestDbContext.run({ assertion: webhookWorkerToken }, () =>
         scopedPrisma.$queryRawUnsafe('SELECT "id","endpoint" FROM public."AdminPushSubscription"')
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'webhook worker cannot enumerate Admin push subscriptions'
     );
     await assert.rejects(
@@ -1548,7 +1548,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'actual-admin-push-subscription'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'push enqueue worker cannot modify subscription configuration'
     );
 
@@ -1579,7 +1579,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'forged-recipient', 'actual-admin-push-delivery'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'push worker cannot rewrite a real delivery recipient'
     );
     await assert.rejects(
@@ -1590,7 +1590,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'p256dh', 'auth', '{}'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'push worker cannot create a real delivery or bypass request-side enqueue authorization'
     );
     await assert.rejects(
@@ -1600,7 +1600,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'actual-admin-push-delivery'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'push worker cannot delete real delivery history'
     );
     await assert.rejects(
@@ -1610,7 +1610,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'https://attacker.example.test/', 'actual-admin-push-subscription'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'push worker cannot edit real subscription configuration'
     );
 
@@ -1763,7 +1763,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'platform-trial-write', 'platform_trial_alert', 'must not be inserted'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'platform trial alert worker is read-only and cannot insert into its resource'
     );
 
@@ -1787,7 +1787,7 @@ test('signed request identity is verified and transaction-local under a restrict
             table === 'rls_test_worker_resource' ? 'trial-reminder-row' : 'announcement-publisher-row'
           )
         ),
-        /permission denied|not authorized|P2010/i,
+        /permission denied|row-level security|not authorized|P2010/i,
         `${label} cannot update queue/resource rows`
       );
       await assert.rejects(
@@ -1797,7 +1797,7 @@ test('signed request identity is verified and transaction-local under a restrict
             table === 'rls_test_worker_resource' ? 'trial-reminder-row' : 'announcement-publisher-row'
           )
         ),
-        /permission denied|not authorized|P2010/i,
+        /permission denied|row-level security|not authorized|P2010/i,
         `${label} cannot delete queue/resource rows`
       );
     }
@@ -1891,7 +1891,7 @@ test('signed request identity is verified and transaction-local under a restrict
           'trial-reminder-row'
         )
       ),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'worker role has no UPDATE grant on the queue proof table'
     );
     const publicQrRows = await requestDbContext.run({ assertion: publicQrToken }, async () => {
@@ -2540,7 +2540,7 @@ test('signed request identity is verified and transaction-local under a restrict
       prisma.$transaction(async tx => {
         await tx.$queryRawUnsafe('SELECT secret FROM private.request_signing_keys');
       }),
-      /permission denied|not authorized|P2010/i,
+      /permission denied|row-level security|not authorized|P2010/i,
       'runtime role cannot read the signing key table'
     );
   } finally {
