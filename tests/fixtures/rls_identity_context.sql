@@ -828,6 +828,10 @@ CREATE TABLE IF NOT EXISTS public."PlanRequest" (
   "isCustom" BOOLEAN NOT NULL DEFAULT FALSE,
   "status" TEXT NOT NULL DEFAULT 'PENDING'
 );
+ALTER TABLE public."PlanRequest"
+  ADD COLUMN IF NOT EXISTS "businessId" TEXT,
+  ADD COLUMN IF NOT EXISTS "isCustom" BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS "status" TEXT NOT NULL DEFAULT 'PENDING';
 
 -- Announcement publisher may read due announcements and update publication state only.
 ALTER TABLE public."AdminAnnouncement" ENABLE ROW LEVEL SECURITY;
