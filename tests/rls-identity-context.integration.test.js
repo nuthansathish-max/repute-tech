@@ -1431,7 +1431,7 @@ test('signed request identity is verified and transaction-local under a restrict
         null
       )
     );
-    assert.deepEqual(pushEnqueueRecipients.map(row => row.userId), ['admin-user-b', 'admin-user-a'],
+    assert.deepEqual(pushEnqueueRecipients.map(row => row.userId), ['admin-user-a', 'admin-user-b'],
       'push enqueue worker sees only enabled subscriptions belonging to active Admin accounts');
     assert.equal(pushEnqueueRecipients.some(row => row.endpoint.includes('/disabled')), false);
     assert.equal(pushEnqueueRecipients.some(row => row.endpoint.includes('/inactive')), false);
