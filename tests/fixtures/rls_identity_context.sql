@@ -3030,6 +3030,41 @@ GRANT EXECUTE ON FUNCTION private.create_invitation_session(TEXT, TEXT, TEXT, TE
 
 
 
+-- Minimal tenant-detail tables for the clean migration_test database.
+-- The fixture is intentionally disposable and these definitions are not migrations.
+CREATE TABLE IF NOT EXISTS public."BusinessDetails" (
+  "business_id" TEXT PRIMARY KEY,
+  "address" TEXT
+);
+CREATE TABLE IF NOT EXISTS public."Customer" (
+  "id" TEXT PRIMARY KEY,
+  "businessId" TEXT NOT NULL,
+  "name" TEXT,
+  "phone" TEXT,
+  "email" TEXT,
+  "lastInteractionAt" TIMESTAMP(3),
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS public."CustomerInteraction" (
+  "id" TEXT PRIMARY KEY,
+  "customerId" TEXT NOT NULL,
+  "type" TEXT NOT NULL,
+  "channel" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS public."Order" (
+  "id" TEXT PRIMARY KEY,
+  "businessId" TEXT NOT NULL,
+  "orderNumber" TEXT NOT NULL UNIQUE,
+  "customerId" TEXT,
+  "customerName" TEXT NOT NULL,
+  "customerPhone" TEXT,
+  "total" NUMERIC(10,2) NOT NULL DEFAULT 0,
+  "status" TEXT NOT NULL DEFAULT 'PENDING',
+  "paymentStatus" TEXT NOT NULL DEFAULT 'UNPAID',
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Admin tenant-detail reads use a single business-bound SECURITY DEFINER helper.
 -- The helper owner receives only the columns used by the existing detail response.
 ALTER TABLE public."BusinessDetails" ENABLE ROW LEVEL SECURITY;
