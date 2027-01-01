@@ -46,6 +46,7 @@ export function signPublicAssertion({
   menuId,
   menuIds,
   customerPhoneHash,
+  customerPhoneHashVersion = 'v1',
   orderId,
   interactionId,
   secret = process.env.RLS_PUBLIC_HMAC_KEY,
@@ -70,6 +71,9 @@ export function signPublicAssertion({
   if (scope === 'public_order' && !/^[a-f0-9]{64}$/i.test(String(customerPhoneHash || ''))) {
     throw new Error('A public-order assertion requires a keyed HMAC-SHA-256 customer phone digest.');
   }
+  if (scope === 'public_order' && !/^[a-z0-9][a-z0-9._-]{0,31}$/i.test(String(customerPhoneHashVersion || ''))) {
+    throw new Error('A public-order assertion requires a valid customer phone hash key version.');
+  }
   if (scope === 'public_order' && (!orderId || !interactionId)) {
     throw new Error('A public-order assertion requires one server-generated order ID and interaction ID.');
   }
@@ -93,6 +97,7 @@ export function signPublicAssertion({
     ...(menuId ? { menu_id: String(menuId) } : {}),
     ...(scope === 'public_order' ? { menu_ids: allowedMenuIds } : {}),
     ...(customerPhoneHash ? { customer_phone_hash: String(customerPhoneHash).toLowerCase() } : {}),
+    ...(scope === 'public_order' ? { customer_phone_hash_version: String(customerPhoneHashVersion) } : {}),
     ...(orderId ? { order_id: String(orderId) } : {}),
     ...(interactionId ? { interaction_id: String(interactionId) } : {}),
     kid: String(keyId),
