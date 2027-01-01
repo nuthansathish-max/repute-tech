@@ -144,6 +144,11 @@ test('signed request identity is verified and transaction-local under a restrict
       "SELECT count(*)::int AS count FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('public', 'private') AND c.relowner = (SELECT oid FROM pg_roles WHERE rolname = 'rls_context_owner') AND c.relkind IN ('r','p','v','m','S')"
     );
     assert.equal(helperTableOwnership[0]?.count, 0, 'helper owner owns no tables, views, sequences, or partitions');
+    const helperUserColumnGrants = await adminPrisma.$queryRawUnsafe(
+      "SELECT column_name FROM information_schema.column_privileges WHERE table_schema = 'public' AND table_name = 'User' AND grantee = 'rls_context_owner' AND privilege_type = 'SELECT' ORDER BY column_name"
+    );
+    assert.deepEqual(helperUserColumnGrants.map(row => row.column_name), ['email', 'id', 'name'],
+      'helper owner can read only the User columns required for invitation email matching and Admin alert names');
     const definerFunctions = await adminPrisma.$queryRawUnsafe(
       "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting', 'get_admin_alert_user_names', 'upsert_admin_alert_action') ORDER BY p.proname"
     );
