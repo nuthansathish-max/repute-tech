@@ -118,3 +118,24 @@ test('production startup preflights RLS before workers and keeps scheduled Admin
   assert.match(workerContext, /RLS_WORKER_CONTEXT_ENABLED/);
   assert.match(workerContext, /admin_push_enqueue/);
 });
+
+
+test('reviewed browser asset allowlist contains no server-side secret material', async () => {
+  const middleware = await readFile(path.join(root, 'security-middleware.js'), 'utf8');
+  const allowlist = middleware.match(/const PUBLIC_FRONTEND_ASSETS = new Set\(\[([\s\S]*?)\]\);/);
+  assert.ok(allowlist, 'public frontend asset allowlist must be explicit');
+  const assets = [...allowlist[1].matchAll(/'([^']+)'/g)].map(match => match[1]);
+  assert.ok(assets.length > 0);
+
+  const serverSecretNames = /\b(?:DATABASE_URL|SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY|SESSION_SECRET|GOOGLE_CLIENT_SECRET|RESEND_API_KEY|VAPID_PRIVATE_KEY|RLS_[A-Z0-9_]*(?:HMAC_KEY|SECRET)|OPENAI_API_KEY|GEMINI_API_KEY|SMTP_PASS)\b/i;
+  const privateKeyMaterial = /\b(?:sk_live_[A-Za-z0-9]{12,}|sk_test_[A-Za-z0-9]{12,}|AIza[0-9A-Za-z_-]{30,}|-----BEGIN (?:RSA |EC )?PRIVATE KEY-----)\b/;
+  const jwtMaterial = /\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/;
+
+  for (const assetPath of assets) {
+    const diskPath = path.join(root, assetPath.replace(/^\//, ''));
+    const source = await readFile(diskPath, 'utf8');
+    assert.doesNotMatch(source, serverSecretNames, assetPath + ' must not reference server-side secret environment variables');
+    assert.doesNotMatch(source, privateKeyMaterial, assetPath + ' must not contain private key material');
+    assert.doesNotMatch(source, jwtMaterial, assetPath + ' must not contain hard-coded JWTs');
+  }
+});
