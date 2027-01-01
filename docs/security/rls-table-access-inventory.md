@@ -298,3 +298,19 @@ The next implementation must not simply sign the request body or use the current
 7. Only after disposable PostgreSQL tests pass should a separate, explicitly reviewed migration/role plan be considered. No Supabase testing-project schema or role writes, runtime flags, or production changes are authorized by this documentation step.
 
 Current status: signer contract CI is green; active public route context is not implemented; no public RLS runtime flag is enabled.
+
+### Trusted public request identity issuer (2027-01-01)
+
+Added `public-request-identity.js` as a server-side assertion issuer boundary. It accepts only a QR slug and relies on an injected trusted resolver to return the active QR ID, business ID, published menu IDs, and available item IDs. It does not accept client-supplied QR/business/menu IDs as authority. It:
+- Refuses inactive/missing QR records and malformed, duplicate, oversized, or internally inconsistent resolver output.
+- Issues QR-scan and public-menu assertions only for IDs returned by the resolver.
+- Validates every checkout item against the resolver's published-menu item allowlist.
+- Generates order and interaction UUIDs server-side.
+- Creates a separate keyed HMAC-SHA-256 digest of the normalized customer phone using `RLS_PUBLIC_PHONE_HMAC_KEY`; the raw phone is not included in assertion claims or returned identity context.
+- Uses the existing 30-second public assertion lifetime and bounded menu/item allowlists.
+
+Added `tests/public-request-identity.test.js` for active/inactive QR, missing resolver results, foreign menu selection, item injection, menu allowlist integrity, phone hashing, server-generated IDs, and malformed/oversized input. The Admin security workflow now syntax-checks and runs this suite.
+
+**Not yet route-enabled:** the module is deliberately not imported by `authoritative-public-order.js`. The active route still needs a database-owned `resolvePublicQr` bootstrap implementation and HTTP-level tests before it can use the issuer. The current Prisma `Customer` model stores raw `phone`, while the existing disposable RLS policy fixture uses a `phone_hash` column. The separate phone HMAC key therefore cannot yet be enforced against real Customer rows. A reviewed persistence/backfill strategy is required; do not silently change customer matching or create duplicate customer records.
+
+The new module is a tested boundary, not a claim that public RLS is complete. No migration was applied, no Supabase role/schema/table was changed, no runtime flag was enabled, and no production deployment was performed.
