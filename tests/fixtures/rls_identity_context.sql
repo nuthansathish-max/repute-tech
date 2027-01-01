@@ -3135,6 +3135,14 @@ GRANT SELECT ("id","customerId","type","channel","createdAt") ON public."Custome
 GRANT SELECT ("id","businessId","orderNumber","customerId","customerName","customerPhone","total","status","paymentStatus","createdAt") ON public."Order" TO rls_context_owner;
 GRANT SELECT ("id","businessId","address") ON public."Location" TO rls_context_owner;
 GRANT SELECT ("id","name","type","slug","logoUrl","phone","website","isOpen","createdAt","adminFeatureFlags") ON public."Business" TO rls_context_owner;
+
+-- Tenant status changes are exposed only through a permission-checked helper.
+CREATE POLICY admin_business_status_owner_update
+  ON public."Business"
+  FOR UPDATE TO rls_context_owner
+  USING (private.current_admin_has_permission('TENANTS_MANAGE'))
+  WITH CHECK (private.current_admin_has_permission('TENANTS_MANAGE'));
+GRANT UPDATE ("isOpen") ON public."Business" TO rls_context_owner;
 GRANT SELECT ("id","role","businessId","userId") ON public."BusinessMember" TO rls_context_owner;
 GRANT SELECT ("id","name","email","role","createdAt") ON public."User" TO rls_context_owner;
 GRANT SELECT ("businessId","plan","status","billingInterval","currentPeriodEnd","trialStartedAt","trialEndsAt") ON public."Subscription" TO rls_context_owner;
@@ -3293,3 +3301,33 @@ $function$;
 ALTER FUNCTION private.get_admin_business_detail(TEXT) OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.get_admin_business_detail(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.get_admin_business_detail(TEXT) TO repute_app_runtime;
+
+CREATE OR REPLACE FUNCTION private.set_admin_business_status(p_business_id TEXT, p_is_open BOOLEAN)
+RETURNS JSONB
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+DECLARE
+  updated_business JSONB;
+BEGIN
+  IF p_business_id IS NULL OR length(p_business_id) = 0 OR length(p_business_id) > 128 OR p_is_open IS NULL THEN
+    RAISE EXCEPTION 'invalid tenant status request' USING ERRCODE = '22023';
+  END IF;
+  IF NOT private.current_admin_has_permission('TENANTS_MANAGE') THEN
+    RAISE EXCEPTION 'tenant manage permission required' USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE public."Business"
+     SET "isOpen" = p_is_open
+   WHERE "id" = p_business_id
+   RETURNING jsonb_build_object('id', "id", 'name', "name", 'isOpen', "isOpen")
+        INTO updated_business;
+
+  RETURN updated_business;
+END;
+$function$;
+ALTER FUNCTION private.set_admin_business_status(TEXT, BOOLEAN) OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.set_admin_business_status(TEXT, BOOLEAN) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.set_admin_business_status(TEXT, BOOLEAN) TO repute_app_runtime;
