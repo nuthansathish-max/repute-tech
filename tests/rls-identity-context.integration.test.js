@@ -164,7 +164,7 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     assert.equal(definerFunctions.length, 10, 'all expected SECURITY DEFINER helpers exist');
     const permissionDeleteHelpers = await adminPrisma.$queryRawUnsafe(
-      "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.prosecdef = TRUE AND pg_get_functiondef(p.oid) ILIKE '%DELETE FROM public.\\"AdminPermission\\"%' ORDER BY p.proname"
+      `SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.prosecdef = TRUE AND pg_get_functiondef(p.oid) ILIKE '%DELETE FROM public."AdminPermission"%' ORDER BY p.proname`
     );
     assert.deepEqual(permissionDeleteHelpers.map(row => row.proname), ['accept_admin_invitation'],
       'the non-login helper role can delete AdminPermission rows only through verified invitation acceptance');
