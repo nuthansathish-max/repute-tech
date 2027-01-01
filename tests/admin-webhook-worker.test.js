@@ -117,3 +117,40 @@ test('webhook worker skips overlapping runs for the same Prisma client', async (
   const firstResult = await first;
   assert.equal(firstResult.delivered, 1);
 });
+
+
+test('webhook worker stops retrying after the configured attempt ceiling', async () => {
+  const { prisma, executions } = prismaFixture(deliveryFixture({ attempts: 7 }));
+  const result = await runAdminWebhookWorker({
+    prisma,
+    request: async () => ({ ok: false, status: 500, error: 'permanent failure' }),
+    enqueuePush: async () => ({ queued: 0 }),
+    dispatchPush: async () => ({ processed: 0 })
+  });
+
+  assert.equal(result.failed, 1);
+  const terminalUpdate = executions.find(item =>
+    item.query.includes('nextAttemptAt') && item.query.includes('WHERE "id"=$6')
+  );
+  assert.ok(terminalUpdate);
+  assert.equal(terminalUpdate.args[0], 'GAVE_UP');
+  assert.equal(terminalUpdate.args[1], 8);
+});
+
+test('webhook worker converts a thrown delivery callback into a retryable failure', async () => {
+  const { prisma, executions } = prismaFixture(deliveryFixture());
+  const result = await runAdminWebhookWorker({
+    prisma,
+    request: async () => { throw new Error('network adapter failed'); },
+    enqueuePush: async () => ({ queued: 0 }),
+    dispatchPush: async () => ({ processed: 0 })
+  });
+
+  assert.equal(result.failed, 1);
+  const failureUpdate = executions.find(item =>
+    item.query.includes('nextAttemptAt') && item.query.includes('WHERE "id"=$6')
+  );
+  assert.ok(failureUpdate);
+  assert.equal(failureUpdate.args[0], 'FAILED');
+  assert.equal(failureUpdate.args[3], 'network adapter failed');
+});
