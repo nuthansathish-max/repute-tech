@@ -514,7 +514,8 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     assert.deepEqual(superAdminPermissionRows, [
       { adminAccessId: 'rls-admin-a', permission: 'MASTER_OVERVIEW_VIEW' },
-      { adminAccessId: 'rls-admin-b', permission: 'TENANTS_VIEW' }
+      { adminAccessId: 'rls-admin-b', permission: 'TENANTS_VIEW' },
+      { adminAccessId: 'rls-invite-existing-access', permission: 'TENANTS_VIEW' }
     ], 'Super Admin can inspect permission grants for all Admin accounts');
 
     await assert.rejects(
