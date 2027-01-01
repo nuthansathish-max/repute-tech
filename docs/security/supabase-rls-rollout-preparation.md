@@ -1187,3 +1187,12 @@ The disposable fixture now limits the restricted helper owner's User SELECT acce
 The complete Admin security workflow passed on commit `6c5a17529be17838e789addb80cbea01453068fd` (run `53105428847`, 2027-01-01), including the revised invitation cleanup boundary, restricted column grants, signed RLS integration, worker suites, tenant isolation, Admin access and route tests, and security checks.
 
 The initial CSP prerequisite inventory is now documented in `docs/security/csp-rollout-inventory.md`. CSP remains disabled until inline script/style cleanup and report-only validation. Phase 1 remains open for request-side RLS across webhook/event-bus and broad tenant/billing/analytics/review/menu data, production role/key/configuration, and verified backup/restore. Legal pages remain Phase 2. No production migration, grants, policies, keys, Render environment changes, merge or deployment occurred.
+
+
+### Webhook event-bus summary request-RLS checkpoint (2027-01-01)
+
+The Admin webhook event-bus GET route now has a dedicated guarded path through `private.get_admin_webhook_event_bus_summary()`. The helper rechecks `WEBHOOKS_VIEW` or `WEBHOOKS_MANAGE`, returns only the dashboard's summary fields, and uses column-limited helper-owner access to endpoint, delivery, audit and User data. The integration fixture verifies allowed Super Admin access, denial for an ordinary Admin without webhook permission, absence of endpoint secrets/delivery payloads/audit metadata, and denial of direct request-role endpoint reads.
+
+The route is guarded by `RLS_WEBHOOK_SUMMARY_ENABLED`, not the general request-context flag. This is intentional: the helper and policies are currently in the disposable fixture only, and the production migration bundle has not been prepared or applied. Keep the flag off until the matching migration, runtime DB role and signing configuration are reviewed and explicitly approved.
+
+The full Admin security workflow passed on commit `514466ee2a25c48f569f72d9922eb3cff6f95d48` (run `53105951051`, 2027-01-01), including the webhook summary RLS tests and all existing worker, tenant, Admin access, route and security checks. Production remains untouched; no migration, grant, policy, key, Render environment change, merge or deployment occurred.
