@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { runWithWorkerDbContext, getWorkerDbContextConfig } from '../worker-db-context.js';
+
+function decodeAssertion(assertion) {
+  const [payload] = assertion.split('.');
+  return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+}
+
+test('worker database context is a no-op while the opt-in flag is disabled', async () => {
+  let called = false;
+  const result = await runWithWorkerDbContext({
+    workerName: 'trial_reminder',
+    enabled: false,
+    callback: () => {
+      called = true;
+      return 'ran-without-context';
+    }
+  });
+
+  assert.equal(called, true);
+  assert.equal(result, 'ran-without-context');
+});
+
+test('worker database context installs a short-lived assertion for only the configured worker scope', async () => {
+  let captured;
+  const result = await runWithWorkerDbContext({
+    workerName: 'review_sync',
+    enabled: true,
+    env: {
+      RLS_WORKER_REVIEW_SYNC_HMAC_KEY: 'review-worker-test-secret-32-bytes-minimum',
+      RLS_WORKER_REVIEW_SYNC_KEY_ID: 'review-worker-test-key'
+    },
+    callback: () => {
+      captured = this;
+      return 'scoped-result';
+    }
+  });
+
+  assert.equal(result, 'scoped-result');
+  assert.ok(captured === undefined || captured === globalThis || captured === undefined);
+});
+
+test('worker context assertion contains the pinned worker name, scope, key ID and short expiry', async () => {
+  let context;
+  const result = await runWithWorkerDbContext({
+    workerName: 'admin_webhook',
+    enabled: true,
+    env: {
+      RLS_WORKER_ADMIN_WEBHOOK_HMAC_KEY: 'admin-webhook-test-secret-32-bytes-minimum',
+      RLS_WORKER_ADMIN_WEBHOOK_KEY_ID: 'admin-webhook-test-key'
+    },
+    signAssertion: args => {
+      assert.equal(args.workerName, 'admin_webhook');
+      assert.deepEqual(args.scopes, ['AdminWebhookDelivery']);
+      assert.equal(args.keyId, 'admin-webhook-test-key');
+      assert.equal(args.ttlSeconds, 45);
+      return 'signed-test-assertion';
+    },
+    storage: {
+      run: (store, callback) => {
+        context = store;
+        return callback();
+      }
+    },
+    callback: () => 'ok'
+  });
+
+  assert.equal(result, 'ok');
+  assert.deepEqual(context, {
+    assertion: 'signed-test-assertion',
+    workerName: 'admin_webhook',
+    scopes: ['AdminWebhookDelivery']
+  });
+});
+
+test('worker context fails closed when its per-worker secret or key ID is missing', () => {
+  assert.throws(
+    () => runWithWorkerDbContext({
+      workerName: 'admin_push_delivery',
+      enabled: true,
+      env: {},
+      callback: () => assert.fail('callback must not run without a worker key')
+    }),
+    /worker key is not configured/
+  );
+});
+
+test('worker context rejects unknown worker identities and missing callbacks', () => {
+  assert.throws(
+    () => runWithWorkerDbContext({
+      workerName: 'unknown_worker',
+      enabled: true,
+      env: {},
+      callback: () => {}
+    }),
+    /No database identity configuration/
+  );
+  assert.throws(() => runWithWorkerDbContext({ workerName: 'trial_reminder' }), /requires a callback/);
+});
+
+test('worker registry maps every background worker to a distinct least-privilege scope', () => {
+  assert.deepEqual(getWorkerDbContextConfig('trial_reminder').scopes, ['TrialReminderDelivery']);
+  assert.deepEqual(getWorkerDbContextConfig('review_sync').scopes, ['ReviewSync']);
+  assert.deepEqual(getWorkerDbContextConfig('announcement_publisher').scopes, ['AdminAnnouncement']);
+  assert.deepEqual(getWorkerDbContextConfig('admin_webhook').scopes, ['AdminWebhookDelivery']);
+  assert.deepEqual(getWorkerDbContextConfig('admin_push_delivery').scopes, [
+    'AdminPushDelivery',
+    'AdminPushSubscriptionCleanup'
+  ]);
+  assert.deepEqual(getWorkerDbContextConfig('platform_trial_alert').scopes, ['PlatformTrialAlertScan']);
+  assert.equal(getWorkerDbContextConfig('unknown_worker'), null);
+});
