@@ -37,15 +37,27 @@ export async function runReviewSyncPass({
 
   for (const location of locations) {
     try {
-      const connection = await prisma.googleConnection.findFirst({
+      let membersForLocation = null;
+      let connection = await prisma.googleConnection.findFirst({
         where: { businessId: location.businessId },
         orderBy: { createdAt: 'desc' },
         select: GOOGLE_CONNECTION_SYNC_SELECT
-      }) || await prisma.googleConnection.findFirst({
-        where: { user: { memberships: { some: { businessId: location.businessId } } } },
-        orderBy: { createdAt: 'desc' },
-        select: GOOGLE_CONNECTION_SYNC_SELECT
       });
+
+      if (!connection) {
+        membersForLocation = await prisma.businessMember.findMany({
+          where: { businessId: location.businessId },
+          select: { userId: true }
+        });
+        const memberUserIds = membersForLocation.map(member => member.userId).filter(Boolean);
+        if (memberUserIds.length) {
+          connection = await prisma.googleConnection.findFirst({
+            where: { businessId: null, userId: { in: memberUserIds } },
+            orderBy: { createdAt: 'desc' },
+            select: GOOGLE_CONNECTION_SYNC_SELECT
+          });
+        }
+      }
 
       if (!connection && !mockGoogleReviews) continue;
 
@@ -57,7 +69,7 @@ export async function runReviewSyncPass({
       imported += count;
 
       if (count > 0) {
-        const members = await prisma.businessMember.findMany({
+        const members = membersForLocation || await prisma.businessMember.findMany({
           where: { businessId: location.businessId },
           select: { userId: true }
         });
