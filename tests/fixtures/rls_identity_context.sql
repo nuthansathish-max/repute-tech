@@ -660,6 +660,55 @@ CREATE POLICY admin_push_subscription_expired_delete
 GRANT SELECT ("endpoint"), DELETE ON public."AdminPushSubscription" TO repute_app_runtime;
 
 
+-- A separate worker may fan out Admin push events, but only to active Admins
+-- with enabled subscriptions. It cannot inspect or mutate the delivery outbox.
+CREATE POLICY admin_push_enqueue_access_select
+  ON public."AdminAccess"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'admin_push_enqueue'
+    AND private.worker_has_scope('AdminPushEnqueue')
+    AND "isActive" = TRUE
+    AND "role" IN ('ADMIN','SUPER_ADMIN')
+  );
+GRANT SELECT ("userId","isActive","role")
+  ON public."AdminAccess" TO repute_app_runtime;
+
+CREATE POLICY admin_push_enqueue_subscription_select
+  ON public."AdminPushSubscription"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'admin_push_enqueue'
+    AND private.worker_has_scope('AdminPushEnqueue')
+    AND "enabled" = TRUE
+  );
+GRANT SELECT ("userId","endpoint","p256dh","auth","enabled")
+  ON public."AdminPushSubscription" TO repute_app_runtime;
+
+CREATE POLICY admin_push_enqueue_delivery_insert
+  ON public."AdminPushDelivery"
+  FOR INSERT TO repute_app_runtime
+  WITH CHECK (
+    private.current_worker_name() = 'admin_push_enqueue'
+    AND private.worker_has_scope('AdminPushEnqueue')
+    AND EXISTS (
+      SELECT 1
+        FROM public."AdminPushSubscription" AS subscription
+        JOIN public."AdminAccess" AS access
+          ON access."userId" = subscription."userId"
+       WHERE subscription."userId" = public."AdminPushDelivery"."userId"
+         AND subscription."endpoint" = public."AdminPushDelivery"."endpoint"
+         AND subscription."p256dh" = public."AdminPushDelivery"."p256dh"
+         AND subscription."auth" = public."AdminPushDelivery"."auth"
+         AND subscription."enabled" = TRUE
+         AND access."isActive" = TRUE
+         AND access."role" IN ('ADMIN','SUPER_ADMIN')
+    )
+  );
+GRANT INSERT ("id","eventKey","userId","endpoint","p256dh","auth","payload")
+  ON public."AdminPushDelivery" TO repute_app_runtime;
+
+
 -- Minimal production-shaped review-sync tables for the disposable policy proof.
 ALTER TABLE public."BusinessMember"
   ADD COLUMN IF NOT EXISTS "userId" TEXT,
