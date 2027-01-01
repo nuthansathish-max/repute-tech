@@ -1240,3 +1240,22 @@ Phase 1 remains incomplete. Further request-side RLS coverage is still needed fo
 The Admin tenant-detail route now supports an opt-in `RLS_ADMIN_TENANT_DETAIL_ENABLED` path through `private.get_admin_business_detail(businessId)`. The helper independently checks `TENANTS_VIEW` / `TENANTS_MANAGE`, binds child reads to the requested tenant, and assembles the existing detail response from allowlisted Business, BusinessDetails, Location, BusinessMember/User, Subscription, PlanRequest, Customer, CustomerInteraction and Order columns. Child interaction visibility is derived through Customer, and customer order counts additionally require the Order business ID to match the requested tenant.
 
 The helper, policies and column grants are currently in the disposable PostgreSQL fixture only. Tests now cover Super Admin and delegated tenant-view success, inactive Admin denial, missing-tenant handling, customer/order/revenue/plan/activity response shape, cross-tenant data exclusion, and direct request-role read denial. The route remains on its existing Prisma path unless the separate flag is explicitly enabled; the flag remains off. No production migration, DB role/grant/policy, signing key, Render setting, merge or deployment was changed.
+
+
+### Restored testing Supabase catalog audit (2027-01-01)
+
+The isolated testing project `reputetech-admin-testing` (ref `kteoyixrmhdbjepixeyp`, region `ap-south-1`) reached `ACTIVE_HEALTHY` after the previously accepted restore request. A read-only catalog audit was completed; no SQL writes, schema changes, grants, policies, or RLS toggles were applied.
+
+Observed catalog:
+- `list_tables` across all non-system schemas returned 80 tables across `auth`, `vault`, `storage`, `realtime`, `public`, and `supabase_migrations`.
+- The `public` schema contains 38 tables. 37 have RLS disabled; only `AdminPasswordReset` has RLS enabled. No policies were returned from `pg_policies` for any schema.
+- The public tables are owned by `postgres`; none has FORCE ROW LEVEL SECURITY enabled.
+- Effective table privilege checks for `anon` and `authenticated` returned false for SELECT and INSERT on every public table checked. `service_role` has broad table privileges. Therefore the Supabase table-inspection advisory that labels all 37 RLS-disabled tables “fully exposed” is more severe than the observed current table ACLs support: RLS is disabled, which is a serious latent protection gap, but this audit did not find anon/authenticated direct table SELECT/INSERT grants. Recheck all operations and API paths before any exposure conclusion.
+- The `private` schema does not exist. The custom roles `repute_app_runtime` and `rls_context_owner` are absent. No private-schema helper functions were found. The fixture-only SECURITY DEFINER helper design therefore cannot be enabled against this database yet.
+- Migration history contains only `20261223133454_admin_password_recovery_tokens`. Its recorded SQL creates `AdminPasswordReset`, enables RLS and revokes all table privileges from `anon` and `authenticated`; no matching policy is present, consistent with the intended server-only access path.
+- `BusinessMember.permissions` exists as non-null JSONB defaulting to `{}`; `Business.adminFeatureFlags` exists. This confirms those previously noted schema details.
+
+Security decision:
+- Keep all runtime RLS feature flags OFF. Do not run the generic “enable RLS on every table” remediation: enabling RLS without designed policies can block legitimate application access, while the current table ACL snapshot already denies anon/authenticated direct table access.
+- Before any migration, map every application connection path and service identity, establish a least-privilege non-owner runtime role, define narrowly scoped policies or SECURITY DEFINER functions for each route family, and test real grants and tenant isolation. The existing export helper remains fixture-only and must be adapted to the actual schema only after the role and function ownership model is designed.
+- This audit is for the testing project only. Production database, Render environment, runtime flags, merge and deployment remain untouched.
