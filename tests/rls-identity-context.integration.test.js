@@ -165,9 +165,9 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(invitationCleanupContextFunction, [{ provolatile: 'v', public_execute_revoked: true }],
       'invitation cleanup context is read dynamically and is not executable by PUBLIC');
     const definerFunctions = await adminPrisma.$queryRawUnsafe(
-      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting', 'get_admin_alert_user_names', 'upsert_admin_alert_action', 'get_admin_webhook_event_bus_summary', 'configure_admin_webhook_endpoint', 'disable_admin_webhook_endpoint', 'get_admin_webhook_test_credentials', 'record_admin_webhook_test_delivery', 'get_admin_audit_logs', 'get_admin_businesses_overview') ORDER BY p.proname"
+      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting', 'get_admin_alert_user_names', 'upsert_admin_alert_action', 'get_admin_webhook_event_bus_summary', 'configure_admin_webhook_endpoint', 'disable_admin_webhook_endpoint', 'get_admin_webhook_test_credentials', 'record_admin_webhook_test_delivery', 'get_admin_audit_logs', 'get_admin_businesses_overview', 'get_admin_plan_catalog') ORDER BY p.proname"
     );
-    assert.equal(definerFunctions.length, 17, 'all expected SECURITY DEFINER helpers exist');
+    assert.equal(definerFunctions.length, 18, 'all expected SECURITY DEFINER helpers exist');
     const permissionDeleteHelpers = await adminPrisma.$queryRawUnsafe(
       `SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.prosecdef = TRUE AND pg_get_functiondef(p.oid) ILIKE '%DELETE FROM public."AdminPermission"%' ORDER BY p.proname`
     );
@@ -430,6 +430,10 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."PlanRequest" ("id","businessId","isCustom","status") VALUES ($1,$2,FALSE,$3)',
       'admin-overview-pending-request', 'platform-trial-business-a', 'PENDING'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."PlanCatalog" ("id","code","name","price","billingInterval","description","features","active","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,TRUE,CURRENT_TIMESTAMP)',
+      'rls-plan-catalog-test', 'RLS-TEST', 'RLS Test Plan', 123, 'MONTH', 'Disposable RLS test plan', JSON.stringify({ AI: true, QR: false })
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."AdminAnnouncement" ("id","title","message","audience","businessIds","status","publishAt","expiresAt") VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8)',
