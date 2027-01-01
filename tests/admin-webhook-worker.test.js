@@ -154,3 +154,68 @@ test('webhook worker converts a thrown delivery callback into a retryable failur
   assert.equal(failureUpdate.args[0], 'FAILED');
   assert.equal(failureUpdate.args[3], 'network adapter failed');
 });
+
+
+test('webhook event collection deduplicates endpoint/audit pairs and advances the cursor after queueing', async () => {
+  const calls = [];
+  const occurredAt = new Date('2027-01-01T04:00:00.000Z');
+  const prisma = {
+    $queryRawUnsafe: async (query, ...args) => {
+      calls.push({ kind: 'query', query, args });
+      if (query.includes('SELECT "id","url","secret","enabled","lastEventAt"')) {
+        return [{
+          id: 'endpoint-1',
+          url: 'https://hooks.example.test/repute',
+          secret: 'test-secret',
+          enabled: true,
+          lastEventAt: new Date('2027-01-01T03:00:00.000Z')
+        }];
+      }
+      if (query.includes('WITH due AS')) return [];
+      return [];
+    },
+    $executeRawUnsafe: async (query, ...args) => {
+      calls.push({ kind: 'execute', query, args });
+      return 1;
+    },
+    auditLog: {
+      findMany: async query => {
+        calls.push({ kind: 'audit.findMany', query });
+        return [{
+          id: 'audit-1',
+          action: 'ADMIN_CHANGED',
+          createdAt: occurredAt,
+          entity: 'AdminAccess',
+          entityId: 'admin-a',
+          actorUserId: 'owner-a',
+          metadata: { changed: 'role' }
+        }];
+      }
+    }
+  };
+
+  const result = await runAdminWebhookWorker({
+    prisma,
+    request: async () => ({ ok: true, status: 200 }),
+    enqueuePush: async () => ({ queued: 0 }),
+    dispatchPush: async () => ({ processed: 0 })
+  });
+
+  assert.equal(result.eventsQueued, 1);
+  const insert = calls.find(call =>
+    call.kind === 'execute' &&
+    call.query.includes('INSERT INTO "AdminWebhookDelivery"')
+  );
+  assert.ok(insert);
+  assert.match(insert.query, /ON CONFLICT \("endpointId","auditId"\) DO NOTHING/);
+  assert.equal(insert.args[1], 'endpoint-1');
+  assert.equal(insert.args[2], 'audit-1');
+  const cursor = calls.find(call =>
+    call.kind === 'execute' &&
+    call.query.includes('UPDATE "AdminWebhookEndpoint" SET "lastEventAt"')
+  );
+  assert.ok(cursor);
+  assert.equal(cursor.args[0], occurredAt);
+  assert.equal(cursor.args[1], 'endpoint-1');
+  assert.ok(calls.findIndex(call => call === insert) < calls.findIndex(call => call === cursor));
+});
