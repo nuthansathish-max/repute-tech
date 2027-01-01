@@ -769,6 +769,7 @@ CREATE POLICY trial_reminder_delivery_select
   USING (
     private.current_worker_name() = 'trial_reminder'
     AND private.worker_has_scope('TrialReminderDelivery')
+    AND "reminderKey" IN ('TRIAL_D4','TRIAL_D2','TRIAL_D1','TRIAL_D0','TRIAL_EXPIRED')
     AND EXISTS (
       SELECT 1 FROM public."Subscription" AS subscription
        WHERE subscription."businessId" = public."TrialReminderDelivery"."businessId"
@@ -782,6 +783,7 @@ CREATE POLICY trial_reminder_delivery_insert
   WITH CHECK (
     private.current_worker_name() = 'trial_reminder'
     AND private.worker_has_scope('TrialReminderDelivery')
+    AND "reminderKey" IN ('TRIAL_D4','TRIAL_D2','TRIAL_D1','TRIAL_D0','TRIAL_EXPIRED')
     AND EXISTS (
       SELECT 1 FROM public."Subscription" AS subscription
        WHERE subscription."businessId" = public."TrialReminderDelivery"."businessId"
