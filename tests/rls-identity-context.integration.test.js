@@ -145,7 +145,7 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     assert.equal(helperTableOwnership[0]?.count, 0, 'helper owner owns no tables, views, sequences, or partitions');
     const definerFunctions = await adminPrisma.$queryRawUnsafe(
-      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting', 'get_admin_alert_user_names', 'is_active_admin_for_alerts') ORDER BY p.proname"
+      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting', 'get_admin_alert_user_names', 'upsert_admin_alert_action') ORDER BY p.proname"
     );
     assert.equal(definerFunctions.length, 10, 'all expected SECURITY DEFINER helpers exist');
     for (const fn of definerFunctions) {
@@ -665,21 +665,33 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.equal(alertUserNames.find(row => row.id === userB).isActiveAdmin, true);
     assert.equal(alertUserNames.find(row => row.id === existingInviteUser).isActiveAdmin, false);
 
-    const activeAssigneeCheck = await requestDbContext.run({ assertion: validB }, () =>
+    const invalidAlertAssignee = await requestDbContext.run({ assertion: validB }, () =>
       scopedPrisma.$queryRawUnsafe(
-        'SELECT private.is_active_admin_for_alerts($1) AS "active", private.is_active_admin_for_alerts($2) AS "inactive"',
-        userA, existingInviteUser
+        'SELECT private.upsert_admin_alert_action($1,$2,$3,$4) AS "ok"',
+        'INVALID_ASSIGNEE_ALERT', 'OPEN', existingInviteUser, 'inactive assignee'
       )
     );
-    assert.deepEqual(activeAssigneeCheck, [{ active: true, inactive: false }],
-      'alert assignment helper accepts only active Admin accounts');
+    assert.deepEqual(invalidAlertAssignee, [{ ok: false }],
+      'alert write helper refuses assignment to an inactive Admin');
 
-    await requestDbContext.run({ assertion: validB }, () =>
-      scopedPrisma.$executeRawUnsafe(
-        'INSERT INTO public."AdminAlertAction" ("alertKey","status","assignedToUserId","notes","updatedByUserId","updatedAt") VALUES ($1,$2,$3,$4,$5,CURRENT_TIMESTAMP) ON CONFLICT ("alertKey") DO UPDATE SET "status"=EXCLUDED."status","assignedToUserId"=EXCLUDED."assignedToUserId","notes"=EXCLUDED."notes","updatedByUserId"=EXCLUDED."updatedByUserId","updatedAt"=CURRENT_TIMESTAMP',
-        'NEW_BUSINESS:business-1', 'ACKNOWLEDGED', userA, 'review started', userB
+    await assert.rejects(
+      requestDbContext.run({ assertion: validB }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."AdminAlertAction" ("alertKey","status","assignedToUserId","notes","updatedByUserId") VALUES ($1,$2,$3,$4,$5)',
+          'DIRECT_ALERT_INSERT', 'OPEN', userA, 'must use helper', userB
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'runtime cannot write alert action rows directly'
+    );
+    const upsertAlertAction = await requestDbContext.run({ assertion: validB }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT private.upsert_admin_alert_action($1,$2,$3,$4) AS "ok"',
+        'NEW_BUSINESS:business-1', 'ACKNOWLEDGED', userA, 'review started'
       )
     );
+    assert.deepEqual(upsertAlertAction, [{ ok: true }],
+      'notification manager can update alert state through the restricted helper');
     const updatedAlertAction = await requestDbContext.run({ assertion: validB }, () =>
       scopedPrisma.$queryRawUnsafe(
         'SELECT "status","assignedToUserId","updatedByUserId" FROM public."AdminAlertAction" WHERE "alertKey"=$1',
