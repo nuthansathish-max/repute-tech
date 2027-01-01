@@ -198,6 +198,11 @@ test('signed request identity is verified and transaction-local under a restrict
       'rls-permission-b', 'rls-admin-b', 'TENANTS_VIEW', userA
     );
     await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."AdminPlatformSetting" ("key","value","updatedByUserId") VALUES ($1,$2,$3),($4,$5,$6) ON CONFLICT ("key") DO UPDATE SET "value"=EXCLUDED."value","updatedByUserId"=EXCLUDED."updatedByUserId"',
+      'platformName', 'reputetechs.in', userA,
+      'platformTagline', 'Platform test tagline', userA
+    );
+    await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."Session" ("id", "userId", "tokenHash", "expiresAt") VALUES ($1, $2, $3, $4), ($5, $6, $7, $8), ($9, $10, $11, $12)',
       sessionA,
       userA,
