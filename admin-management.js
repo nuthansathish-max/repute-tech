@@ -2428,7 +2428,7 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
   if(!platformName||platformName.length>80)return res.status(400).json({error:'Platform name must be 1–80 characters.'});
   if(platformTagline.length>160)return res.status(400).json({error:'Platform tagline must be 160 characters or fewer.'});
   for(const [key,value] of [['platformName',platformName],['platformTagline',platformTagline]]){
-   await prisma.$executeRawUnsafe('INSERT INTO "AdminPlatformSetting" ("key","value","updatedByUserId","updatedAt") VALUES ($1,$2,$3,CURRENT_TIMESTAMP) ON CONFLICT ("key") DO UPDATE SET "value"=EXCLUDED."value","updatedByUserId"=EXCLUDED."updatedByUserId","updatedAt"=CURRENT_TIMESTAMP',key,value,user.id);
+   await prisma.$queryRawUnsafe('SELECT private.set_admin_platform_setting($1,$2)',key,value);
   }
   await prisma.auditLog.create({data:{actorUserId:user.id,action:'PLATFORM_SETTINGS_UPDATED',entity:'AdminPlatformSetting',entityId:'platform',metadata:{keys:['platformName','platformTagline']}}});
   res.json({ok:true,message:'Platform settings saved.'});
