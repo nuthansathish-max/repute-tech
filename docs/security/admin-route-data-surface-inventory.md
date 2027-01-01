@@ -152,3 +152,15 @@ The helper-owner fixture policies constrain BusinessDetails, Customer, CustomerI
 The route activation flag is `RLS_ADMIN_TENANT_DETAIL_ENABLED` and remains off. The function and policies currently exist only in the disposable PostgreSQL integration fixture; no production migration has been created or applied. The integration suite now seeds two businesses and asserts the target tenant's detail fields, revenue/customer/order counts, plan history, and activity; verifies cross-business customer/order exclusion; checks delegated `TENANTS_VIEW` success and inactive Admin denial; and verifies direct request-role reads fail closed.
 
 The route's existing Prisma path remains the default until the matching production migration, restricted runtime role, request-signing setup, and test-environment validation are reviewed and explicitly approved.
+
+
+## Admin tenant mutation route review — exact permission and write scope (2027-01-01)
+
+The current route permission map in `admin-access.js` assigns:
+
+- `POST /api/admin/businesses/:businessId/status` → `TENANTS_MANAGE`; updates only the selected Business `isOpen` value and records an audit event.
+- `POST /api/admin/businesses/:businessId/features` → `FEATURE_FLAGS_MANAGE`; reads and updates the selected Business `adminFeatureFlags` JSON, may update that tenant's WhatsApp connection status, and records an audit event.
+- `POST /api/admin/businesses/:businessId/reset-password` → `TENANTS_MANAGE`; finds owner members for the selected business, changes those users' password hashes, revokes their other sessions, and records an audit event in one Prisma transaction.
+- `POST /api/admin/businesses/:businessId/delete` remains a 410 tombstone; direct deletion is disabled and the separate Dangerous Actions approval flow is required.
+
+The permission mapping is covered by `tests/admin-access.test.js`. These handlers still perform their data writes through the normal Prisma path; the tenant-detail helper does not protect them. The next RLS implementation tranche must add dedicated permission-rechecking, business-ID-bound mutation helpers and positive/negative disposable PostgreSQL tests before any runtime flag is enabled. Password reset must be treated separately because it crosses from Business ownership into User and Session rows: the helper must derive owner IDs from the requested tenant and preserve session revocation/audit atomicity. Do not broaden the tenant-detail read helper to perform writes.
