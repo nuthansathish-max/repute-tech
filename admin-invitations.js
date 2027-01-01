@@ -390,7 +390,7 @@ function install(app) {
       const signedIn = await getSessionUser(req, 'rp_session');
       if (existing && (!signedIn || signedIn.id !== existing.id)) return res.status(401).json({ error: 'Sign in to your existing account using the invited email, then accept again.' });
       if ((!existing || !existing.passwordHash) && password.length < 12) return res.status(400).json({ error: 'Use a password with at least 12 characters.' });
-      const rlsInvitationBootstrapEnabled = process.env.RLS_REQUEST_CONTEXT_ENABLED === 'true';
+
       const invitationSessionToken = existing ? null : randomToken();
       const invitationSessionExpiresAt = invitationSessionToken ? new Date(Date.now() + 14 * 864e5) : null;
       const user = await prisma.$transaction(async tx => {
