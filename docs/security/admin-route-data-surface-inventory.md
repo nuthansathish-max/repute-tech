@@ -45,3 +45,20 @@ This is a source-level inventory of Prisma model and raw-table families touched 
 The worker-specific rows and actions have disposable PostgreSQL positive/negative tests recorded in `docs/security/rls-table-access-inventory.md`. The request-side Admin route map and permission gates are recorded in `docs/security/admin-route-permission-inventory.md`.
 
 This data-surface inventory is not a complete exact-column policy specification. The next pass must derive each query's SELECT columns, mutation columns, tenant relationship and transaction boundary from the source, then add disposable positive/negative tests. Do not generate or apply production grants/policies from this table alone.
+
+
+## Exact request-side columns observed for the remaining high-risk routes
+
+### Webhook event bus
+
+- `GET /api/admin/webhooks-event-bus`: reads `AuditLog` count by `createdAt` and the latest 25 full AuditLog records; reads endpoint `id,url,enabled`; reads delivery `eventType,status,attempts,responseCode,error,createdAt`; computes retry count using delivery `endpointId,status,nextAttemptAt` joined to endpoint `id,enabled`; then reads actor `User.id,name,email` for AuditLog actor IDs. The current Prisma `findMany` has no `select`, so it returns all AuditLog model fields to the server route even though the UI uses only a subset. Tighten this to an explicit select before enabling request RLS.
+- `POST /api/admin/webhooks-event-bus/config`: reads endpoint `id,secret`, preserves the old secret when the request leaves it blank, and upserts `id,url,secret,enabled,lastEventAt,updatedAt`. The secret must not be granted to ordinary WEBHOOKS_VIEW request sessions.
+- `POST /api/admin/webhooks-event-bus/disable`: updates `enabled,updatedAt` for enabled endpoints.
+- `POST /api/admin/webhooks-event-bus/test`: reads `id,url,secret` for the enabled endpoint, sends the signed test payload, then inserts delivery `id,endpointId,auditId,eventType,payload,status,attempts,responseCode,error,deliveredAt`.
+- Required design: safe dashboard-summary helper; separate manage-only secret/config helper; exact request write policy; worker-only delivery payload/secret access. Current fixture policies prove worker isolation only, not these request routes.
+
+### Alert handling
+
+- `GET /api/admin/alert-actions`: reads `AdminAlertAction.alertKey,status,assignedToUserId,notes,updatedByUserId,updatedAt`; reads active `AdminAccess.userId`; reads `User.id,name,email` for active assignees and historical actors. Permission is `NOTIFICATIONS_VIEW`.
+- `POST /api/admin/alert-actions`: reads `User.id,role` and active AdminAccess/permission state for an assignee; upserts `AdminAlertAction.alertKey,status,assignedToUserId,notes,updatedByUserId,updatedAt`; inserts `AuditLog.actorUserId,action,entity,entityId,metadata`. Permission is `NOTIFICATIONS_MANAGE`.
+- Required design: permission-scoped active Admin roster and actor-name lookup; assignee validation that does not expose other Admin permission rows; action-key-bound upsert helper; exact audit insert policy. Current fixture does not yet prove these request routes.
