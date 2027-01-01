@@ -1136,6 +1136,7 @@ CREATE POLICY admin_webhook_endpoint_select
   USING (
     private.current_worker_name() = 'admin_webhook'
     AND private.worker_has_scope('AdminWebhookDelivery')
+    AND "enabled" = TRUE
   );
 CREATE POLICY admin_webhook_endpoint_update
   ON public."AdminWebhookEndpoint"
@@ -1143,10 +1144,12 @@ CREATE POLICY admin_webhook_endpoint_update
   USING (
     private.current_worker_name() = 'admin_webhook'
     AND private.worker_has_scope('AdminWebhookDelivery')
+    AND "enabled" = TRUE
   )
   WITH CHECK (
     private.current_worker_name() = 'admin_webhook'
     AND private.worker_has_scope('AdminWebhookDelivery')
+    AND "enabled" = TRUE
   );
 GRANT SELECT ("id","url","secret","enabled","lastEventAt"),
       UPDATE ("lastEventAt","updatedAt")
