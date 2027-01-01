@@ -409,6 +409,18 @@ test('signed request identity is verified and transaction-local under a restrict
       'platform-trial-business-c', 'Cafe Active', 'CAFE'
     );
     await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."User" ("id","passwordHash") VALUES ($1,$2)',
+      'review-owner-b', 'e'.repeat(32) + ':' + 'f'.repeat(128)
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."BusinessMember" ("id","userId","businessId","role","permissions") VALUES ($1,$2,$3,$4,$5::jsonb)',
+      'review-member-b-owner', 'review-owner-b', 'platform-trial-business-a', 'OWNER', '{}'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."Session" ("id","userId","tokenHash","expiresAt") VALUES ($1,$2,$3,$4)',
+      'review-owner-b-session', 'review-owner-b', 'f'.repeat(64), new Date(Date.now() + 86400000)
+    );
+    await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."Subscription" ("id","businessId","status","trialEndsAt") VALUES ($1,$2,$3,$4),($5,$6,$7,$8),($9,$10,$11,$12)',
       'platform-trial-sub-a', 'platform-trial-business-a', 'TRIAL', new Date(Date.now() + 12 * 3600_000),
       'platform-trial-sub-b', 'platform-trial-business-b', 'TRIAL', new Date(Date.now() + 72 * 3600_000),
@@ -2135,6 +2147,24 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     assert.equal(ownerResetAudit[0]?.action, 'ADMIN_OWNER_PASSWORD_CHANGED');
     assert.equal(ownerResetAudit[0]?.entityId, 'review-business-a');
+    const otherTenantOwner = await adminPrisma.$queryRawUnsafe(
+      'SELECT "passwordHash" FROM public."User" WHERE "id" = $1', 'review-owner-b'
+    );
+    assert.equal(otherTenantOwner[0]?.passwordHash, 'e'.repeat(32) + ':' + 'f'.repeat(128),
+      'password reset does not change an owner belonging to another business');
+    const otherTenantSessions = await adminPrisma.$queryRawUnsafe(
+      'SELECT "id" FROM public."Session" WHERE "userId" = $1', 'review-owner-b'
+    );
+    assert.deepEqual(otherTenantSessions, [{ id: 'review-owner-b-session' }],
+      'password reset does not revoke sessions for another business owner');
+    const businessWithoutOwner = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT private.reset_admin_business_owner_password($1,$2,$3,$4) AS "data"',
+        'platform-trial-business-b', ownerPasswordHash, ownerKeepSessionHash, 'no-owner-password-audit'
+      )
+    );
+    assert.equal(businessWithoutOwner[0]?.data?.ownerCount, 0,
+      'password helper reports a business with no owner without changing another tenant');
     const missingOwnerReset = await requestDbContext.run({ assertion: validA }, () =>
       scopedPrisma.$queryRawUnsafe(
         'SELECT private.reset_admin_business_owner_password($1,$2,$3,$4) AS "data"',
