@@ -1058,3 +1058,12 @@ The disposable RLS integration fixture now tests the real `Subscription`, `Busin
 The full Admin security workflow passed this proof on commit `ea6d036f5fc80a5d9f319de0ba2e54001fe83ada` (run `53091843273`, 2027-01-01). The review sync query minimization and fallback tests also pass in the same workflow.
 
 This remains disposable fixture verification. The trial reminder worker still runs with the shared Prisma client in the app runtime; no signed worker assertion or production RLS policy was activated.
+
+
+### Announcement publisher least-privilege worker proof (2027-01-01)
+
+The announcement publisher's row-lock query now selects only the announcement fields needed to publish and deduplicate notifications, rather than `SELECT *`. The disposable RLS fixture grants the announcement worker read access only to the audience-selection fields it needs across Business, Subscription, PlanRequest and owner BusinessMember rows. It can read only announcement notification identifiers/recipient relationship fields and create announcement notifications for matching business owners. It cannot edit announcement content, create or delete announcements, mutate subscriptions or plan requests, or read unrelated notification types.
+
+The integration test verifies scheduled announcement lookup, the permitted publication-state update, audience lookup columns, owner-only recipient targeting, notification idempotency visibility and denial of unrelated notification reads/writes. The complete Admin security workflow passed on commit `0b5578b96ee82ce0c6d6eee16edcae3a7657f5bd` (run `53092395517`, 2027-01-01), including signed RLS identity, Admin RBAC, public order route registration, tenant authorization, authentication feedback, and security/error-page checks.
+
+This is still disposable fixture proof and query-shape preparation. The announcement scheduler has not been switched to a signed worker assertion in the application runtime, and no production RLS policy or database grant has been activated.
