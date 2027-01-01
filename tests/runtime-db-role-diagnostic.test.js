@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { PrismaClient } from '@prisma/client';
 import { inspectRuntimeDatabaseRole } from '../runtime-db-role-diagnostic.js';
 
 function prismaReturning(row) {
@@ -56,4 +57,21 @@ test('runtime role diagnostic rejects malformed query results and missing Prisma
     inspectRuntimeDatabaseRole({ $queryRaw: async () => [] }),
     /unexpected result/
   );
+});
+
+test('runtime role diagnostic executes its catalog query against disposable PostgreSQL', { skip: process.env.RUN_RUNTIME_ROLE_DB_TEST !== 'true' }, async () => {
+  const url = process.env.MIGRATION_DATABASE_URL;
+  assert.ok(url, 'MIGRATION_DATABASE_URL is required');
+  const prisma = new PrismaClient({ datasources: { db: { url } } });
+  try {
+    const report = await inspectRuntimeDatabaseRole(prisma);
+    assert.equal(report.currentUser, 'postgres');
+    assert.equal(report.isSuperuser, true);
+    assert.equal(report.safeForRestrictedRls, false);
+    assert.equal(report.privateSchemaExists, true);
+    assert.equal(report.publicQrResolverExists, true);
+    assert.equal(report.canExecutePublicQrResolver, true);
+  } finally {
+    await prisma.$disconnect();
+  }
 });
