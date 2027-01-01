@@ -43,7 +43,7 @@ async function scanPlatformTrialEndingAlertsInternal({
 export function startPlatformTrialAlertScheduler({
   prisma,
   intervalMinutes,
-  enqueuePush = queueAdminPushEvent
+  enqueuePush = queueAdminPushEventFromWorker
 } = {}) {
   const parsedMinutes = Number(intervalMinutes ?? process.env.REVIEW_SYNC_INTERVAL_MINUTES ?? 30);
   const minutes = Number.isFinite(parsedMinutes) && parsedMinutes > 0 ? Math.max(5, parsedMinutes) : 30;
