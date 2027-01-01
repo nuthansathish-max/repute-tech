@@ -890,3 +890,19 @@ The disposable PostgreSQL run `53088792856` passed the expanded signed RLS ident
 These are source/test preparation changes only. The active schedulers still receive the shared Prisma client; they do not yet create and run inside their own short-lived signed worker assertions. The webhook worker's default push callbacks still use the shared client, so the enqueue and delivery contexts must be separated before a worker assertion is applied. The platform trial alert scan similarly needs an explicit trusted push-enqueue handoff. Review synchronization still needs its nested Google token/Review/Notification operations fully mapped and isolated. Cross-process PostgreSQL concurrency tests and the announcement expiry/idempotency race tests also remain required.
 
 No production database, secret, environment setting, merge, or deployment was changed. All runtime code changes described here remain on the isolated preparation branch only.
+
+
+### Admin push delivery isolation tranche (2027-01-01)
+
+The Admin push path has now been split into separate capabilities:
+
+- `queueAdminPushEvent()` is request-side enqueue only. It validates eligible recipients using active `AdminAccess` rows and enabled push subscriptions, then inserts deduplicated `AdminPushDelivery` outbox rows. It no longer sends pushes inline.
+- `admin-push-worker.js` owns delivery passes and delegates only to `dispatchAdminPushQueue()`. The dispatch operation claims due outbox rows, sends Web Push, updates retry/acceptance state, and removes only expired subscriptions after provider 404/410.
+- `admin-management.js` starts the dedicated delivery timer separately from the webhook worker.
+- The webhook worker no longer dispatches the Admin push queue; it only uses the request-side enqueue handoff for a first-failure alert. The dedicated push delivery timer sends that outbox event.
+
+The disposable RLS fixture now also has an `admin_push_delivery` worker identity with the `AdminPushDelivery` scope. Its table/action fixture allows reading/updating its own delivery rows and scoped subscription cleanup, but denies creating arbitrary delivery rows, deleting delivery history, editing subscription endpoints, and deleting another worker's subscription. It cannot read AdminAccess, invitation, customer, or order data through the existing worker-denial checks.
+
+This is still a fixture-level action proof, not a production grant/policy plan. The actual production table/column matrix must be verified against the schema and all helper call paths before worker assertions are wired into runtime. The dedicated push worker currently receives the shared Prisma client; its signed worker context has not been activated.
+
+The Admin push delivery worker tests cover delegation and overlapping-pass prevention. The updated disposable PostgreSQL identity test and complete Admin security workflow must pass on the latest commit before this tranche is treated as verified.
