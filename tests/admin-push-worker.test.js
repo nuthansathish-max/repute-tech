@@ -52,6 +52,8 @@ test('Admin push enqueue uses its dedicated worker identity and request status u
   const management = await readFile(new URL('../admin-management.js', import.meta.url), 'utf8');
   assert.match(push, /export function queueAdminPushEvent\(prisma, event, options = \{\}\)\s*\{\s*return runWithWorkerDbContext\(\{\s*workerName: 'admin_push_enqueue'/s);
   assert.match(push, /export function queueAdminPushEventFromWorker\(prisma, event, options = \{\}\)\s*\{\s*return queueAdminPushEvent\(prisma, event, options\);/s);
-  assert.ok(management.includes("SELECT * FROM private.get_own_admin_push_delivery_status()"));
-  assert.ok(!management.includes('FROM "AdminPushDelivery" WHERE "userId"=$1 ORDER BY'));
+  assert.match(
+    management,
+    /const lastDeliveryQuery=process\.env\.RLS_REQUEST_CONTEXT_ENABLED==='true'[\s\S]*?private\.get_own_admin_push_delivery_status\(\)[\s\S]*?: prisma\.\$queryRawUnsafe\('SELECT "status","createdAt","lastError" FROM "AdminPushDelivery"/
+  );
 });
