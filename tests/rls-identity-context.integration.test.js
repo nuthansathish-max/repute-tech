@@ -271,21 +271,26 @@ test('signed request identity is verified and transaction-local under a restrict
       JSON.stringify({ title: 'Actual push fixture' }), 'PENDING', 0
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO public."User" ("id") VALUES ($1),($2),($3) ON CONFLICT ("id") DO NOTHING',
-      'admin-user-a', 'admin-user-b', 'admin-user-inactive'
-    );
-    await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO public."AdminAccess" ("id","userId","role","isActive") VALUES ($1,$2,$3,TRUE),($4,$5,$6,TRUE),($7,$8,$9,FALSE) ON CONFLICT ("userId") DO UPDATE SET "role"=EXCLUDED."role","isActive"=EXCLUDED."isActive"',
-      'push-enqueue-admin-a', 'admin-user-a', 'ADMIN',
-      'push-enqueue-admin-b', 'admin-user-b', 'SUPER_ADMIN',
-      'push-enqueue-inactive', 'admin-user-inactive', 'ADMIN'
-    );
-    await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO public."AdminPushSubscription" ("id","userId","endpoint","p256dh","auth","enabled") VALUES ($1,$2,$3,$4,$5,TRUE), ($6,$7,$8,$9,$10,TRUE), ($11,$12,$13,$14,$15,FALSE), ($16,$17,$18,$19,$20,TRUE)',
+      'INSERT INTO public."AdminPushSubscription" ("id","userId","endpoint","p256dh","auth","enabled") VALUES ($1,$2,$3,$4,$5,TRUE), ($6,$7,$8,$9,$10,TRUE)',
       'actual-admin-push-subscription', 'admin-user-a', 'https://push.example.test/actual-expired', 'actual-p256dh', 'actual-auth',
-      'actual-unrelated-subscription', 'admin-user-b', 'https://push.example.test/unrelated', 'other-p256dh', 'other-auth',
-      'disabled-admin-push-subscription', 'admin-user-a', 'https://push.example.test/disabled', 'disabled-p256dh', 'disabled-auth',
-      'inactive-admin-push-subscription', 'admin-user-inactive', 'https://push.example.test/inactive', 'inactive-p256dh', 'inactive-auth'
+      'actual-unrelated-subscription', 'admin-user-b', 'https://push.example.test/unrelated', 'other-p256dh', 'other-auth'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."User" ("id") VALUES ($1),($2),($3) ON CONFLICT ("id") DO NOTHING',
+      'push-enqueue-user-a', 'push-enqueue-user-b', 'push-enqueue-user-inactive'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."AdminAccess" ("id","userId","role","isActive") VALUES ($1,$2,$3,TRUE),($4,$5,$6,TRUE),($7,$8,$9,FALSE)',
+      'push-enqueue-admin-a', 'push-enqueue-user-a', 'ADMIN',
+      'push-enqueue-admin-b', 'push-enqueue-user-b', 'SUPER_ADMIN',
+      'push-enqueue-admin-inactive', 'push-enqueue-user-inactive', 'ADMIN'
+    );
+    await adminPrisma.$executeRawUnsafe(
+      'INSERT INTO public."AdminPushSubscription" ("id","userId","endpoint","p256dh","auth","enabled") VALUES ($1,$2,$3,$4,$5,TRUE),($6,$7,$8,$9,$10,TRUE),($11,$12,$13,$14,$15,FALSE),($16,$17,$18,$19,$20,TRUE)',
+      'push-enqueue-sub-a', 'push-enqueue-user-a', 'https://push.example.test/enqueue-a', 'enqueue-p256dh-a', 'enqueue-auth-a',
+      'push-enqueue-sub-b', 'push-enqueue-user-b', 'https://push.example.test/enqueue-b', 'enqueue-p256dh-b', 'enqueue-auth-b',
+      'push-enqueue-sub-disabled', 'push-enqueue-user-a', 'https://push.example.test/enqueue-disabled', 'enqueue-p256dh-disabled', 'enqueue-auth-disabled',
+      'push-enqueue-sub-inactive', 'push-enqueue-user-inactive', 'https://push.example.test/enqueue-inactive', 'enqueue-p256dh-inactive', 'enqueue-auth-inactive'
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public."User" ("id") VALUES ($1)',
@@ -1431,10 +1436,10 @@ test('signed request identity is verified and transaction-local under a restrict
         null
       )
     );
-    assert.deepEqual(pushEnqueueRecipients.map(row => row.userId), ['admin-user-a', 'admin-user-b'],
+    assert.deepEqual(pushEnqueueRecipients.map(row => row.userId), ['push-enqueue-user-a', 'push-enqueue-user-b'],
       'push enqueue worker sees only enabled subscriptions belonging to active Admin accounts');
-    assert.equal(pushEnqueueRecipients.some(row => row.endpoint.includes('/disabled')), false);
-    assert.equal(pushEnqueueRecipients.some(row => row.endpoint.includes('/inactive')), false);
+    assert.equal(pushEnqueueRecipients.some(row => row.endpoint.includes('/enqueue-disabled')), false);
+    assert.equal(pushEnqueueRecipients.some(row => row.endpoint.includes('/enqueue-inactive')), false);
 
     for (const [index, recipient] of pushEnqueueRecipients.entries()) {
       await requestDbContext.run({ assertion: adminPushEnqueueWorkerToken }, () =>
@@ -1451,7 +1456,7 @@ test('signed request identity is verified and transaction-local under a restrict
         scopedPrisma.$executeRawUnsafe(
           'INSERT INTO public."AdminPushDelivery" ("id","eventKey","userId","endpoint","p256dh","auth","payload") VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)',
           'worker-enqueue-disabled-subscription', 'WORKER_ENQUEUE_INVALID',
-          'admin-user-a', 'https://push.example.test/disabled', 'disabled-p256dh', 'disabled-auth', '{}'
+          'push-enqueue-user-a', 'https://push.example.test/enqueue-disabled', 'enqueue-p256dh-disabled', 'enqueue-auth-disabled', '{}'
         )
       ),
       /row-level security|not authorized|P2010/i,
@@ -1462,7 +1467,7 @@ test('signed request identity is verified and transaction-local under a restrict
         scopedPrisma.$executeRawUnsafe(
           'INSERT INTO public."AdminPushDelivery" ("id","eventKey","userId","endpoint","p256dh","auth","payload") VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)',
           'worker-enqueue-inactive-admin', 'WORKER_ENQUEUE_INACTIVE',
-          'admin-user-inactive', 'https://push.example.test/inactive', 'inactive-p256dh', 'inactive-auth', '{}'
+          'push-enqueue-user-inactive', 'https://push.example.test/enqueue-inactive', 'enqueue-p256dh-inactive', 'enqueue-auth-inactive', '{}'
         )
       ),
       /row-level security|not authorized|P2010/i,
@@ -2496,8 +2501,9 @@ test('signed request identity is verified and transaction-local under a restrict
     await adminPrisma.$executeRawUnsafe('DELETE FROM public.rls_test_webhook_delivery_claim WHERE "id" = $1', 'webhook-delivery-claim').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushDelivery" WHERE "id" = $1', 'actual-admin-push-delivery').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushDelivery" WHERE "eventKey" = $1', 'WORKER_ENQUEUE_TEST').catch(() => {});
-    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushSubscription" WHERE "id" IN ($1,$2)', 'disabled-admin-push-subscription', 'inactive-admin-push-subscription').catch(() => {});
-    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminAccess" WHERE "userId" = $1', 'admin-user-inactive').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushSubscription" WHERE "id" IN ($1,$2,$3,$4)', 'push-enqueue-sub-a', 'push-enqueue-sub-b', 'push-enqueue-sub-disabled', 'push-enqueue-sub-inactive').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminAccess" WHERE "userId" IN ($1,$2,$3)', 'push-enqueue-user-a', 'push-enqueue-user-b', 'push-enqueue-user-inactive').catch(() => {});
+    await adminPrisma.$executeRawUnsafe('DELETE FROM public."User" WHERE "id" IN ($1,$2,$3)', 'push-enqueue-user-a', 'push-enqueue-user-b', 'push-enqueue-user-inactive').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminPushSubscription" WHERE "id" IN ($1, $2)', 'actual-admin-push-subscription', 'actual-unrelated-subscription').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminWebhookDelivery" WHERE "id" = $1', 'actual-webhook-delivery').catch(() => {});
     await adminPrisma.$executeRawUnsafe('DELETE FROM public."AdminWebhookDelivery" WHERE "id" = $1', 'disabled-webhook-delivery').catch(() => {});
