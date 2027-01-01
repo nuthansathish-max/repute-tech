@@ -30,13 +30,19 @@ test('trial reminder dispatch claims once and creates notifications only for uni
         calls.push({ type: 'subscriptions', query });
         return [{
           businessId: 'business-a',
-          trialEndsAt: '2026-11-30T18:29:59.000Z',
-          business: {
-            id: 'business-a',
-            name: 'Nuthan 2',
-            members: [{ userId: 'owner-a' }, { userId: 'owner-a' }, { userId: '' }, { userId: 'owner-b' }]
-          }
+          trialEndsAt: '2026-11-30T18:29:59.000Z'
         }];
+      }
+    },
+    businessMember: {
+      findMany: async query => {
+        calls.push({ type: 'members', query });
+        return [
+          { businessId: 'business-a', userId: 'owner-a' },
+          { businessId: 'business-a', userId: 'owner-a' },
+          { businessId: 'business-a', userId: '' },
+          { businessId: 'business-a', userId: 'owner-b' }
+        ];
       }
     },
     $transaction: async callback => callback({
@@ -57,6 +63,14 @@ test('trial reminder dispatch claims once and creates notifications only for uni
   assert.deepEqual(result, { businesses: 1, notifications: 2 });
   assert.equal(calls.filter(call => call.type === 'claim').length, 1);
   assert.equal(calls.filter(call => call.type === 'notifications').length, 1);
+  const subscriptionQuery = calls.find(call => call.type === 'subscriptions').query;
+  assert.deepEqual(subscriptionQuery.select, { businessId: true, trialEndsAt: true });
+  assert.equal(subscriptionQuery.include, undefined);
+  const memberQuery = calls.find(call => call.type === 'members').query;
+  assert.deepEqual(memberQuery, {
+    where: { businessId: { in: ['business-a'] }, role: 'OWNER' },
+    select: { businessId: true, userId: true }
+  });
   const notificationCall = calls.find(call => call.type === 'notifications');
   assert.deepEqual(notificationCall.data.map(item => item.userId), ['owner-a', 'owner-b']);
   assert.ok(notificationCall.data.every(item =>
@@ -71,9 +85,11 @@ test('trial reminder dispatch does not notify when the idempotency claim already
     subscription: {
       findMany: async () => [{
         businessId: 'business-a',
-        trialEndsAt: '2026-11-30T18:29:59.000Z',
-        business: { id: 'business-a', members: [{ userId: 'owner-a' }] }
+        trialEndsAt: '2026-11-30T18:29:59.000Z'
       }]
+    },
+    businessMember: {
+      findMany: async () => [{ businessId: 'business-a', userId: 'owner-a' }]
     },
     $transaction: async callback => callback({
       $queryRawUnsafe: async () => [],
@@ -97,9 +113,11 @@ test('trial reminder dispatch skips businesses without owner recipients', async 
     subscription: {
       findMany: async () => [{
         businessId: 'business-no-owner',
-        trialEndsAt: '2026-11-30T18:29:59.000Z',
-        business: { id: 'business-no-owner', members: [] }
+        trialEndsAt: '2026-11-30T18:29:59.000Z'
       }]
+    },
+    businessMember: {
+      findMany: async () => []
     },
     $transaction: async callback => {
       transactions += 1;
