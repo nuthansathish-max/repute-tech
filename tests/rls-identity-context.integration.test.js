@@ -703,6 +703,19 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.equal(alertActionRows.length, 2,
       'Admin with tenant or notification view permission can read alert action state');
     assert.ok(alertActionRows.some(row => row.alertKey === 'NEW_BUSINESS:business-1'));
+    const scopedAlertActions = await requestDbContext.run({ assertion: validB }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT * FROM private.get_admin_alert_actions()')
+    );
+    assert.equal(scopedAlertActions.length, 2,
+      'notification viewer can read alert actions through the permission-scoped summary');
+    assert.ok(scopedAlertActions.every(row => typeof row.updatedBy === 'string'));
+    assert.ok(scopedAlertActions.some(row => row.alertKey === 'NEW_BUSINESS:business-1'));
+    await assert.rejects(
+      requestDbContext.run({ assertion: validInactiveAdmin }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT * FROM private.get_admin_alert_actions()')
+      ),
+      /notification view permission required|permission denied|42501/i,
+      'inactive Admin cannot read alert action summaries');
 
     const alertUserNames = await requestDbContext.run({ assertion: validB }, () =>
       scopedPrisma.$queryRawUnsafe('SELECT * FROM private.get_admin_alert_user_names()')
