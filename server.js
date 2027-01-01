@@ -7,8 +7,8 @@ import { assertRestrictedRlsRuntimeRole, assertWorkerDbContextConfiguration } fr
 
 const requestRlsEnabled = process.env.RLS_REQUEST_CONTEXT_ENABLED === 'true';
 const workerRlsEnabled = process.env.RLS_WORKER_CONTEXT_ENABLED === 'true';
-if (workerRlsEnabled && !requestRlsEnabled) {
-  throw new Error('RLS_WORKER_CONTEXT_ENABLED requires RLS_REQUEST_CONTEXT_ENABLED so all application database traffic uses the restricted role.');
+if (workerRlsEnabled !== requestRlsEnabled) {
+  throw new Error('RLS_REQUEST_CONTEXT_ENABLED and RLS_WORKER_CONTEXT_ENABLED must be enabled together so request and background database traffic use their verified restricted identities.');
 }
 if (requestRlsEnabled) {
   if (Buffer.byteLength(String(process.env.RLS_IDENTITY_HMAC_KEY || ''), 'utf8') < 32) {
