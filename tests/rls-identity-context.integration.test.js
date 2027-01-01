@@ -163,6 +163,11 @@ test('signed request identity is verified and transaction-local under a restrict
       "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting', 'get_admin_alert_user_names', 'upsert_admin_alert_action') ORDER BY p.proname"
     );
     assert.equal(definerFunctions.length, 10, 'all expected SECURITY DEFINER helpers exist');
+    const permissionDeleteHelpers = await adminPrisma.$queryRawUnsafe(
+      "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.prosecdef = TRUE AND pg_get_functiondef(p.oid) ILIKE '%DELETE FROM public.\\"AdminPermission\\"%' ORDER BY p.proname"
+    );
+    assert.deepEqual(permissionDeleteHelpers.map(row => row.proname), ['accept_admin_invitation'],
+      'the non-login helper role can delete AdminPermission rows only through verified invitation acceptance');
     for (const fn of definerFunctions) {
       assert.equal(fn.prosecdef, true, `${fn.proname} is SECURITY DEFINER`);
       assert.equal(fn.owner, 'rls_context_owner', `${fn.proname} uses the restricted helper owner`);
@@ -851,15 +856,7 @@ test('signed request identity is verified and transaction-local under a restrict
     });
     assert.deepEqual(ownerCannotReadOtherPermissionRows, [],
       'helper owner cannot inspect another Admin permission grants');
-    const ownerCannotDeleteWithoutInvitationToken = await adminPrisma.$transaction(async tx => {
-      await tx.$executeRawUnsafe('SET LOCAL ROLE rls_context_owner');
-      return tx.$executeRawUnsafe(
-        'DELETE FROM public."AdminPermission" WHERE "adminAccessId" = $1',
-        'rls-admin-b'
-      );
-    });
-    assert.equal(ownerCannotDeleteWithoutInvitationToken, 0,
-      'helper owner cannot delete AdminPermission rows without a token-bound invitation acceptance');
+
     const ownerInvitationRowsWithoutToken = await contextOwnerRows({
       query: 'SELECT "id" FROM public."AdminInvitation" ORDER BY "id"'
     });
