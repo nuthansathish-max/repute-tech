@@ -1,8 +1,8 @@
-import { queueAdminPushEvent } from './admin-push.js';
+import { queueAdminPushEventFromWorker } from './admin-push.js';
 
 export async function scanPlatformTrialEndingAlerts({
   prisma,
-  enqueuePush = queueAdminPushEvent,
+  enqueuePush = queueAdminPushEventFromWorker,
   now = new Date()
 } = {}) {
   if (!prisma) throw new Error('Platform trial alert scan requires a Prisma client.');
