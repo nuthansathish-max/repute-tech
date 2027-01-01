@@ -767,6 +767,113 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(completedFirstClaim, firstClaimRows,
       'only one webhook worker session receives the delivery claim');
 
+    const actualWebhookEndpointRows = await requestDbContext.run({ assertion: webhookWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "id","url","secret","enabled","lastEventAt" FROM public."AdminWebhookEndpoint" WHERE "id" = $1',
+        'actual-webhook-endpoint'
+      )
+    );
+    assert.equal(actualWebhookEndpointRows.length, 1);
+    assert.equal(actualWebhookEndpointRows[0].url, 'https://hooks.example.test/repute');
+    assert.equal(actualWebhookEndpointRows[0].secret, 'webhook-test-secret',
+      'webhook worker can read the signing secret for its enabled endpoint');
+
+    await requestDbContext.run({ assertion: webhookWorkerToken }, () =>
+      scopedPrisma.$executeRawUnsafe(
+        'UPDATE public."AdminWebhookEndpoint" SET "lastEventAt" = CURRENT_TIMESTAMP, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = $1',
+        'actual-webhook-endpoint'
+      )
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: webhookWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'UPDATE public."AdminWebhookEndpoint" SET "secret" = $1 WHERE "id" = $2',
+          'tampered-secret', 'actual-webhook-endpoint'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'webhook worker cannot rotate endpoint secrets'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: webhookWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'UPDATE public."AdminWebhookEndpoint" SET "url" = $1 WHERE "id" = $2',
+          'https://attacker.example.test/', 'actual-webhook-endpoint'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'webhook worker cannot edit endpoint destinations'
+    );
+
+    const actualAuditRows = await requestDbContext.run({ assertion: webhookWorkerToken }, () =>
+      scopedPrisma.$queryRawUnsafe(
+        'SELECT "id","action","entity","entityId","actorUserId","metadata" FROM public."AuditLog" WHERE "id" = $1',
+        'actual-webhook-audit'
+      )
+    );
+    assert.equal(actualAuditRows.length, 1,
+      'webhook worker can read audit events for outbound delivery');
+    await assert.rejects(
+      requestDbContext.run({ assertion: webhookWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public."AuditLog" ("id","action","entity") VALUES ($1,$2,$3)',
+          'forged-webhook-audit', 'ADMIN_CHANGED', 'AdminAccess'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'webhook worker cannot forge audit events'
+    );
+
+    let releaseActualWebhookClaim;
+    let signalActualWebhookClaim;
+    const actualWebhookClaimLocked = new Promise(resolve => { signalActualWebhookClaim = resolve; });
+    const keepActualWebhookClaimOpen = new Promise(resolve => { releaseActualWebhookClaim = resolve; });
+    const claimActualWebhookDelivery = tx => tx.$queryRawUnsafe(
+      `WITH due AS (
+         SELECT d."id"
+           FROM public."AdminWebhookDelivery" AS d
+           JOIN public."AdminWebhookEndpoint" AS e ON e."id" = d."endpointId"
+          WHERE e."enabled" = TRUE
+            AND d."status" IN ('PENDING','FAILED')
+            AND d."nextAttemptAt" <= CURRENT_TIMESTAMP
+          ORDER BY d."createdAt" ASC
+          LIMIT 1
+          FOR UPDATE OF d SKIP LOCKED
+       )
+       UPDATE public."AdminWebhookDelivery" AS d
+          SET "status" = 'SENDING', "updatedAt" = CURRENT_TIMESTAMP
+         FROM due, public."AdminWebhookEndpoint" AS e
+        WHERE d."id" = due."id"
+          AND e."id" = d."endpointId"
+          AND e."enabled" = TRUE
+       RETURNING d."id", d."endpointId", d."eventType", d."payload", d."attempts",
+                 e."url", e."secret"`
+    );
+    const firstActualWebhookClaim = requestDbContext.run({ assertion: webhookWorkerToken }, () =>
+      scopedPrisma.$transaction(async tx => {
+        const rows = await claimActualWebhookDelivery(tx);
+        signalActualWebhookClaim(rows);
+        await keepActualWebhookClaimOpen;
+        return rows;
+      })
+    );
+    const firstActualWebhookRows = await actualWebhookClaimLocked;
+    try {
+      assert.equal(firstActualWebhookRows.length, 1,
+        'first webhook worker transaction claims one real delivery row');
+      assert.equal(firstActualWebhookRows[0].id, 'actual-webhook-delivery');
+      assert.equal(firstActualWebhookRows[0].url, 'https://hooks.example.test/repute');
+      assert.equal(firstActualWebhookRows[0].secret, 'webhook-test-secret');
+      const secondActualWebhookRows = await requestDbContext.run({ assertion: webhookWorkerToken }, () =>
+        scopedPrisma.$transaction(tx => claimActualWebhookDelivery(tx))
+      );
+      assert.deepEqual(secondActualWebhookRows, [],
+        'second independent transaction cannot claim the same real webhook delivery');
+    } finally {
+      releaseActualWebhookClaim();
+    }
+    await firstActualWebhookClaim;
+
     const actualPushRows = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
       scopedPrisma.$queryRawUnsafe(
         'SELECT "id","userId","endpoint","status","attempts" FROM public."AdminPushDelivery" WHERE "id" = $1',
