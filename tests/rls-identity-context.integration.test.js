@@ -514,6 +514,40 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(platformWorkerCannotReadAnnouncementRows, [],
       'platform trial alert worker cannot read the announcement publisher resource');
 
+    await assert.rejects(
+      requestDbContext.run({ assertion: platformTrialWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_platform_trial_resource ("id", "worker_name", "body") VALUES ($1, $2, $3)',
+          'platform-trial-write',
+          'platform_trial_alert',
+          'read-only worker must not insert'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'platform trial alert worker cannot insert into its read-only resource'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: platformTrialWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'UPDATE public.rls_test_platform_trial_resource SET body = $1 WHERE id = $2',
+          'read-only worker must not update',
+          'platform-trial-row'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'platform trial alert worker cannot update its read-only resource'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: platformTrialWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'DELETE FROM public.rls_test_platform_trial_resource WHERE id = $1',
+          'platform-trial-row'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'platform trial alert worker cannot delete its read-only resource'
+    );
+
     const trialWorkerClaims = await requestDbContext.run({ assertion: workerToken }, () =>
       scopedPrisma.$queryRawUnsafe(
         'SELECT private.current_worker_name() AS worker_name, private.worker_has_scope($1) AS allowed_scope, private.worker_has_scope($2) AS denied_scope',
