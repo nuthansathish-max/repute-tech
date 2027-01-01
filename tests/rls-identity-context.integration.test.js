@@ -147,8 +147,8 @@ test('signed request identity is verified and transaction-local under a restrict
     const helperUserColumnGrants = await adminPrisma.$queryRawUnsafe(
       "SELECT column_name FROM information_schema.column_privileges WHERE table_schema = 'public' AND table_name = 'User' AND grantee = 'rls_context_owner' AND privilege_type = 'SELECT' ORDER BY column_name"
     );
-    assert.deepEqual(helperUserColumnGrants.map(row => row.column_name), ['email', 'id', 'name'],
-      'helper owner can read only the User columns required for invitation email matching and Admin alert names');
+    assert.deepEqual(helperUserColumnGrants.map(row => row.column_name), ['createdAt', 'email', 'id', 'name', 'role'],
+      'helper owner can read only the User columns required for invitation matching, Admin alert names, and tenant member summaries');
     const helperPermissionColumnGrants = await adminPrisma.$queryRawUnsafe(
       "SELECT column_name FROM information_schema.column_privileges WHERE table_schema = 'public' AND table_name = 'AdminPermission' AND grantee = 'rls_context_owner' AND privilege_type = 'SELECT' ORDER BY column_name"
     );
