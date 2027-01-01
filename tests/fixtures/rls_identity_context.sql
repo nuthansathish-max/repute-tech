@@ -1818,6 +1818,20 @@ GRANT INSERT ON public."AdminInvitation" TO repute_app_runtime;
 GRANT UPDATE ("status", "acceptedUserId", "acceptedAt", "revokedAt", "updatedAt")
   ON public."AdminInvitation" TO repute_app_runtime;
 GRANT SELECT, UPDATE ON public."AdminInvitation" TO rls_context_owner;
+CREATE POLICY session_invitation_bootstrap_insert
+  ON public."Session"
+  FOR INSERT TO rls_context_owner
+  WITH CHECK (
+    current_user = 'rls_context_owner'
+    AND "tokenHash" = current_setting('app.session_bootstrap_token_hash', TRUE)
+    AND EXISTS (
+      SELECT 1 FROM public."AdminInvitation" AS invitation
+       WHERE invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
+         AND invitation."status" = 'ACCEPTED'
+         AND invitation."acceptedUserId" = public."Session"."userId"
+    )
+  );
+GRANT INSERT ON public."Session" TO rls_context_owner;
 
 -- Token-scoped invitation helpers may create only a pending Admin row and clear its old grants.
 CREATE POLICY rls_admin_access_invitation_bootstrap_read
@@ -1980,11 +1994,49 @@ BEGIN
 END;
 $function$;
 
+CREATE OR REPLACE FUNCTION private.create_invitation_session(
+  p_invitation_token_hash TEXT,
+  p_user_id TEXT,
+  p_session_id TEXT,
+  p_session_token_hash TEXT,
+  p_expires_at TIMESTAMP(3)
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+BEGIN
+  PERFORM set_config('app.admin_invitation_token_hash', p_invitation_token_hash, TRUE);
+  PERFORM set_config('app.session_bootstrap_token_hash', p_session_token_hash, TRUE);
+  IF p_user_id IS NULL OR length(p_user_id) = 0
+     OR p_session_id IS NULL OR length(p_session_id) = 0
+     OR p_session_token_hash IS NULL OR length(p_session_token_hash) <> 64
+     OR p_expires_at <= CURRENT_TIMESTAMP
+     OR p_expires_at > CURRENT_TIMESTAMP + INTERVAL '14 days'
+     OR NOT EXISTS (
+       SELECT 1 FROM public."AdminInvitation" AS invitation
+        WHERE invitation."tokenHash" = p_invitation_token_hash
+          AND invitation."status" = 'ACCEPTED'
+          AND invitation."acceptedUserId" = p_user_id
+     ) THEN
+    RETURN FALSE;
+  END IF;
+  INSERT INTO public."Session" ("id","userId","tokenHash","expiresAt")
+  VALUES (p_session_id,p_user_id,p_session_token_hash,p_expires_at);
+  RETURN TRUE;
+END;
+$function$;
+
 ALTER FUNCTION private.lookup_admin_invitation(TEXT) OWNER TO rls_context_owner;
 ALTER FUNCTION private.accept_admin_invitation(TEXT, TEXT, TEXT) OWNER TO rls_context_owner;
+ALTER FUNCTION private.create_invitation_session(TEXT, TEXT, TEXT, TEXT, TIMESTAMP(3)) OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.lookup_admin_invitation(TEXT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION private.accept_admin_invitation(TEXT, TEXT, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION private.create_invitation_session(TEXT, TEXT, TEXT, TEXT, TIMESTAMP(3)) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.lookup_admin_invitation(TEXT) TO repute_app_runtime;
 GRANT EXECUTE ON FUNCTION private.accept_admin_invitation(TEXT, TEXT, TEXT) TO repute_app_runtime;
+GRANT EXECUTE ON FUNCTION private.create_invitation_session(TEXT, TEXT, TEXT, TEXT, TIMESTAMP(3)) TO repute_app_runtime;
 
 
