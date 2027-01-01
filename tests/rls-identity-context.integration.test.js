@@ -861,8 +861,10 @@ test('signed request identity is verified and transaction-local under a restrict
         'review-business-a'
       )
     );
-    assert.deepEqual(reviewMemberRows, [{ userId: 'review-owner-a' }],
-      'review worker can read recipient user IDs only for businesses with linked Google locations');
+    assert.deepEqual(reviewMemberRows, [
+      { userId: 'review-owner-a' },
+      { userId: 'review-staff-a' }
+    ], 'review worker can read member recipient IDs only for businesses with linked Google locations');
 
     await requestDbContext.run({ assertion: reviewWorkerToken }, () =>
       scopedPrisma.$executeRawUnsafe(
