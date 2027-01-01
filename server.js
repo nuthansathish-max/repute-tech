@@ -14,7 +14,7 @@ if (requestRlsEnabled) {
   if (Buffer.byteLength(String(process.env.RLS_IDENTITY_HMAC_KEY || ''), 'utf8') < 32) {
     throw new Error('RLS_IDENTITY_HMAC_KEY must contain at least 32 bytes when request RLS is enabled.');
   }
-  await assertRestrictedRlsRuntimeRole(prisma);
+  await assertRestrictedRlsRuntimeRole(prisma, { workerEnabled: workerRlsEnabled });
 }
 if (workerRlsEnabled) assertWorkerDbContextConfiguration();
 
