@@ -162,3 +162,25 @@ The following models have no direct tenant foreign key in the live catalog and n
 ### Next implementation gate
 
 Do not bulk-enable RLS. First reconcile the 8 Prisma/database model gaps, verify the real app's connection identity and whether any code uses `service_role`, and design a restricted runtime role plus separate helper-owner/worker roles. Then implement one route family at a time with explicit column grants, relationship-bound policies/helpers, and positive/negative tests against this actual testing schema. No schema, role, grant or policy writes were made during this audit.
+
+
+### Application runtime identity preflight (source-verified)
+
+The configured production entrypoint imports the shared Prisma singleton from `db.js`; Prisma obtains its connection through `DATABASE_URL`, and `db-pool.js` normalizes Supabase pooler URLs to transaction pooler port 6543. The repository does not contain a committed Render environment manifest, so the actual testing service's database login role cannot be inferred from source or from the Supabase SQL editor's own `current_user`.
+
+When both `RLS_REQUEST_CONTEXT_ENABLED` and `RLS_WORKER_CONTEXT_ENABLED` are enabled, `server.js` runs `assertRestrictedRlsRuntimeRole()` before importing Admin modules that start workers. That preflight rejects a superuser, a `BYPASSRLS` role, or a role that owns public tables. It also requires these exact database helpers:
+- `private.assertion_claims()`
+- `private.lookup_session_identity(text)`
+- `private.current_request_user_id()`
+- `private.current_admin_role()`
+- `private.current_admin_has_permission(text)`
+- `private.lookup_admin_invitation(text)`
+- `private.accept_admin_invitation(text,text,text,text)`
+- `private.create_invitation_session(text,text,text,text,timestamp with time zone)`
+- `private.get_own_admin_push_delivery_status()`
+- `private.set_admin_platform_setting(text,text)`
+- `private.get_admin_alert_user_names()`
+- `private.upsert_admin_alert_action(text,text,text,text)`
+- When worker context is enabled: `private.current_worker_name()` and `private.worker_has_scope(text)`.
+
+The restored testing catalog currently has none of these functions, no `private` schema, and no restricted runtime/helper-owner roles. Therefore the RLS request/worker startup preflight cannot pass in this project yet. Keep both context flags OFF until the roles, signed identity functions, helper set, exact grants and route/worker policies are installed and integration-tested. Do not inspect or copy Render secret values to determine the role; use a controlled, non-secret role-name verification path when the testing service is ready.
