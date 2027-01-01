@@ -75,6 +75,42 @@ test('Admin push enqueue writes the outbox without directly dispatching deliveri
   }
 });
 
+test('Admin push enqueue treats concurrent unique-key conflicts as already queued', async () => {
+  const previousPublic = process.env.VAPID_PUBLIC_KEY;
+  const previousPrivate = process.env.VAPID_PRIVATE_KEY;
+  process.env.VAPID_PUBLIC_KEY = 'public-test-key';
+  process.env.VAPID_PRIVATE_KEY = 'private-test-key';
+  let insertIndex = 0;
+  const prisma = {
+    $queryRawUnsafe: async () => [
+      { userId: 'admin-user-a', endpoint: 'https://push.example.test/a', p256dh: 'p-a', auth: 'a-a' },
+      { userId: 'admin-user-b', endpoint: 'https://push.example.test/b', p256dh: 'p-b', auth: 'a-b' }
+    ],
+    $executeRawUnsafe: async () => {
+      insertIndex += 1;
+      if (insertIndex === 1) {
+        const duplicate = new Error('Raw query failed. Code: 23505. Message: duplicate key value violates unique constraint');
+        duplicate.code = 'P2010';
+        throw duplicate;
+      }
+      return 1;
+    }
+  };
+  try {
+    const result = await queueAdminPushEvent(prisma, {
+      eventKey: 'TEST:CONCURRENT-OUTBOX',
+      title: 'Concurrent outbox test'
+    });
+    assert.equal(insertIndex, 2);
+    assert.equal(result.queued, 1);
+  } finally {
+    if (previousPublic === undefined) delete process.env.VAPID_PUBLIC_KEY;
+    else process.env.VAPID_PUBLIC_KEY = previousPublic;
+    if (previousPrivate === undefined) delete process.env.VAPID_PRIVATE_KEY;
+    else process.env.VAPID_PRIVATE_KEY = previousPrivate;
+  }
+});
+
 test('push payloads cannot navigate outside the Repute Tech origin', () => {
   const external = normalizeAdminPushPayload({
     title: 'External URL test',
