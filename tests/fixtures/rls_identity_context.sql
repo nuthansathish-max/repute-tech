@@ -1740,6 +1740,73 @@ REVOKE ALL ON FUNCTION private.current_admin_role() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.current_admin_role() TO repute_app_runtime;
 GRANT EXECUTE ON FUNCTION private.current_request_user_id() TO rls_context_owner;
 
+-- Admin request sessions may manage only their own push subscription.
+CREATE POLICY admin_push_subscription_request_self_select
+  ON public."AdminPushSubscription"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    "userId" = private.current_request_user_id()
+    AND private.current_admin_role() IN ('ADMIN','SUPER_ADMIN')
+  );
+CREATE POLICY admin_push_subscription_request_self_insert
+  ON public."AdminPushSubscription"
+  FOR INSERT TO repute_app_runtime
+  WITH CHECK (
+    "userId" = private.current_request_user_id()
+    AND private.current_admin_role() IN ('ADMIN','SUPER_ADMIN')
+  );
+CREATE POLICY admin_push_subscription_request_self_update
+  ON public."AdminPushSubscription"
+  FOR UPDATE TO repute_app_runtime
+  USING (
+    "userId" = private.current_request_user_id()
+    AND private.current_admin_role() IN ('ADMIN','SUPER_ADMIN')
+  )
+  WITH CHECK (
+    "userId" = private.current_request_user_id()
+    AND private.current_admin_role() IN ('ADMIN','SUPER_ADMIN')
+  );
+CREATE POLICY admin_push_subscription_request_self_delete
+  ON public."AdminPushSubscription"
+  FOR DELETE TO repute_app_runtime
+  USING (
+    "userId" = private.current_request_user_id()
+    AND private.current_admin_role() IN ('ADMIN','SUPER_ADMIN')
+  );
+GRANT SELECT ("userId","enabled","endpoint","p256dh","auth")
+  ON public."AdminPushSubscription" TO repute_app_runtime;
+GRANT INSERT ("id","userId","endpoint","p256dh","auth","expirationTime","userAgent","enabled","updatedAt")
+  ON public."AdminPushSubscription" TO repute_app_runtime;
+GRANT UPDATE ("userId","p256dh","auth","expirationTime","userAgent","enabled","updatedAt")
+  ON public."AdminPushSubscription" TO repute_app_runtime;
+
+-- The Admin status endpoint exposes only the latest status fields. Keep the
+-- delivery payload and transport keys unavailable to request sessions.
+CREATE POLICY admin_push_delivery_owner_self_status_select
+  ON public."AdminPushDelivery"
+  FOR SELECT TO rls_context_owner
+  USING ("userId" = private.current_request_user_id());
+GRANT SELECT ("userId","status","createdAt","lastError")
+  ON public."AdminPushDelivery" TO rls_context_owner;
+
+CREATE OR REPLACE FUNCTION private.get_own_admin_push_delivery_status()
+RETURNS TABLE ("status" TEXT, "createdAt" TIMESTAMP(3), "lastError" TEXT)
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+  SELECT delivery."status", delivery."createdAt", delivery."lastError"
+    FROM public."AdminPushDelivery" AS delivery
+   WHERE delivery."userId" = private.current_request_user_id()
+   ORDER BY delivery."createdAt" DESC
+   LIMIT 1
+$function$;
+ALTER FUNCTION private.get_own_admin_push_delivery_status() OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.get_own_admin_push_delivery_status() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.get_own_admin_push_delivery_status() TO repute_app_runtime;
+
+
 ALTER TABLE public."AdminAccess"
   ADD COLUMN IF NOT EXISTS "grantedByUserId" TEXT;
 
