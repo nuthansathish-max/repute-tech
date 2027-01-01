@@ -242,8 +242,9 @@ test('signed request identity is verified and transaction-local under a restrict
       'platform-trial-row', 'platform_trial_alert', 'platform trial scan data'
     );
     await adminPrisma.$executeRawUnsafe(
-      'INSERT INTO public.rls_test_admin_push_delivery_resource ("id", "worker_name", "body") VALUES ($1, $2, $3)',
-      'admin-push-delivery-row', 'admin_push_delivery', 'push delivery payload'
+      'INSERT INTO public.rls_test_admin_push_delivery_resource ("id", "worker_name", "payload", "status", "attempts") VALUES ($1, $2, $3, $4, $5), ($6, $7, $8, $9, $10)',
+      'admin-push-delivery-row', 'admin_push_delivery', 'push delivery payload', 'PENDING', 0,
+      'platform-push-delivery-row', 'platform_trial_alert', 'foreign push payload', 'PENDING', 0
     );
     await adminPrisma.$executeRawUnsafe(
       'INSERT INTO public.rls_test_admin_push_subscription_resource ("id", "worker_name", "endpoint") VALUES ($1, $2, $3), ($4, $5, $6)',
@@ -572,23 +573,39 @@ test('signed request identity is verified and transaction-local under a restrict
     );
 
     const adminPushRows = await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
-      scopedPrisma.$queryRawUnsafe('SELECT id FROM public.rls_test_admin_push_delivery_resource ORDER BY id')
+      scopedPrisma.$queryRawUnsafe('SELECT id, payload, status, attempts FROM public.rls_test_admin_push_delivery_resource ORDER BY id')
     );
-    assert.deepEqual(adminPushRows.map(row => row.id), ['admin-push-delivery-row'],
-      'Admin push delivery worker can read only its delivery outbox');
+    assert.deepEqual(adminPushRows, [{
+      id: 'admin-push-delivery-row',
+      payload: 'push delivery payload',
+      status: 'PENDING',
+      attempts: 0
+    }], 'Admin push delivery worker can read only its delivery outbox');
 
     await requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
       scopedPrisma.$executeRawUnsafe(
-        'UPDATE public.rls_test_admin_push_delivery_resource SET body = $1 WHERE id = $2',
-        'push delivery result',
+        'UPDATE public.rls_test_admin_push_delivery_resource SET status = $1, attempts = $2 WHERE id = $3',
+        'ACCEPTED',
+        1,
         'admin-push-delivery-row'
       )
     );
     await assert.rejects(
       requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
         scopedPrisma.$executeRawUnsafe(
-          'INSERT INTO public.rls_test_admin_push_delivery_resource ("id", "worker_name", "body") VALUES ($1, $2, $3)',
-          'admin-push-forged-row', 'admin_push_delivery', 'worker cannot enqueue'
+          'UPDATE public.rls_test_admin_push_delivery_resource SET payload = $1 WHERE id = $2',
+          'worker cannot rewrite delivery payload',
+          'admin-push-delivery-row'
+        )
+      ),
+      /permission denied|not authorized|P2010/i,
+      'Admin push delivery worker cannot change payload or recipient columns'
+    );
+    await assert.rejects(
+      requestDbContext.run({ assertion: adminPushWorkerToken }, () =>
+        scopedPrisma.$executeRawUnsafe(
+          'INSERT INTO public.rls_test_admin_push_delivery_resource ("id", "worker_name", "payload", "status", "attempts") VALUES ($1, $2, $3, $4, $5)',
+          'admin-push-forged-row', 'admin_push_delivery', 'worker cannot enqueue', 'PENDING', 0
         )
       ),
       /permission denied|not authorized|P2010/i,
