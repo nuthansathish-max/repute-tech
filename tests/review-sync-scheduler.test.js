@@ -151,3 +151,64 @@ test('review sync records failures and does not request broad business or member
   assert.equal(pushed[0].eventKey, 'REVIEW_SYNC_FAILED:location-b:2027-01-01');
   assert.equal(calls.some(call => call.model === 'businessMember.findMany'), false);
 });
+
+
+test('review sync resolves a user-level Google connection through scoped member IDs', async () => {
+  const connectionQueries = [];
+  const memberQueries = [];
+  const connection = {
+    id: 'connection-user-level',
+    accessTokenEnc: 'encrypted-access',
+    refreshTokenEnc: 'encrypted-refresh',
+    expiresAt: new Date('2027-01-01T05:00:00.000Z')
+  };
+  const prisma = {
+    location: {
+      findMany: async () => [{
+        id: 'location-c',
+        businessId: 'business-c',
+        name: 'Cafe C',
+        googleLocationId: 'google-location-c',
+        googleAccountId: 'google-account-c'
+      }]
+    },
+    googleConnection: {
+      findFirst: async args => {
+        connectionQueries.push(args);
+        return connectionQueries.length === 1 ? null : connection;
+      }
+    },
+    businessMember: {
+      findMany: async args => {
+        memberQueries.push(args);
+        return [{ userId: 'owner-c' }];
+      }
+    },
+    notification: { create: async () => ({}) }
+  };
+  let syncConnection = null;
+  const result = await runReviewSyncPass({
+    prisma,
+    syncReviews: async args => {
+      syncConnection = args.connection;
+      return { imported: 1 };
+    },
+    enqueuePush: async () => ({ queued: 1 }),
+    now: fixedNow,
+    logger: { error() {} }
+  });
+
+  assert.deepEqual(result, { skipped: false, locations: 1, imported: 1, failed: 0 });
+  assert.equal(connectionQueries.length, 2);
+  assert.deepEqual(connectionQueries[0].where, { businessId: 'business-c' });
+  assert.deepEqual(connectionQueries[1].where, {
+    businessId: null,
+    userId: { in: ['owner-c'] }
+  });
+  assert.equal(connectionQueries[1].where.user, undefined);
+  assert.deepEqual(memberQueries, [{
+    where: { businessId: 'business-c' },
+    select: { userId: true }
+  }]);
+  assert.equal(syncConnection, connection);
+});
