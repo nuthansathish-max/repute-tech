@@ -12,6 +12,7 @@ import { hashPassword, verifyPassword, randomToken, tokenHash, setSessionCookie,
 import { googleAuthUrl, exchangeCode, googleUser, googleAccounts, googleLocations, oauthState } from './google.js';
 import { syncLocationReviews, mockSyncLocationReviews, analyzeAndDraft, publishGoogleReply } from './reviewPipeline.js';
 import { startReviewSyncScheduler } from './scheduler.js';
+import { startPlatformTrialAlertScheduler } from './platform-trial-alert-scheduler.js';
 import { startTrialReminderScheduler } from './trial-reminder-scheduler.js';
 import { aiReviewAnalysis } from './aiProvider.js';
 import { whatsappConfigured, verifyMetaWebhook, verifyMetaSignature, sendText, sendTemplate } from './whatsapp.js';
@@ -615,6 +616,7 @@ app.use((err,req,res,next)=>{
 });
 
 const scheduler=startReviewSyncScheduler({prisma});
+const platformTrialAlertScheduler=startPlatformTrialAlertScheduler({prisma});
 const trialReminderScheduler=startTrialReminderScheduler({prisma,intervalMinutes:60});
 const announcementScheduler=startAnnouncementScheduler({prisma,intervalMinutes:1});
 const port=Number(process.env.PORT||4000);
