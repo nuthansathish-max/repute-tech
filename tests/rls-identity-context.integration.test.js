@@ -815,11 +815,11 @@ test('signed request identity is verified and transaction-local under a restrict
       'Super Admin can revoke an Admin permission grant');
 
     const ownerAdminRows = await contextOwnerRows({
-      assertion: validA,
+      assertion: validB,
       query: 'SELECT "userId" FROM public."AdminAccess" ORDER BY "userId"'
     });
-    assert.deepEqual(ownerAdminRows, [{ userId: userA }],
-      'Admin helper owner can inspect only the current signed user role row');
+    assert.deepEqual(ownerAdminRows, [{ userId: userB }],
+      'Admin helper owner can inspect only the current signed ordinary Admin role row');
     const ownerInvitationRowsWithoutToken = await contextOwnerRows({
       query: 'SELECT "id" FROM public."AdminInvitation" ORDER BY "id"'
     });
