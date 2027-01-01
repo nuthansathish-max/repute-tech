@@ -2007,7 +2007,7 @@ BEGIN
   IF p_alert_key IS NULL OR char_length(p_alert_key) < 1 OR char_length(p_alert_key) > 500 THEN
     RAISE EXCEPTION 'invalid alert key' USING ERRCODE = '22023';
   END IF;
-  IF p_status NOT IN ('OPEN','ACKNOWLEDGED','RESOLVED') THEN
+  IF p_status IS NULL OR p_status NOT IN ('OPEN','ACKNOWLEDGED','RESOLVED') THEN
     RAISE EXCEPTION 'invalid alert status' USING ERRCODE = '22023';
   END IF;
   IF char_length(COALESCE(p_notes,'')) > 1000 THEN
@@ -2071,23 +2071,6 @@ $function$;
 ALTER FUNCTION private.get_admin_alert_user_names() OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.get_admin_alert_user_names() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.get_admin_alert_user_names() TO repute_app_runtime;
-
-CREATE OR REPLACE FUNCTION private.is_active_admin_for_alerts(p_user_id TEXT)
-RETURNS BOOLEAN
-LANGUAGE SQL
-STABLE
-SECURITY DEFINER
-SET search_path = pg_catalog, private, public
-AS $function$
-  SELECT private.current_admin_has_permission('NOTIFICATIONS_MANAGE')
-     AND EXISTS (
-       SELECT 1 FROM public."AdminAccess" AS access
-        WHERE access."userId" = p_user_id AND access."isActive" = TRUE
-     )
-$function$;
-ALTER FUNCTION private.is_active_admin_for_alerts(TEXT) OWNER TO rls_context_owner;
-REVOKE ALL ON FUNCTION private.is_active_admin_for_alerts(TEXT) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION private.is_active_admin_for_alerts(TEXT) TO repute_app_runtime;
 
 CREATE POLICY admin_alert_action_audit_insert
   ON public."AuditLog"
