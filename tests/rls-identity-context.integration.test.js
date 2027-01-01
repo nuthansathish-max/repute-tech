@@ -412,8 +412,8 @@ test('signed request identity is verified and transaction-local under a restrict
       'RESTAURANT', 'review-business-a'
     );
     await adminPrisma.$executeRawUnsafe(
-      'UPDATE public."Business" SET "slug" = $1, "isOpen" = TRUE, "adminFeatureFlags" = $2::jsonb WHERE "id" = $3',
-      'review-business-a', JSON.stringify({ AI: true, QR: false }), 'review-business-a'
+      'UPDATE public."Business" SET "name" = $1, "slug" = $2, "isOpen" = TRUE, "adminFeatureFlags" = $3::jsonb WHERE "id" = $4',
+      'Review Business A', 'review-business-a', JSON.stringify({ AI: true, QR: false }), 'review-business-a'
     );
     await adminPrisma.$executeRawUnsafe(
       'UPDATE public."User" SET "name" = $1, "email" = $2 WHERE "id" = $3',
