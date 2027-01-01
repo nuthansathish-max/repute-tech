@@ -1,5 +1,5 @@
 import { syncLocationReviews, mockSyncLocationReviews } from './reviewPipeline.js';
-import { queueAdminPushEvent } from './admin-push.js';
+import { queueAdminPushEventFromWorker } from './admin-push.js';
 
 const LOCATION_SYNC_SELECT = Object.freeze({
   id: true,
@@ -20,7 +20,7 @@ export async function runReviewSyncPass({
   prisma,
   syncReviews = syncLocationReviews,
   mockSyncReviews = mockSyncLocationReviews,
-  enqueuePush = queueAdminPushEvent,
+  enqueuePush = queueAdminPushEventFromWorker,
   mockGoogleReviews = process.env.MOCK_GOOGLE_REVIEWS === 'true',
   now = () => new Date(),
   logger = console
