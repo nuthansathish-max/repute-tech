@@ -165,9 +165,9 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(invitationCleanupContextFunction, [{ provolatile: 'v', public_execute_revoked: true }],
       'invitation cleanup context is read dynamically and is not executable by PUBLIC');
     const definerFunctions = await adminPrisma.$queryRawUnsafe(
-      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting', 'get_admin_alert_user_names', 'get_admin_platform_settings', 'upsert_admin_alert_action', 'get_admin_webhook_event_bus_summary', 'configure_admin_webhook_endpoint', 'disable_admin_webhook_endpoint', 'get_admin_webhook_test_credentials', 'record_admin_webhook_test_delivery', 'get_admin_audit_logs', 'get_admin_businesses_overview', 'get_admin_business_detail', 'set_admin_business_status', 'get_admin_plan_catalog', 'get_admin_announcements_overview') ORDER BY p.proname"
+      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting', 'get_admin_alert_user_names', 'get_admin_platform_settings', 'upsert_admin_alert_action', 'get_admin_webhook_event_bus_summary', 'configure_admin_webhook_endpoint', 'disable_admin_webhook_endpoint', 'get_admin_webhook_test_credentials', 'record_admin_webhook_test_delivery', 'get_admin_audit_logs', 'get_admin_businesses_overview', 'get_admin_business_detail', 'set_admin_business_status', 'set_admin_business_feature_flag', 'get_admin_plan_catalog', 'get_admin_announcements_overview') ORDER BY p.proname"
     );
-    assert.equal(definerFunctions.length, 22, 'all expected SECURITY DEFINER helpers exist');
+    assert.equal(definerFunctions.length, 23, 'all expected SECURITY DEFINER helpers exist');
     const permissionDeleteHelpers = await adminPrisma.$queryRawUnsafe(
       `SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.prosecdef = TRUE AND pg_get_functiondef(p.oid) ILIKE '%DELETE FROM public."AdminPermission"%' ORDER BY p.proname`
     );
@@ -2067,6 +2067,39 @@ test('signed request identity is verified and transaction-local under a restrict
       /permission denied|row-level security|not authorized|P2010/i,
       'request role cannot bypass the status helper with direct Business updates'
     );
+    const featureEnabled = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT private.set_admin_business_feature_flag($1,$2,$3) AS "data"', 'review-business-a', 'AI', true)
+    );
+    assert.equal(featureEnabled[0]?.data?.id, 'review-business-a');
+    assert.equal(featureEnabled[0]?.data?.featureFlags?.AI, true,
+      'Super Admin can update the requested tenant feature flag');
+    const featureDisabled = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT private.set_admin_business_feature_flag($1,$2,$3) AS "data"', 'review-business-a', 'QR', true)
+    );
+    assert.equal(featureDisabled[0]?.data?.featureFlags?.QR, true,
+      'feature helper updates only the requested feature key');
+    const missingFeatureTenant = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT private.set_admin_business_feature_flag($1,$2,$3) AS "data"', 'missing-tenant', 'AI', false)
+    );
+    assert.equal(missingFeatureTenant[0]?.data, null, 'feature helper returns null for a missing tenant');
+    await assert.rejects(
+      requestDbContext.run({ assertion: validB }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT private.set_admin_business_feature_flag($1,$2,$3) AS "data"', 'review-business-a', 'AI', false)
+      ),
+      /feature flags manage permission required|permission denied|42501/i,
+      'delegated Admin without feature management permission cannot change a tenant feature');
+    await assert.rejects(
+      requestDbContext.run({ assertion: validA }, () =>
+        scopedPrisma.$queryRawUnsafe('SELECT private.set_admin_business_feature_flag($1,$2,$3) AS "data"', 'review-business-a', 'UNKNOWN', false)
+      ),
+      /invalid tenant feature request|22023/i,
+      'feature helper rejects keys outside the supported feature catalog');
+    await assert.rejects(
+      requestDbContext.run({ assertion: validA }, () =>
+        scopedPrisma.$executeRawUnsafe('UPDATE public."Business" SET "adminFeatureFlags" = \'{}\'::jsonb WHERE "id" = $1', 'review-business-a')
+      ),
+      /permission denied|row-level security|not authorized|P2010/i,
+      'request role cannot bypass the feature helper with direct Business updates');
     for (const [table, column] of [['Customer','id'],['CustomerInteraction','id'],['Order','id'],['BusinessDetails','business_id'],['Location','id']]) {
       let directRows = null;
       try {
