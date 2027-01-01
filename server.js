@@ -2,6 +2,22 @@
 // The existing Express server is kept in server (1).js.
 import express from 'express';
 import http from 'node:http';
+import { prisma } from './db.js';
+import { assertRestrictedRlsRuntimeRole, assertWorkerDbContextConfiguration } from './worker-db-context.js';
+
+const requestRlsEnabled = process.env.RLS_REQUEST_CONTEXT_ENABLED === 'true';
+const workerRlsEnabled = process.env.RLS_WORKER_CONTEXT_ENABLED === 'true';
+if (workerRlsEnabled && !requestRlsEnabled) {
+  throw new Error('RLS_WORKER_CONTEXT_ENABLED requires RLS_REQUEST_CONTEXT_ENABLED so all application database traffic uses the restricted role.');
+}
+if (requestRlsEnabled) {
+  if (Buffer.byteLength(String(process.env.RLS_IDENTITY_HMAC_KEY || ''), 'utf8') < 32) {
+    throw new Error('RLS_IDENTITY_HMAC_KEY must contain at least 32 bytes when request RLS is enabled.');
+  }
+  await assertRestrictedRlsRuntimeRole(prisma);
+}
+if (workerRlsEnabled) assertWorkerDbContextConfiguration();
+
 express.application.listen=function(...args){const server=http.createServer(this);return server.listen(...args)};
 await import('./subscription-trial-columns.js');
 await import('./subscription-plan-sync.js');
