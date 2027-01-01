@@ -1010,3 +1010,10 @@ The disposable fixture now models expired-subscription cleanup without granting 
 The full Admin security workflow passed this stricter fixture and the complete test suite on commit `a96055509460fef2eb9770a690d413e952cce8b9` (run `53090448099`, 2027-01-01).
 
 This is now a tested policy pattern for the eventual production migration, not a live production policy. The production implementation must use the real `AdminPushDelivery` and `AdminPushSubscription` tables, verify exact SQL and RLS behavior with the actual runtime role, and be deployed only after the complete RLS rollout is reviewed and explicitly approved.
+
+
+### Latest validation after scoped cleanup refinement (2027-01-01)
+
+The complete Admin security workflow passed on commit `a96055509460fef2eb9770a690d413e952cce8b9` (run `53090448099`). This run includes the webhook two-session SKIP LOCKED integration proof, the push expired-endpoint row policy fixture, the full dependency audits, and all Admin/tenant/public-route regression suites. The dependency audit reported zero vulnerabilities for both the full dependency tree and production dependencies.
+
+The later documentation-only commits are separately checked by the same push workflow. No production service or Supabase project was changed.
