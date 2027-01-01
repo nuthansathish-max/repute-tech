@@ -114,3 +114,51 @@ This policy and helper are disposable-fixture-only. The production migration and
 The disposable fixture now enables RLS on `AdminAlertAction`. Active Admin requests with `TENANTS_VIEW` or `NOTIFICATIONS_VIEW` can read alert state; direct runtime INSERT/UPDATE is not granted. Writes use `private.upsert_admin_alert_action`, which requires `NOTIFICATIONS_MANAGE`, validates the alert key/status/notes, checks that any assignee has an active AdminAccess row, and pins `updatedByUserId` to the signed request user. A separate `private.get_admin_alert_user_names` helper returns only active Admin roster entries and historical alert actors to callers with `NOTIFICATIONS_VIEW`; it does not expose permission rows. The AuditLog insert policy accepts only `ADMIN_ALERT_HANDLING_UPDATED` for `AdminAlertAction` by the signed caller with `NOTIFICATIONS_MANAGE`.
 
 Tests verify roster scoping, inactive-assignee denial, direct table-write denial, helper write success, and unrelated audit-event denial. The User table itself remains outside this tranche's RLS enablement; the restricted helper owner reads only the fields needed for Admin alert names and email. These policies/functions remain fixture-only pending the full request-side migration plan.
+
+
+## Verified testing database catalog and principal baseline (2027-01-01)
+
+This section records read-only results from the restored testing Supabase project `reputetech-admin-testing` (ref `kteoyixrmhdbjepixeyp`, region `ap-south-1`). It is not a migration and does not authorize production changes.
+
+### Actual schema versus Prisma
+
+- The current Prisma schema declares 46 application models.
+- The testing database currently has 38 tables in `public`; the other tables returned by the broader listing are Supabase-managed schemas (`auth`, `storage`, `realtime`, `vault`, and migration metadata).
+- Prisma models absent from the testing `public` schema: `AdminTwoFactor`, `AdminTwoFactorChallenge`, `AdminPushSubscription`, `AdminPushDelivery`, `AdminRecoveryRecord`, `AdminIncident`, `AdminDangerousAction`, and `AdminPlatformSetting`.
+- Do not create these tables as part of RLS work without first confirming their current feature status and the intended migration history. In particular, 2FA remains paused.
+- `BusinessMember.permissions` is present as non-null JSONB with default `{}`; `Business.adminFeatureFlags` is present. The existing `BusinessCategory` and `BusinessDetails` tables use legacy snake_case key columns `business_id`; the catalog audit found no foreign-key constraints on either of these two tables.
+- The only recorded Supabase migration is `20261223133454_admin_password_recovery_tokens`. It creates `AdminPasswordReset`, enables RLS and revokes table privileges from `anon` and `authenticated`.
+
+### RLS, ownership and effective table privileges
+
+- Of the 38 public tables, only `AdminPasswordReset` has RLS enabled. The remaining 37 have RLS disabled. No policies were present in `pg_policies`.
+- All 38 public tables are owned by `postgres`; none has FORCE ROW LEVEL SECURITY enabled.
+- `anon` and `authenticated` have no direct table-level grants listed in `information_schema.role_table_grants` for the 38 public tables. Effective privilege checks also returned false for SELECT and INSERT on every table for those roles.
+- `service_role` has SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES and TRIGGER on all 38 public tables. The role has `BYPASSRLS`, so it is not a suitable least-privilege runtime identity.
+- The existing roles `repute_app_runtime` and `rls_context_owner` do not exist. The `private` schema does not exist and has no functions. Therefore, previously tested `private.*` helper functions and restricted-owner assumptions remain disposable-fixture-only and cannot be enabled in this project as-is.
+- The Supabase advisor reports the 37 RLS-disabled tables as critical. This is a genuine missing defence-in-depth control. However, the current table-grant audit did not find direct `anon` or `authenticated` table privileges, so do not describe these tables as proven publicly readable based on RLS status alone. Recheck schema/function/API grants and every active application access path as part of the complete exposure assessment.
+
+### Confirmed foreign-key tenant paths
+
+The live catalog confirms these relationship paths (source column → target primary key):
+
+- `BusinessMember.businessId → Business.id`; `BusinessMember.userId → User.id`.
+- `Location.businessId → Business.id`.
+- `Review.businessId → Business.id`; optional `Review.locationId → Location.id`.
+- `Menu.businessId → Business.id`; `MenuItem.menuId → Menu.id`.
+- `SmartQr.businessId → Business.id`; `QrScan.qrId → SmartQr.id`.
+- `Customer.businessId → Business.id`; `CustomerInteraction.customerId → Customer.id`; `Consent.customerId → Customer.id`.
+- `Campaign.businessId → Business.id`; `CampaignMessage.campaignId → Campaign.id`; optional `CampaignMessage.customerId → Customer.id`.
+- `Order.businessId → Business.id`; optional `Order.menuId → Menu.id` and `Order.customerId → Customer.id`; `OrderItem.orderId → Order.id`; optional `OrderItem.menuItemId → MenuItem.id`.
+- `PlanRequest.businessId → Business.id`; `PlanRequest.userId → User.id`.
+- `Subscription.businessId → Business.id`; `WhatsAppConnection.businessId → Business.id`.
+- `GoogleConnection.userId → User.id`; optional `GoogleConnection.businessId → Business.id`.
+- `Notification.userId → User.id`; optional `Notification.businessId → Business.id`.
+- `Session.userId → User.id`; `AdminAccess.userId → User.id`; `AdminPermission.adminAccessId → AdminAccess.id`; `AdminPasswordReset.userId → User.id`.
+- `SubscriptionPaymentSubmission.planRequestId → PlanRequest.id`, `businessId → Business.id`, and `userId → User.id`.
+
+The following models have no direct tenant foreign key in the live catalog and need explicit ownership or helper-path decisions: `AuditLog`, `PlanCatalog`, `ReviewSyncLog` (has a businessId column but no FK), `TrialReminderDelivery`, `AdminAnnouncement`, `AdminInvitation`, `AdminWebhookEndpoint`, `AdminWebhookDelivery`, `AdminAlertAction`, `SubscriptionUpiSettings`, `BusinessCategory`, and `BusinessDetails`. The absence of an FK must not be mistaken for absence of tenant sensitivity.
+
+### Next implementation gate
+
+Do not bulk-enable RLS. First reconcile the 8 Prisma/database model gaps, verify the real app's connection identity and whether any code uses `service_role`, and design a restricted runtime role plus separate helper-owner/worker roles. Then implement one route family at a time with explicit column grants, relationship-bound policies/helpers, and positive/negative tests against this actual testing schema. No schema, role, grant or policy writes were made during this audit.
