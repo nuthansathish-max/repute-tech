@@ -83,3 +83,46 @@ export function getWorkerDbContextConfig(workerName) {
   const config = WORKER_CONFIG[workerName];
   return config ? { scopes: [...config.scopes], secretEnv: config.secretEnv, keyIdEnv: config.keyIdEnv } : null;
 }
+
+export function assertWorkerDbContextConfiguration({
+  enabled = process.env.RLS_WORKER_CONTEXT_ENABLED === 'true',
+  env = process.env
+} = {}) {
+  if (!enabled) return { enabled: false, workerCount: 0 };
+  const missing = Object.entries(WORKER_CONFIG).filter(([, config]) => {
+    const secret = env[config.secretEnv];
+    const keyId = env[config.keyIdEnv];
+    return typeof secret !== 'string' || Buffer.byteLength(secret, 'utf8') < 32 ||
+      typeof keyId !== 'string' || !keyId.trim();
+  }).map(([workerName]) => workerName);
+  if (missing.length) {
+    throw new Error('Signed worker database context is enabled but credentials are missing or weak for: ' + missing.join(', '));
+  }
+  return { enabled: true, workerCount: Object.keys(WORKER_CONFIG).length };
+}
+
+export async function assertRestrictedRlsRuntimeRole(prisma) {
+  if (!prisma || typeof prisma.$queryRawUnsafe !== 'function') {
+    throw new TypeError('A Prisma client is required to verify the restricted RLS runtime role.');
+  }
+  const rows = await prisma.$queryRawUnsafe(`
+    SELECT current_user AS role_name,
+           role.rolsuper AS is_superuser,
+           role.rolbypassrls AS bypasses_rls,
+           EXISTS (
+             SELECT 1
+               FROM pg_class AS relation
+               JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+              WHERE namespace.nspname = 'public'
+                AND relation.relkind IN ('r','p')
+                AND relation.relowner = role.oid
+           ) AS owns_public_tables
+      FROM pg_roles AS role
+     WHERE role.rolname = current_user
+  `);
+  const role = rows?.[0];
+  if (!role || role.is_superuser === true || role.bypasses_rls === true || role.owns_public_tables === true) {
+    throw new Error('RLS request and worker contexts require a non-superuser runtime role without BYPASSRLS or public-table ownership.');
+  }
+  return { roleName: role.role_name };
+}
