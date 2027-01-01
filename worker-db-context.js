@@ -107,18 +107,18 @@ export async function assertRestrictedRlsRuntimeRole(prisma) {
   }
   const rows = await prisma.$queryRawUnsafe(`
     SELECT current_user AS role_name,
-           role.rolsuper AS is_superuser,
-           role.rolbypassrls AS bypasses_rls,
+           runtime_role.rolsuper AS is_superuser,
+           runtime_role.rolbypassrls AS bypasses_rls,
            EXISTS (
              SELECT 1
                FROM pg_class AS relation
                JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
               WHERE namespace.nspname = 'public'
                 AND relation.relkind IN ('r','p')
-                AND relation.relowner = role.oid
+                AND relation.relowner = runtime_role.oid
            ) AS owns_public_tables
-      FROM pg_roles AS role
-     WHERE role.rolname = current_user
+      FROM pg_roles AS runtime_role
+     WHERE runtime_role.rolname = current_user
   `);
   const role = rows?.[0];
   if (!role || role.is_superuser === true || role.bypasses_rls === true || role.owns_public_tables === true) {
