@@ -224,3 +224,16 @@ This is a source-level design matrix, not a grant script. It combines the live t
 6. Only then consider applying an additive migration to the testing Supabase project. Production remains excluded.
 
 No role, schema, grant, RLS policy, helper function, Render environment variable or deployment was changed as part of this design review.
+
+
+### Public-order client follow-up — active entrypoint verified (2027-01-01)
+
+The earlier note about `public-order.js` is now refined after tracing the configured startup import graph:
+
+- `production.js` imports `bootstrap.js`; `bootstrap.js` imports `server.js`; `server.js` imports the active route modules and then `server (1).js`.
+- The active public ordering page and checkout routes are installed by `authoritative-public-order.js`. That module imports `{ prisma }` from `./db.js`, so its application database operations use the shared singleton/request-scoped proxy.
+- `server (1).js` does not import or call `public-order.js`; the legacy module is not in the configured production startup import graph reviewed here.
+- The legacy `public-order.js` still constructs an independent `PrismaClient` and runs `CREATE TABLE IF NOT EXISTS` statements from `ensureTables()` on public page/status requests. Do not enable or newly register this legacy module under a restricted runtime role. Its DDL must be removed/replaced by a separately reviewed migration before any future reactivation.
+- The active route module's use of the shared client removes the previously suspected second-client blocker from the current production entrypoint, but does not by itself complete public RLS: the public QR/menu/checkout queries still need the signed public assertion middleware, transaction propagation, column-level grants and disposable positive/negative tenant-isolation tests.
+
+No application route behaviour was changed in this follow-up. No database schema, role, grant, policy, Render setting, runtime flag, deployment or production resource was changed.
