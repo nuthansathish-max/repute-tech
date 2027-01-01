@@ -271,6 +271,30 @@ CREATE POLICY session_read_for_context_owner
     )
   );
 
+CREATE POLICY admin_tenant_owner_session_select
+  ON public."Session"
+  FOR SELECT TO rls_context_owner
+  USING (
+    private.current_admin_has_permission('TENANTS_MANAGE')
+    AND EXISTS (
+      SELECT 1 FROM public."BusinessMember" AS member
+       WHERE member."userId" = public."Session"."userId"
+         AND member."role" = 'OWNER'
+    )
+  );
+CREATE POLICY admin_tenant_owner_session_delete
+  ON public."Session"
+  FOR DELETE TO rls_context_owner
+  USING (
+    private.current_admin_has_permission('TENANTS_MANAGE')
+    AND EXISTS (
+      SELECT 1 FROM public."BusinessMember" AS member
+       WHERE member."userId" = public."Session"."userId"
+         AND member."role" = 'OWNER'
+    )
+  );
+GRANT DELETE ON public."Session" TO rls_context_owner;
+
 CREATE OR REPLACE FUNCTION private.lookup_session_identity(p_token_hash TEXT)
 RETURNS TABLE(user_id TEXT, session_id TEXT, expires_at TIMESTAMP(3))
 LANGUAGE plpgsql
@@ -2877,7 +2901,17 @@ CREATE POLICY rls_audit_invitation_bootstrap_insert
          AND invitation."id" = public."AuditLog"."entityId"
     )
   );
-GRANT INSERT ON public."AuditLog" TO rls_context_owner;
+CREATE POLICY admin_tenant_owner_password_audit_insert
+  ON public."AuditLog"
+  FOR INSERT TO rls_context_owner
+  WITH CHECK (
+    private.current_admin_has_permission('TENANTS_MANAGE')
+    AND "actorUserId" = private.current_request_user_id()
+    AND "action" = 'ADMIN_OWNER_PASSWORD_CHANGED'
+    AND "entity" = 'Business'
+  );
+GRANT INSERT ("id","actorUserId","action","entity","entityId","metadata")
+  ON public."AuditLog" TO rls_context_owner;
 
 
 CREATE OR REPLACE FUNCTION private.lookup_admin_invitation(p_token_hash TEXT)
@@ -3151,6 +3185,7 @@ CREATE POLICY admin_business_feature_flags_owner_update
 GRANT UPDATE ("adminFeatureFlags") ON public."Business" TO rls_context_owner;
 GRANT SELECT ("id","role","businessId","userId") ON public."BusinessMember" TO rls_context_owner;
 GRANT SELECT ("id","name","email","role","createdAt") ON public."User" TO rls_context_owner;
+GRANT UPDATE ("passwordHash") ON public."User" TO rls_context_owner;
 GRANT SELECT ("businessId","plan","status","billingInterval","currentPeriodEnd","trialStartedAt","trialEndsAt") ON public."Subscription" TO rls_context_owner;
 GRANT SELECT ("id","businessId","planCode","planName","price","billingInterval","status","paymentStatus","createdAt","approvedAt","rejectedAt") ON public."PlanRequest" TO rls_context_owner;
 
@@ -3383,3 +3418,87 @@ $function$;
 ALTER FUNCTION private.set_admin_business_feature_flag(TEXT, TEXT, BOOLEAN) OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.set_admin_business_feature_flag(TEXT, TEXT, BOOLEAN) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.set_admin_business_feature_flag(TEXT, TEXT, BOOLEAN) TO repute_app_runtime;
+
+CREATE OR REPLACE FUNCTION private.reset_admin_business_owner_password(
+  p_business_id TEXT,
+  p_password_hash TEXT,
+  p_keep_session_token_hash TEXT,
+  p_audit_id TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+DECLARE
+  business_exists BOOLEAN;
+  owner_count INTEGER := 0;
+  revoked_session_count INTEGER := 0;
+  actor_id TEXT;
+BEGIN
+  IF p_business_id IS NULL OR length(p_business_id) = 0 OR length(p_business_id) > 128
+     OR p_password_hash IS NULL OR p_password_hash !~ '^[0-9a-f]{32}:[0-9a-f]{128}
+
+     OR p_audit_id IS NULL OR length(p_audit_id) = 0 OR length(p_audit_id) > 128
+     OR (p_keep_session_token_hash IS NOT NULL AND p_keep_session_token_hash !~ '^[0-9a-f]{64}
+) THEN
+    RAISE EXCEPTION 'invalid owner password reset request' USING ERRCODE = '22023';
+  END IF;
+  IF NOT private.current_admin_has_permission('TENANTS_MANAGE') THEN
+    RAISE EXCEPTION 'tenant manage permission required' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT EXISTS(SELECT 1 FROM public."Business" AS business WHERE business."id" = p_business_id)
+    INTO business_exists;
+  IF NOT business_exists THEN
+    RETURN NULL;
+  END IF;
+
+  actor_id := private.current_request_user_id();
+  UPDATE public."User" AS account
+     SET "passwordHash" = p_password_hash
+   WHERE account."id" IN (
+     SELECT member."userId"
+       FROM public."BusinessMember" AS member
+      WHERE member."businessId" = p_business_id
+        AND member."role" = 'OWNER'
+        AND member."userId" IS NOT NULL
+   );
+  GET DIAGNOSTICS owner_count = ROW_COUNT;
+
+  IF owner_count = 0 THEN
+    RETURN jsonb_build_object('businessId', p_business_id, 'ownerCount', 0, 'revokedSessionCount', 0);
+  END IF;
+
+  DELETE FROM public."Session" AS session
+   WHERE session."userId" IN (
+     SELECT member."userId"
+       FROM public."BusinessMember" AS member
+      WHERE member."businessId" = p_business_id
+        AND member."role" = 'OWNER'
+        AND member."userId" IS NOT NULL
+   )
+     AND session."tokenHash" IS DISTINCT FROM p_keep_session_token_hash;
+  GET DIAGNOSTICS revoked_session_count = ROW_COUNT;
+
+  INSERT INTO public."AuditLog" ("id","actorUserId","action","entity","entityId","metadata")
+  VALUES (
+    p_audit_id,
+    actor_id,
+    'ADMIN_OWNER_PASSWORD_CHANGED',
+    'Business',
+    p_business_id,
+    jsonb_build_object('ownerCount', owner_count, 'revokedSessionCount', revoked_session_count)
+  );
+
+  RETURN jsonb_build_object(
+    'businessId', p_business_id,
+    'ownerCount', owner_count,
+    'revokedSessionCount', revoked_session_count
+  );
+END;
+$function$;
+ALTER FUNCTION private.reset_admin_business_owner_password(TEXT, TEXT, TEXT, TEXT) OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.reset_admin_business_owner_password(TEXT, TEXT, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.reset_admin_business_owner_password(TEXT, TEXT, TEXT, TEXT) TO repute_app_runtime;
