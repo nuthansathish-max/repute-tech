@@ -2649,6 +2649,38 @@ ALTER FUNCTION private.get_admin_alert_user_names() OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.get_admin_alert_user_names() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.get_admin_alert_user_names() TO repute_app_runtime;
 
+CREATE OR REPLACE FUNCTION private.get_admin_alert_actions()
+RETURNS TABLE (
+  "alertKey" TEXT,
+  "status" TEXT,
+  "assignedToUserId" TEXT,
+  "notes" TEXT,
+  "updatedByUserId" TEXT,
+  "updatedAt" TIMESTAMP(3),
+  "updatedBy" TEXT
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+BEGIN
+  IF NOT private.current_admin_has_permission('NOTIFICATIONS_VIEW') THEN
+    RAISE EXCEPTION 'notification view permission required' USING ERRCODE = '42501';
+  END IF;
+  RETURN QUERY
+    SELECT action."alertKey", action."status", action."assignedToUserId",
+           action."notes", action."updatedByUserId", action."updatedAt",
+           COALESCE(NULLIF(actor."name", ''), actor."email", '')
+      FROM public."AdminAlertAction" AS action
+      LEFT JOIN public."User" AS actor ON actor."id" = action."updatedByUserId"
+     ORDER BY action."updatedAt" DESC, action."alertKey" ASC;
+END;
+$function$;
+ALTER FUNCTION private.get_admin_alert_actions() OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.get_admin_alert_actions() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.get_admin_alert_actions() TO repute_app_runtime;
+
 CREATE POLICY admin_alert_action_audit_insert
   ON public."AuditLog"
   FOR INSERT TO repute_app_runtime
