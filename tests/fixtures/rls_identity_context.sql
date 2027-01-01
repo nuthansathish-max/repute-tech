@@ -1712,18 +1712,6 @@ CREATE POLICY rls_admin_access_owner_read
   ON public."AdminAccess"
   FOR SELECT TO rls_context_owner
   USING ("userId" = private.current_request_user_id());
-CREATE POLICY rls_admin_access_invitation_bootstrap_read
-  ON public."AdminAccess"
-  FOR SELECT TO rls_context_owner
-  USING (
-    current_user = 'rls_context_owner'
-    AND EXISTS (
-      SELECT 1 FROM public."AdminInvitation" AS invitation
-       WHERE invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
-         AND invitation."status" = 'ACCEPTED'
-         AND invitation."acceptedUserId" = public."AdminAccess"."userId"
-    )
-  );
 CREATE POLICY rls_admin_access_read
   ON public."AdminAccess"
   FOR SELECT TO repute_app_runtime
@@ -1735,48 +1723,6 @@ CREATE POLICY rls_admin_access_manage
   ON public."AdminAccess"
   FOR INSERT TO repute_app_runtime
   WITH CHECK (private.current_admin_role() = 'SUPER_ADMIN');
-CREATE POLICY rls_admin_access_invitation_bootstrap_insert
-  ON public."AdminAccess"
-  FOR INSERT TO rls_context_owner
-  WITH CHECK (
-    current_user = 'rls_context_owner'
-    AND "role" = 'ADMIN'
-    AND "isActive" = FALSE
-    AND EXISTS (
-      SELECT 1 FROM public."AdminInvitation" AS invitation
-       WHERE invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
-         AND invitation."status" = 'ACCEPTED'
-         AND invitation."acceptedUserId" = public."AdminAccess"."userId"
-         AND invitation."invitedByUserId" = public."AdminAccess"."grantedByUserId"
-    )
-  );
-CREATE POLICY rls_admin_access_invitation_bootstrap_update
-  ON public."AdminAccess"
-  FOR UPDATE TO rls_context_owner
-  USING (
-    current_user = 'rls_context_owner'
-    AND "role" = 'ADMIN'
-    AND "isActive" = FALSE
-    AND EXISTS (
-      SELECT 1 FROM public."AdminInvitation" AS invitation
-       WHERE invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
-         AND invitation."status" = 'ACCEPTED'
-         AND invitation."acceptedUserId" = public."AdminAccess"."userId"
-         AND invitation."invitedByUserId" = public."AdminAccess"."grantedByUserId"
-    )
-  )
-  WITH CHECK (
-    current_user = 'rls_context_owner'
-    AND "role" = 'ADMIN'
-    AND "isActive" = FALSE
-    AND EXISTS (
-      SELECT 1 FROM public."AdminInvitation" AS invitation
-       WHERE invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
-         AND invitation."status" = 'ACCEPTED'
-         AND invitation."acceptedUserId" = public."AdminAccess"."userId"
-         AND invitation."invitedByUserId" = public."AdminAccess"."grantedByUserId"
-    )
-  );
 CREATE POLICY rls_admin_access_update
   ON public."AdminAccess"
   FOR UPDATE TO repute_app_runtime
@@ -1832,21 +1778,6 @@ CREATE POLICY rls_admin_permission_super_admin_delete
   ON public."AdminPermission"
   FOR DELETE TO repute_app_runtime
   USING (private.current_admin_role() = 'SUPER_ADMIN');
-CREATE POLICY rls_admin_permission_invitation_bootstrap_delete
-  ON public."AdminPermission"
-  FOR DELETE TO rls_context_owner
-  USING (
-    current_user = 'rls_context_owner'
-    AND EXISTS (
-      SELECT 1
-        FROM public."AdminAccess" AS access
-        JOIN public."AdminInvitation" AS invitation
-          ON invitation."acceptedUserId" = access."userId"
-       WHERE access."id" = public."AdminPermission"."adminAccessId"
-         AND invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
-         AND invitation."status" = 'ACCEPTED'
-    )
-  );
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."AdminPermission" TO repute_app_runtime;
 
 -- Admin invitation acceptance uses a token-hash-only bootstrap surface.
@@ -1887,6 +1818,78 @@ GRANT INSERT ON public."AdminInvitation" TO repute_app_runtime;
 GRANT UPDATE ("status", "acceptedUserId", "acceptedAt", "revokedAt", "updatedAt")
   ON public."AdminInvitation" TO repute_app_runtime;
 GRANT SELECT, UPDATE ON public."AdminInvitation" TO rls_context_owner;
+
+-- Token-scoped invitation helpers may create only a pending Admin row and clear its old grants.
+CREATE POLICY rls_admin_access_invitation_bootstrap_read
+  ON public."AdminAccess"
+  FOR SELECT TO rls_context_owner
+  USING (
+    current_user = 'rls_context_owner'
+    AND EXISTS (
+      SELECT 1 FROM public."AdminInvitation" AS invitation
+       WHERE invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
+         AND invitation."status" = 'ACCEPTED'
+         AND invitation."acceptedUserId" = public."AdminAccess"."userId"
+    )
+  );
+CREATE POLICY rls_admin_access_invitation_bootstrap_insert
+  ON public."AdminAccess"
+  FOR INSERT TO rls_context_owner
+  WITH CHECK (
+    current_user = 'rls_context_owner'
+    AND "role" = 'ADMIN'
+    AND "isActive" = FALSE
+    AND EXISTS (
+      SELECT 1 FROM public."AdminInvitation" AS invitation
+       WHERE invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
+         AND invitation."status" = 'ACCEPTED'
+         AND invitation."acceptedUserId" = public."AdminAccess"."userId"
+         AND invitation."invitedByUserId" = public."AdminAccess"."grantedByUserId"
+    )
+  );
+CREATE POLICY rls_admin_access_invitation_bootstrap_update
+  ON public."AdminAccess"
+  FOR UPDATE TO rls_context_owner
+  USING (
+    current_user = 'rls_context_owner'
+    AND "role" = 'ADMIN'
+    AND "isActive" = FALSE
+    AND EXISTS (
+      SELECT 1 FROM public."AdminInvitation" AS invitation
+       WHERE invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
+         AND invitation."status" = 'ACCEPTED'
+         AND invitation."acceptedUserId" = public."AdminAccess"."userId"
+         AND invitation."invitedByUserId" = public."AdminAccess"."grantedByUserId"
+    )
+  )
+  WITH CHECK (
+    current_user = 'rls_context_owner'
+    AND "role" = 'ADMIN'
+    AND "isActive" = FALSE
+    AND EXISTS (
+      SELECT 1 FROM public."AdminInvitation" AS invitation
+       WHERE invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
+         AND invitation."status" = 'ACCEPTED'
+         AND invitation."acceptedUserId" = public."AdminAccess"."userId"
+         AND invitation."invitedByUserId" = public."AdminAccess"."grantedByUserId"
+    )
+  );
+CREATE POLICY rls_admin_permission_invitation_bootstrap_delete
+  ON public."AdminPermission"
+  FOR DELETE TO rls_context_owner
+  USING (
+    current_user = 'rls_context_owner'
+    AND EXISTS (
+      SELECT 1
+        FROM public."AdminAccess" AS access
+        JOIN public."AdminInvitation" AS invitation
+          ON invitation."acceptedUserId" = access."userId"
+       WHERE access."id" = public."AdminPermission"."adminAccessId"
+         AND invitation."tokenHash" = current_setting('app.admin_invitation_token_hash', TRUE)
+         AND invitation."status" = 'ACCEPTED'
+    )
+  );
+
 
 CREATE OR REPLACE FUNCTION private.lookup_admin_invitation(p_token_hash TEXT)
 RETURNS TABLE (
