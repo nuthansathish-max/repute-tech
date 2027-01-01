@@ -250,3 +250,19 @@ The active middleware wiring was checked in `server (1).js`:
 - The testing Supabase project currently lacks `private.lookup_session_identity(text)`, all other required private helpers, and the restricted runtime role. Therefore enabling the request flag now would fail the startup/query path and is not an available rollout step.
 
 Next safe implementation tranche: design and test a dedicated public request context for active public routes in disposable PostgreSQL, with no production flag changes. Public assertions must not be interchangeable with user or worker assertions and must not permit arbitrary customer/order IDs or cross-business menu access.
+
+
+### Existing disposable public-assertion coverage reviewed (2027-01-01)
+
+A source-level review of `tests/rls-identity-context.integration.test.js` confirms that the disposable PostgreSQL integration suite already constructs signed public tokens for `qr_scan`, `public_menu`, and `public_order`. Its public-order cases include:
+- QR/business binding and published-menu allowlisting;
+- keyed customer-phone digest binding;
+- server-generated order and interaction IDs;
+- rejection of cross-business customer creation and customer lookup with a mismatched phone digest;
+- rejection of attaching an order to a foreign-business customer;
+- rejection of a menu outside the signed menu allowlist;
+- rejection of unavailable menu-item insertion.
+
+This is useful policy/claim coverage, but it is not an end-to-end test of the active Express route. The test manually places a signed assertion into `requestDbContext`; the active public routes do not yet issue that assertion or enter a public request context. The suite is gated by `RUN_RLS_IDENTITY_TEST=true` and requires the disposable role/helper schema to exist, so these tests are not evidence that the current testing Supabase project is ready.
+
+Do not add a public assertion by trusting client-supplied business, QR, menu, customer, order, or interaction IDs. The future route integration must resolve the QR slug and published menu server-side, derive allowed IDs from that trusted result, derive the customer digest using a dedicated server secret, generate order/interaction IDs server-side, and keep the public assertion transaction-local. Existing user and worker assertion types must remain non-interchangeable.
