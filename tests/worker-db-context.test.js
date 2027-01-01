@@ -154,7 +154,19 @@ test('restricted runtime role check rejects superuser, BYPASSRLS, and public tab
       role_name: 'repute_app_runtime',
       is_superuser: false,
       bypasses_rls: false,
-      owns_public_tables: false
+      owns_public_tables: false,
+      has_assertion_claims: true,
+      has_session_lookup: true,
+      has_request_user_identity: true,
+      has_admin_role: true,
+      has_admin_permission_check: true,
+      has_invitation_lookup: true,
+      has_invitation_acceptance: true,
+      has_invitation_session: true,
+      has_admin_push_status: true,
+      has_platform_setting_writer: true,
+      has_worker_identity: true,
+      has_worker_scope: true
     }]
   });
   assert.deepEqual(good, { roleName: 'repute_app_runtime' });
@@ -174,5 +186,41 @@ test('restricted runtime role check rejects superuser, BYPASSRLS, and public tab
   await assert.rejects(
     assertRestrictedRlsRuntimeRole({ $queryRawUnsafe: async () => [] }),
     /require a non-superuser runtime role/
+  );
+});
+
+test('restricted runtime role check fails closed when request or worker RLS helpers are missing', async () => {
+  const base = {
+    role_name: 'repute_app_runtime',
+    is_superuser: false,
+    bypasses_rls: false,
+    owns_public_tables: false,
+    has_assertion_claims: true,
+    has_session_lookup: true,
+    has_request_user_identity: true,
+    has_admin_role: true,
+    has_admin_permission_check: true,
+    has_invitation_lookup: true,
+    has_invitation_acceptance: true,
+    has_invitation_session: true,
+    has_admin_push_status: true,
+    has_platform_setting_writer: true,
+    has_worker_identity: false,
+    has_worker_scope: false
+  };
+  await assertRestrictedRlsRuntimeRole({
+    $queryRawUnsafe: async () => [base]
+  });
+  await assert.rejects(
+    assertRestrictedRlsRuntimeRole({
+      $queryRawUnsafe: async () => [{ ...base, has_session_lookup: false }]
+    }),
+    /private\.lookup_session_identity\(text\)/
+  );
+  await assert.rejects(
+    assertRestrictedRlsRuntimeRole({
+      $queryRawUnsafe: async () => [base]
+    }, { workerEnabled: true }),
+    /private\.current_worker_name\(\).*private\.worker_has_scope\(text\)/
   );
 });
