@@ -287,3 +287,12 @@ The helper and fixture changes require disposable PostgreSQL CI to validate exac
 - No production schema, grants, policies, runtime environment variables, merge, or deployment were changed by this tranche.
 
 - Follow-up hardening: export audit metadata now records only the event's tenant entity ID, `format: xlsx`, and `sheetCount`; it no longer duplicates the business name. The integration test also checks that every one of the 21 workbook data keys is present with the expected array/singleton shape.
+
+### Migration preparation checkpoint — testing database unavailable (2027-01-01)
+
+- Rechecked the connected Supabase project `reputetech-admin-testing` (ref `kteoyixrmhdbjepixeyp`) using project metadata only. Its status is `INACTIVE`; the database catalog tool returned “Database is possibly not accessible at the moment”.
+- No restore/resume operation was attempted, and no SQL was executed. Project restoration may incur compute usage and should not be triggered implicitly.
+- Because the actual testing catalog is unavailable, the export migration cannot yet be safely authored or validated. The fixture alone is not sufficient evidence for live column types, existing policy names, ownership, role membership, schema grants, function-owner privileges, or pre-existing table policies.
+- Do not create a production-targeted migration from the disposable fixture. Next safe step is to resume the testing project deliberately, then run read-only catalog queries for all 21 export-sheet relations, relevant constraints/indexes, role attributes/memberships, existing RLS flags/policies, and the `private` schema. Only after reconciliation should an additive migration be generated and tested on a disposable database.
+- Export route and audit metadata CI run **#963** passed. Complete export payload-shape test run **#964** passed. Documentation-only run **#965** is still in progress at this checkpoint.
+- Runtime flag remains unset/OFF; no testing or production database changes, merge, or deployment were performed.
