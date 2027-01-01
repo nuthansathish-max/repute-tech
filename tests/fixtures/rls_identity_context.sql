@@ -1950,6 +1950,7 @@ AS $function$
 DECLARE
   invitation_row RECORD;
   access_id TEXT;
+  affected_count INTEGER;
 BEGIN
   PERFORM set_config('app.admin_invitation_token_hash', p_token_hash, TRUE);
   SELECT i."id", i."email", i."invitedByUserId"
@@ -1990,10 +1991,21 @@ BEGIN
         "isActive" = FALSE,
         "grantedByUserId" = EXCLUDED."grantedByUserId",
         "updatedAt" = CURRENT_TIMESTAMP
-    WHERE target."role" = 'ADMIN'
-  RETURNING target."id" INTO access_id;
-  IF access_id IS NULL THEN
+    WHERE target."role" = 'ADMIN';
+  GET DIAGNOSTICS affected_count = ROW_COUNT;
+  IF affected_count <> 1 THEN
     RAISE EXCEPTION 'Pending Admin access could not be created.';
+  END IF;
+  SELECT access."id"
+    INTO access_id
+    FROM public."AdminAccess" AS access
+   WHERE access."userId" = p_user_id
+     AND access."role" = 'ADMIN'
+     AND access."isActive" = FALSE
+     AND access."grantedByUserId" = invitation_row."invitedByUserId"
+   LIMIT 1;
+  IF access_id IS NULL THEN
+    RAISE EXCEPTION 'Pending Admin access could not be read back.';
   END IF;
 
   DELETE FROM public."AdminPermission" WHERE "adminAccessId" = access_id;
