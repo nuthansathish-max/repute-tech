@@ -3673,3 +3673,152 @@ GRANT SELECT ("id","businessId","phoneNumberId","wabaId","displayPhone","tokenEx
 GRANT SELECT ("id","userId","businessId","googleAccountId","expiresAt","scope","createdAt","updatedAt") ON public."GoogleConnection" TO rls_context_owner;
 GRANT SELECT ("id","businessId","userId","type","title","message","readAt","createdAt") ON public."Notification" TO rls_context_owner;
 GRANT SELECT ("id","businessId","locationId","status","provider","imported","updated","error","createdAt") ON public."ReviewSyncLog" TO rls_context_owner;
+
+-- Export access to customer interactions is bound through the tenant's Customer.
+CREATE POLICY admin_tenant_export_customer_interaction_select
+  ON public."CustomerInteraction" FOR SELECT TO rls_context_owner
+  USING (private.current_admin_has_permission('TENANTS_EXPORT') AND EXISTS (
+    SELECT 1 FROM public."Customer" AS parent
+     WHERE parent."id" = "CustomerInteraction"."customerId"
+       AND parent."businessId" = NULLIF(current_setting('app.admin_business_id', TRUE), '')
+  ));
+
+CREATE OR REPLACE FUNCTION private.get_admin_business_export(p_business_id TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, private, public
+AS $function$
+DECLARE
+  export_data JSONB;
+BEGIN
+  IF p_business_id IS NULL OR length(p_business_id) = 0 OR length(p_business_id) > 128 THEN
+    RAISE EXCEPTION 'invalid tenant export request' USING ERRCODE = '22023';
+  END IF;
+  IF NOT private.current_admin_has_permission('TENANTS_EXPORT') THEN
+    RAISE EXCEPTION 'tenant export permission required' USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM set_config('app.admin_business_id', p_business_id, TRUE);
+
+  SELECT jsonb_build_object(
+    'business', (
+      SELECT jsonb_build_object(
+        'id', b."id", 'name', b."name", 'type', b."type", 'slug', b."slug",
+        'phone', b."phone", 'website', b."website", 'isOpen', b."isOpen",
+        'createdAt', b."createdAt", 'aiTone', b."aiTone", 'aiLanguage', b."aiLanguage",
+        'aiAutoDraft', b."aiAutoDraft", 'aiRequireApproval', b."aiRequireApproval"
+      ) FROM public."Business" b WHERE b."id" = p_business_id
+    ),
+    'members', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'id', m."id", 'userId', m."userId", 'role', m."role",
+        'user', jsonb_build_object('id', u."id", 'name', u."name", 'email', u."email",
+          'role', u."role", 'createdAt', u."createdAt")
+      ) ORDER BY m."id")
+      FROM public."BusinessMember" m JOIN public."User" u ON u."id" = m."userId"
+      WHERE m."businessId" = p_business_id
+    ), '[]'::JSONB),
+    'locations', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x."id") FROM (
+      SELECT "id","name","address","googleLocationId","googleAccountId","lastReviewSyncAt"
+      FROM public."Location" WHERE "businessId" = p_business_id
+    ) x), '[]'::JSONB),
+    'reviews', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x."id") FROM (
+      SELECT "id","locationId","authorName","rating","text","sentiment","replyStatus","source","createdAt","publishedAt"
+      FROM public."Review" WHERE "businessId" = p_business_id
+    ) x), '[]'::JSONB),
+    'menus', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x."id") FROM (
+      SELECT "id","name","isPublished","createdAt","updatedAt" FROM public."Menu" WHERE "businessId" = p_business_id
+    ) x), '[]'::JSONB),
+    'menuItems', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x."id") FROM (
+      SELECT item."id",item."menuId",item."name",item."description",item."price",item."available",item."category"
+      FROM public."MenuItem" item JOIN public."Menu" parent ON parent."id" = item."menuId"
+      WHERE parent."businessId" = p_business_id
+    ) x), '[]'::JSONB),
+    'qrCodes', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x."id") FROM (
+      SELECT "id","name","slug","destination","scanCount","isActive" FROM public."SmartQr" WHERE "businessId" = p_business_id
+    ) x), '[]'::JSONB),
+    'qrScans', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x."id") FROM (
+      SELECT scan."id",scan."qrId",scan."scannedAt",scan."source",scan."userAgent",scan."referrer"
+      FROM public."QrScan" scan JOIN public."SmartQr" parent ON parent."id" = scan."qrId"
+      WHERE parent."businessId" = p_business_id
+    ) x), '[]'::JSONB),
+    'customers', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x."id") FROM (
+      SELECT "id","name","phone","email","notes","lastInteractionAt","createdAt"
+      FROM public."Customer" WHERE "businessId" = p_business_id
+    ) x), '[]'::JSONB),
+    'customerInteractions', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x."id") FROM (
+      SELECT activity."id",activity."customerId",activity."type",activity."channel",activity."createdAt"
+      FROM public."CustomerInteraction" activity JOIN public."Customer" parent ON parent."id" = activity."customerId"
+      WHERE parent."businessId" = p_business_id
+    ) x), '[]'::JSONB),
+    'consents', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x."id") FROM (
+      SELECT consent."id",consent."customerId",consent."type",consent."granted",consent."grantedAt",consent."revokedAt"
+      FROM public."Consent" consent JOIN public."Customer" parent ON parent."id" = consent."customerId"
+      WHERE parent."businessId" = p_business_id
+    ) x), '[]'::JSONB),
+    'campaigns', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x."id") FROM (
+      SELECT "id","name","message","status","scheduledAt","sentCount","deliveredCount","failedCount"
+      FROM public."Campaign" WHERE "businessId" = p_business_id
+    ) x), '[]'::JSONB),
+    'whatsappConnection', (
+      SELECT jsonb_build_object('id',"id",'businessId',"businessId",'phoneNumberId',"phoneNumberId",
+        'wabaId',"wabaId",'displayPhone',"displayPhone",'tokenExpiresAt',"tokenExpiresAt",
+        'connectedAt',"connectedAt",'status',"status")
+      FROM public."WhatsAppConnection" WHERE "businessId" = p_business_id
+    ),
+    'campaignMessages', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x."id") FROM (
+      SELECT message."id",message."campaignId",message."customerId",message."toPhone",message."status",
+        message."sentAt",message."deliveredAt",message."readAt",message."createdAt"
+      FROM public."CampaignMessage" message JOIN public."Campaign" parent ON parent."id" = message."campaignId"
+      WHERE parent."businessId" = p_business_id
+    ) x), '[]'::JSONB),
+    'planRequests', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x."id") FROM (
+      SELECT "id","planCode","planName","price","billingInterval","status","paymentStatus","createdAt","approvedAt","rejectedAt"
+      FROM public."PlanRequest" WHERE "businessId" = p_business_id
+    ) x), '[]'::JSONB),
+    'subscription', (
+      SELECT jsonb_build_object('id',"id",'plan',"plan",'status',"status",'monthlyPrice',"monthlyPrice",
+        'billingInterval',"billingInterval",'provider',"provider",'currentPeriodEnd',"currentPeriodEnd",
+        'trialStartedAt',"trialStartedAt",'trialEndsAt',"trialEndsAt")
+      FROM public."Subscription" WHERE "businessId" = p_business_id
+    ),
+    'notifications', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x."id") FROM (
+      SELECT "id","userId","type","title","message","readAt","createdAt"
+      FROM public."Notification" WHERE "businessId" = p_business_id
+    ) x), '[]'::JSONB),
+    'reviewSyncLogs', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x."id") FROM (
+      SELECT "id","locationId","status","provider","imported","updated","error","createdAt"
+      FROM public."ReviewSyncLog" WHERE "businessId" = p_business_id
+    ) x), '[]'::JSONB),
+    'orders', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x."id") FROM (
+      SELECT "id","orderNumber","customerId","customerName","customerPhone","fulfilmentType","status",
+        "paymentStatus","paymentMethod","total","createdAt","updatedAt"
+      FROM public."Order" WHERE "businessId" = p_business_id
+    ) x), '[]'::JSONB),
+    'orderItems', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x."id") FROM (
+      SELECT item."id",item."orderId",item."menuItemId",item."itemName",item."quantity",item."unitPrice",item."lineTotal"
+      FROM public."OrderItem" item JOIN public."Order" parent ON parent."id" = item."orderId"
+      WHERE parent."businessId" = p_business_id
+    ) x), '[]'::JSONB),
+    'googleConnections', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x."id") FROM (
+      SELECT "id","userId","businessId","googleAccountId","expiresAt","scope","createdAt","updatedAt"
+      FROM public."GoogleConnection" WHERE "businessId" = p_business_id
+    ) x), '[]'::JSONB)
+  )
+  INTO export_data;
+
+  PERFORM set_config('app.admin_business_id', '', TRUE);
+  IF export_data->'business' IS NULL OR export_data->'business' = 'null'::JSONB THEN
+    RETURN NULL;
+  END IF;
+  RETURN export_data;
+EXCEPTION WHEN OTHERS THEN
+  PERFORM set_config('app.admin_business_id', '', TRUE);
+  RAISE;
+END;
+$function$;
+ALTER FUNCTION private.get_admin_business_export(TEXT) OWNER TO rls_context_owner;
+REVOKE ALL ON FUNCTION private.get_admin_business_export(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.get_admin_business_export(TEXT) TO repute_app_runtime;
