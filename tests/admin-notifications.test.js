@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import webpush from 'web-push';
-import { adminPushConfigured, adminPushPublicKey, normalizeAdminPushPayload } from '../admin-push.js';
+import { adminPushConfigured, adminPushPublicKey, normalizeAdminPushPayload, queueAdminPushEvent } from '../admin-push.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const admin = read('../admin-management.js');
@@ -24,6 +24,49 @@ test('Admin push configuration requires both VAPID keys and exposes only the pub
     process.env.VAPID_PRIVATE_KEY = 'private-test-key';
     assert.equal(adminPushConfigured(), true);
     assert.equal(adminPushPublicKey(), 'public-test-key');
+  } finally {
+    if (previousPublic === undefined) delete process.env.VAPID_PUBLIC_KEY;
+    else process.env.VAPID_PUBLIC_KEY = previousPublic;
+    if (previousPrivate === undefined) delete process.env.VAPID_PRIVATE_KEY;
+    else process.env.VAPID_PRIVATE_KEY = previousPrivate;
+  }
+});
+
+test('Admin push enqueue writes the outbox without directly dispatching deliveries', async () => {
+  const previousPublic = process.env.VAPID_PUBLIC_KEY;
+  const previousPrivate = process.env.VAPID_PRIVATE_KEY;
+  process.env.VAPID_PUBLIC_KEY = 'public-test-key';
+  process.env.VAPID_PRIVATE_KEY = 'private-test-key';
+  const queries = [];
+  const executions = [];
+  const prisma = {
+    $queryRawUnsafe: async (query, ...args) => {
+      queries.push({ query, args });
+      return [{
+        userId: 'admin-user-a',
+        endpoint: 'https://push.example.test/subscription',
+        p256dh: 'test-p256dh',
+        auth: 'test-auth'
+      }];
+    },
+    $executeRawUnsafe: async (query, ...args) => {
+      executions.push({ query, args });
+      return 1;
+    }
+  };
+  try {
+    const result = await queueAdminPushEvent(prisma, {
+      eventKey: 'TEST:OUTBOX-ONLY',
+      title: 'Outbox test',
+      body: 'Queued for the dedicated delivery worker.'
+    });
+    assert.equal(result.queued, 1);
+    assert.equal(queries.length, 1);
+    assert.match(queries[0].query, /JOIN "AdminAccess"/);
+    assert.equal(executions.length, 1);
+    assert.match(executions[0].query, /INSERT INTO "AdminPushDelivery"/);
+    assert.equal(queries.some(item => item.query.includes('WITH due AS')), false);
+    assert.equal(executions.some(item => item.query.includes('UPDATE "AdminPushDelivery"')), false);
   } finally {
     if (previousPublic === undefined) delete process.env.VAPID_PUBLIC_KEY;
     else process.env.VAPID_PUBLIC_KEY = previousPublic;
