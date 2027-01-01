@@ -81,6 +81,7 @@ test('production startup preflights RLS before workers and keeps scheduled Admin
   const server = await readFile(path.join(root, 'server.js'), 'utf8');
   const liveServer = await readFile(path.join(root, 'server (1).js'), 'utf8');
   const adminManagement = await readFile(path.join(root, 'admin-management.js'), 'utf8');
+  const adminInvitations = await readFile(path.join(root, 'admin-invitations.js'), 'utf8');
   const workerContext = await readFile(path.join(root, 'worker-db-context.js'), 'utf8');
 
   const preflight = server.indexOf('await assertRestrictedRlsRuntimeRole(prisma)');
@@ -117,6 +118,13 @@ test('production startup preflights RLS before workers and keeps scheduled Admin
   assert.match(adminManagement, /enqueuePush:\s*queueAdminPushEventFromWorker/);
   assert.match(workerContext, /RLS_WORKER_CONTEXT_ENABLED/);
   assert.match(workerContext, /admin_push_enqueue/);
+  assert.match(adminInvitations, /private\.lookup_admin_invitation/);
+  assert.match(adminInvitations, /private\.accept_admin_invitation/);
+  assert.match(adminInvitations, /private\.create_invitation_session/);
+  assert.doesNotMatch(adminInvitations, /prisma\.session\.create/,
+    'invitation acceptance must use the token-scoped session bootstrap helper');
+  assert.doesNotMatch(adminInvitations, /INSERT INTO "AdminAccess"/,
+    'invitation acceptance must not bypass the scoped Admin access bootstrap helper');
 });
 
 
