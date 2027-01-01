@@ -1790,6 +1790,11 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  }catch(e){next(e)}});
  originalGet.call(app,'/api/admin/businesses',async(req,res,next)=>{try{
   const user=await requireAdmin(req,res);if(!user)return;
+  if(process.env.RLS_ADMIN_TENANTS_LIST_ENABLED==='true'){
+   const rows=await prisma.$queryRawUnsafe('SELECT private.get_admin_businesses_overview() AS "data"');
+   if(!rows[0]?.data)throw new Error('Admin tenant overview unavailable');
+   return res.json(rows[0].data);
+  }
   const businesses=await prisma.business.findMany({select:{id:true,name:true,type:true,slug:true,isOpen:true,createdAt:true,adminFeatureFlags:true,subscription:{select:{plan:true,status:true,billingInterval:true,monthlyPrice:true,currentPeriodEnd:true}},members:{where:{role:'OWNER'},take:1,select:{user:{select:{name:true,email:true}}}},_count:{select:{members:true}}},orderBy:{createdAt:'desc'}});
   const mapped=businesses.map(b=>{const owner=b.members[0]?.user;return {id:b.id,name:b.name,type:b.type,slug:b.slug,isOpen:b.isOpen,createdAt:b.createdAt,memberCount:b._count.members,ownerName:owner?.name||null,ownerEmail:owner?.email||null,featureFlags:b.adminFeatureFlags||{},subscription:b.subscription?{plan:b.subscription.plan,status:b.subscription.status,billingInterval:b.subscription.billingInterval,monthlyPrice:b.subscription.monthlyPrice,currentPeriodEnd:b.subscription.currentPeriodEnd}:null}});
   const pendingPlanRequests=await prisma.planRequest.count({where:{status:'PENDING'}});
