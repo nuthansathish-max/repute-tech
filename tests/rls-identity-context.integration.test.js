@@ -155,7 +155,7 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(helperPermissionColumnGrants.map(row => row.column_name), ['adminAccessId', 'permission'],
       'helper owner can read only the AdminPermission columns needed for signed permission checks and token-bound cleanup');
     const helperHasNoWholePermissionTableSelect = await adminPrisma.$queryRawUnsafe(
-      "SELECT has_table_privilege('rls_context_owner', 'public.\\"AdminPermission\\"', 'SELECT') AS allowed"
+      `SELECT has_table_privilege('rls_context_owner', 'public."AdminPermission"', 'SELECT') AS allowed`
     );
     assert.equal(helperHasNoWholePermissionTableSelect[0]?.allowed, false,
       'helper owner has no table-wide AdminPermission SELECT privilege');
