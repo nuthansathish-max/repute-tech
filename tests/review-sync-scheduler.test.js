@@ -80,13 +80,9 @@ test('review sync reads only the location, connection and member fields it needs
   const connectionQuery = calls.find(call => call.model === 'googleConnection.findFirst').args;
   assert.deepEqual(connectionQuery.select, {
     id: true,
-    userId: true,
-    businessId: true,
-    googleAccountId: true,
     accessTokenEnc: true,
     refreshTokenEnc: true,
-    expiresAt: true,
-    scope: true
+    expiresAt: true
   });
   assert.deepEqual(calls.find(call => call.model === 'businessMember.findMany').args, {
     where: { businessId: 'business-a' },
