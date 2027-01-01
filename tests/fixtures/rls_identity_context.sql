@@ -1934,7 +1934,7 @@ BEGIN
         "updatedByUserId"=EXCLUDED."updatedByUserId",
         "updatedAt"=CURRENT_TIMESTAMP;
   RETURN TRUE;
-END
+END;
 $function$;
 ALTER FUNCTION private.set_admin_platform_setting(TEXT,TEXT) OWNER TO rls_context_owner;
 REVOKE ALL ON FUNCTION private.set_admin_platform_setting(TEXT,TEXT) FROM PUBLIC;
