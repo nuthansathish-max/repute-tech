@@ -2427,7 +2427,9 @@ res.type('html').send(adminPage().replace('</body>',rbacScript+'<script src="/ma
  }catch(e){next(e)}});
  originalGet.call(app,'/api/admin/platform-settings',async(req,res,next)=>{try{
   const user=await requireAdmin(req,res);if(!user)return;
-  const rows=await prisma.$queryRawUnsafe('SELECT "key","value","updatedAt" FROM "AdminPlatformSetting" WHERE "key" = ANY($1::text[])',['platformName','platformTagline']);
+  const rows=process.env.RLS_ADMIN_PLATFORM_SETTINGS_READ_ENABLED==='true'
+   ? await prisma.$queryRawUnsafe('SELECT * FROM private.get_admin_platform_settings()')
+   : await prisma.$queryRawUnsafe('SELECT "key","value","updatedAt" FROM "AdminPlatformSetting" WHERE "key" = ANY($1::text[])',['platformName','platformTagline']);
   const settings={platformName:'reputetechs.in',platformTagline:''};
   for(const row of rows){if(row.key in settings)settings[row.key]=row.value}
   res.json({settings,canEdit:await isSuperAdmin(user)});
