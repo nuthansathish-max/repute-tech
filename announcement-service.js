@@ -57,6 +57,13 @@ export async function publishDueAnnouncements(prisma){
 }
 
 
+export function publishDueAnnouncementsAsWorker(prisma) {
+ return runWithWorkerDbContext({
+  workerName: 'announcement_publisher',
+  callback: () => publishDueAnnouncements(prisma)
+ });
+}
+
 // Run scheduled announcements independently of admin/owner page visits.
 export function startAnnouncementScheduler({ prisma, intervalMinutes = 1 } = {}) {
  const minutes = Number.isFinite(Number(intervalMinutes)) && Number(intervalMinutes) > 0
@@ -66,7 +73,7 @@ export function startAnnouncementScheduler({ prisma, intervalMinutes = 1 } = {})
   if (running) return { skipped: true, reason: 'announcement-scheduler-already-running' };
   running = true;
   try {
-   const result = await runWithWorkerDbContext({ workerName: 'announcement_publisher', callback: () => publishDueAnnouncements(prisma) });
+   const result = await publishDueAnnouncementsAsWorker(prisma);
    if (result.announcementsProcessed || result.notificationsCreated) {
     console.info('[announcements] Scheduled publishing check completed', result);
    }
