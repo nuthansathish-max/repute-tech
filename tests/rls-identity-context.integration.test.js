@@ -818,8 +818,9 @@ test('signed request identity is verified and transaction-local under a restrict
       assertion: validB,
       query: 'SELECT "userId" FROM public."AdminAccess" ORDER BY "userId"'
     });
-    assert.deepEqual(ownerAdminRows, [{ userId: userB }],
-      'Admin helper owner can inspect only the current signed ordinary Admin role row');
+    assert.deepEqual(ownerAdminRows.map(row => row.userId), [
+      'push-enqueue-user-a', 'push-enqueue-user-b', userA, userB
+    ].sort(), 'Admin helper owner can inspect the active Admin roster but not inactive AdminAccess rows');
     const ownerInvitationRowsWithoutToken = await contextOwnerRows({
       query: 'SELECT "id" FROM public."AdminInvitation" ORDER BY "id"'
     });
