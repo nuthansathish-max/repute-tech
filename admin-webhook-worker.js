@@ -1,3 +1,4 @@
+import { runWithWorkerDbContext } from './worker-db-context.js';
 import crypto from 'node:crypto';
 
 const activeWorkers = new WeakSet();
@@ -39,7 +40,7 @@ export async function webhookRequest(url, secret, payload) {
  * callers must provide a separately authorized context for this handoff. Delivery
  * is handled by the dedicated Admin push delivery worker.
  */
-export async function runAdminWebhookWorker({
+async function runAdminWebhookWorkerPass({
   prisma,
   request = webhookRequest,
   enqueuePush = null
@@ -238,4 +239,11 @@ export function startAdminWebhookWorker(options = {}) {
       if (interval) clearInterval(interval);
     }
   };
+}
+
+export function runAdminWebhookWorker(options = {}) {
+  return runWithWorkerDbContext({
+    workerName: 'admin_webhook',
+    callback: () => runAdminWebhookWorkerPass(options)
+  });
 }
