@@ -118,13 +118,16 @@ test('production startup preflights RLS before workers and keeps scheduled Admin
   assert.match(adminManagement, /enqueuePush:\s*queueAdminPushEventFromWorker/);
   assert.match(workerContext, /RLS_WORKER_CONTEXT_ENABLED/);
   assert.match(workerContext, /admin_push_enqueue/);
+  const invitationRlsBranch = adminInvitations.split('if (rlsInvitationBootstrapEnabled)')[1]?.split('} else {')[0] || '';
+  assert.match(invitationRlsBranch, /private\.accept_admin_invitation/);
+  assert.match(invitationRlsBranch, /private\.create_invitation_session/);
+  assert.doesNotMatch(invitationRlsBranch, /INSERT INTO "AdminAccess"/,
+    'the RLS-enabled invitation path must use the token-scoped Admin access bootstrap helper');
+  assert.doesNotMatch(invitationRlsBranch, /tx\.session\.create/,
+    'the RLS-enabled invitation path must use the token-scoped session bootstrap helper');
   assert.match(adminInvitations, /private\.lookup_admin_invitation/);
-  assert.match(adminInvitations, /private\.accept_admin_invitation/);
-  assert.match(adminInvitations, /private\.create_invitation_session/);
-  assert.doesNotMatch(adminInvitations, /prisma\.session\.create/,
-    'invitation acceptance must use the token-scoped session bootstrap helper');
-  assert.doesNotMatch(adminInvitations, /INSERT INTO "AdminAccess"/,
-    'invitation acceptance must not bypass the scoped Admin access bootstrap helper');
+  assert.match(adminInvitations, /tx\.session\.create/,
+    'the legacy session path remains available while request RLS is disabled');
 });
 
 
