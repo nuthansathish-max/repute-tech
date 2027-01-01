@@ -45,6 +45,7 @@ on:
       - 'trial-reminder-scheduler.js'
       - 'announcement-service.js'
       - 'admin-push.js'
+      - 'admin-webhook-worker.js'
       - 'request-identity-middleware.js'
       - 'admin-auth.js'
       - 'admin-invitations.js'
@@ -59,6 +60,7 @@ on:
       - 'tests/trial-reminders.test.js'
       - 'tests/announcement-publisher.test.js'
       - 'tests/admin-notifications.test.js'
+      - 'tests/admin-webhook-worker.test.js'
       - 'tests/public-order-route-registration.test.js'
       - 'admin-management.js'
       - 'admin-two-factor.js'
@@ -122,9 +124,11 @@ jobs:
           node --check trial-reminder-scheduler.js
           node --check announcement-service.js
           node --check admin-push.js
+          node --check admin-webhook-worker.js
           node --check tests/trial-reminders.test.js
           node --check tests/announcement-publisher.test.js
           node --check tests/admin-notifications.test.js
+          node --check tests/admin-webhook-worker.test.js
           node --check tests/db-worker-assertion.test.js
           node --check request-identity-middleware.js
           node --check notification-preload.js
@@ -224,6 +228,8 @@ jobs:
         run: npm run test:trial-reminders
       - name: Run announcement publisher tests
         run: npm run test:announcements
+      - name: Run webhook worker tests
+        run: npm run test:webhooks
       - name: Run Admin push notification tests
         run: npm run test:notifications
       - name: Run Admin access tests
