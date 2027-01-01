@@ -165,9 +165,9 @@ test('signed request identity is verified and transaction-local under a restrict
     assert.deepEqual(invitationCleanupContextFunction, [{ provolatile: 'v', public_execute_revoked: true }],
       'invitation cleanup context is read dynamically and is not executable by PUBLIC');
     const definerFunctions = await adminPrisma.$queryRawUnsafe(
-      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting', 'get_admin_alert_user_names', 'upsert_admin_alert_action', 'get_admin_webhook_event_bus_summary', 'configure_admin_webhook_endpoint', 'disable_admin_webhook_endpoint', 'get_admin_webhook_test_credentials', 'record_admin_webhook_test_delivery', 'get_admin_audit_logs') ORDER BY p.proname"
+      "SELECT p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) AS owner, NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute_revoked FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.proname IN ('assertion_claims', 'lookup_session_identity', 'current_admin_role', 'lookup_admin_invitation', 'accept_admin_invitation', 'get_own_admin_push_delivery_status', 'current_admin_has_permission', 'set_admin_platform_setting', 'get_admin_alert_user_names', 'upsert_admin_alert_action', 'get_admin_webhook_event_bus_summary', 'configure_admin_webhook_endpoint', 'disable_admin_webhook_endpoint', 'get_admin_webhook_test_credentials', 'record_admin_webhook_test_delivery', 'get_admin_audit_logs', 'get_admin_businesses_overview') ORDER BY p.proname"
     );
-    assert.equal(definerFunctions.length, 16, 'all expected SECURITY DEFINER helpers exist');
+    assert.equal(definerFunctions.length, 17, 'all expected SECURITY DEFINER helpers exist');
     const permissionDeleteHelpers = await adminPrisma.$queryRawUnsafe(
       `SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'private' AND p.prosecdef = TRUE AND pg_get_functiondef(p.oid) ILIKE '%DELETE FROM public."AdminPermission"%' ORDER BY p.proname`
     );
@@ -1902,6 +1902,37 @@ test('signed request identity is verified and transaction-local under a restrict
     );
     assert.deepEqual(directAuditRows, [],
       'Admin request identity cannot bypass the audit helper with direct AuditLog reads');
+    const tenantOverviewRows = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT private.get_admin_businesses_overview() AS "data"')
+    );
+    const tenantOverview = tenantOverviewRows[0]?.data;
+    assert.ok(tenantOverview, 'Super Admin can read the scoped tenant overview');
+    assert.equal(tenantOverview.adminRole, 'SUPER_ADMIN');
+    assert.equal(tenantOverview.pendingPlanRequests, 1);
+    const reviewedBusiness = tenantOverview.businesses.find(business => business.id === 'review-business-a');
+    assert.ok(reviewedBusiness, 'tenant overview includes the seeded business');
+    assert.equal(reviewedBusiness.name, 'Review Business A');
+    assert.equal(reviewedBusiness.type, 'RESTAURANT');
+    assert.equal(reviewedBusiness.slug, 'review-business-a');
+    assert.equal(reviewedBusiness.isOpen, true);
+    assert.equal(reviewedBusiness.memberCount, 2);
+    assert.equal(reviewedBusiness.ownerName, 'Review Owner');
+    assert.equal(reviewedBusiness.ownerEmail, 'review-owner@example.test');
+    assert.equal(reviewedBusiness.featureFlags.AI, true);
+    assert.equal(reviewedBusiness.featureFlags.QR, false);
+    assert.equal(reviewedBusiness.subscription.plan, 'Growth Pro');
+    assert.equal(Number(reviewedBusiness.subscription.monthlyPrice), 999);
+    const tenantOverviewForDelegatedAdmin = await requestDbContext.run({ assertion: validB }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT private.get_admin_businesses_overview() AS "data"')
+    );
+    assert.equal(tenantOverviewForDelegatedAdmin[0]?.data?.adminRole, 'ADMIN',
+      'delegated Admin with TENANTS_VIEW can read the tenant overview');
+    const directBusinessRows = await requestDbContext.run({ assertion: validA }, () =>
+      scopedPrisma.$queryRawUnsafe('SELECT "id","name" FROM public."Business"')
+    );
+    assert.deepEqual(directBusinessRows, [],
+      'Admin request identity cannot bypass the tenant overview helper with direct Business reads');
+
     const webhookCredentials = await requestDbContext.run({ assertion: validA }, () =>
       scopedPrisma.$queryRawUnsafe('SELECT * FROM private.get_admin_webhook_test_credentials()')
     );
