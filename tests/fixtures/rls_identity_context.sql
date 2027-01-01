@@ -725,6 +725,97 @@ CREATE TABLE IF NOT EXISTS public."ReviewSyncLog" (
 );
 
 
+
+-- Trial reminder worker uses a narrow subscription/member/notification path.
+ALTER TABLE public."Subscription"
+  ADD COLUMN IF NOT EXISTS "businessId" TEXT,
+  ADD COLUMN IF NOT EXISTS "status" TEXT,
+  ADD COLUMN IF NOT EXISTS "trialEndsAt" TIMESTAMP(3);
+
+ALTER TABLE public."Subscription" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY trial_reminder_subscription_select
+  ON public."Subscription"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'trial_reminder'
+    AND private.worker_has_scope('TrialReminderDelivery')
+    AND "status" = 'TRIAL'
+    AND "trialEndsAt" IS NOT NULL
+  );
+GRANT SELECT ("businessId","status","trialEndsAt")
+  ON public."Subscription" TO repute_app_runtime;
+
+CREATE POLICY trial_reminder_business_member_select
+  ON public."BusinessMember"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'trial_reminder'
+    AND private.worker_has_scope('TrialReminderDelivery')
+    AND "role" = 'OWNER'
+    AND EXISTS (
+      SELECT 1 FROM public."Subscription" AS subscription
+       WHERE subscription."businessId" = public."BusinessMember"."businessId"
+         AND subscription."status" = 'TRIAL'
+         AND subscription."trialEndsAt" IS NOT NULL
+    )
+  );
+GRANT SELECT ("userId","businessId","role")
+  ON public."BusinessMember" TO repute_app_runtime;
+
+ALTER TABLE public."TrialReminderDelivery" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY trial_reminder_delivery_select
+  ON public."TrialReminderDelivery"
+  FOR SELECT TO repute_app_runtime
+  USING (
+    private.current_worker_name() = 'trial_reminder'
+    AND private.worker_has_scope('TrialReminderDelivery')
+    AND EXISTS (
+      SELECT 1 FROM public."Subscription" AS subscription
+       WHERE subscription."businessId" = public."TrialReminderDelivery"."businessId"
+         AND subscription."status" = 'TRIAL'
+         AND subscription."trialEndsAt" IS NOT NULL
+    )
+  );
+CREATE POLICY trial_reminder_delivery_insert
+  ON public."TrialReminderDelivery"
+  FOR INSERT TO repute_app_runtime
+  WITH CHECK (
+    private.current_worker_name() = 'trial_reminder'
+    AND private.worker_has_scope('TrialReminderDelivery')
+    AND EXISTS (
+      SELECT 1 FROM public."Subscription" AS subscription
+       WHERE subscription."businessId" = public."TrialReminderDelivery"."businessId"
+         AND subscription."status" = 'TRIAL'
+         AND subscription."trialEndsAt" IS NOT NULL
+    )
+  );
+GRANT SELECT ("businessId","reminderKey"),
+      INSERT ("businessId","reminderKey")
+  ON public."TrialReminderDelivery" TO repute_app_runtime;
+
+CREATE POLICY trial_reminder_notification_insert
+  ON public."Notification"
+  FOR INSERT TO repute_app_runtime
+  WITH CHECK (
+    private.current_worker_name() = 'trial_reminder'
+    AND private.worker_has_scope('TrialReminderDelivery')
+    AND "businessId" IS NOT NULL
+    AND EXISTS (
+      SELECT 1 FROM public."BusinessMember" AS member
+       WHERE member."businessId" = public."Notification"."businessId"
+         AND member."userId" = public."Notification"."userId"
+         AND member."role" = 'OWNER'
+    )
+    AND EXISTS (
+      SELECT 1 FROM public."Subscription" AS subscription
+       WHERE subscription."businessId" = public."Notification"."businessId"
+         AND subscription."status" = 'TRIAL'
+         AND subscription."trialEndsAt" IS NOT NULL
+    )
+  );
+GRANT INSERT ("id","userId","businessId","type","title","message","createdAt")
+  ON public."Notification" TO repute_app_runtime;
+
 -- Review sync worker: tenant relationships and column-level capabilities.
 ALTER TABLE public."Location" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY review_sync_location_select
